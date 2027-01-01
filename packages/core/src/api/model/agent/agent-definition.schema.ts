@@ -7,7 +7,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { AgentPromptLayoutWire } from "./agent-prompt-layout-wire.js";
 import { AgentPromptLayoutNormalize } from "./normalize-agent-prompt-layout.js";
@@ -48,22 +47,22 @@ function decodeBlockMap(raw: unknown, path: string): Result<Record<string, TextB
         for (const [name, block] of Object.entries(raw)) {
             const at = `${path}.${name}`;
             if (name.length === 0) {
-                return Result.err(SerializationDecode.invalid(path, "non-empty block names"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [path, `expected non-empty block names`].filter(Boolean).join(": ")}));
             }
             if (!Guards.isRecord(block) || block.type !== "text") {
-                return Result.err(SerializationDecode.invalid(`${at}.type`, '"text"'));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${at}.type: expected ${'"text"'}`}));
             }
             if (block.role !== "user" && block.role !== "assistant") {
-                return Result.err(SerializationDecode.invalid(`${at}.role`, '"user" | "assistant"'));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${at}.role: expected ${'"user" | "assistant"'}`}));
             }
             if (typeof block.content !== "string") {
-                return Result.err(SerializationDecode.invalid(`${at}.content`, "string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${at}.content: expected string`}));
             }
             blocks[name] = { type: "text", role: block.role, content: block.content };
         }
         return Result.ok(blocks);
     }
-    return Result.err(SerializationDecode.invalid(path, "object"));
+    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [path, `expected object`].filter(Boolean).join(": ")}));
 }
 
 /** 工具名单（非空字符串数组）解码；缺省不落字段。 */
@@ -72,7 +71,7 @@ function decodeToolNames(raw: unknown, path: string): Result<string[] | undefine
         return Result.ok(undefined);
     }
     if (!Array.isArray(raw) || !raw.every(Guards.isNonEmptyString)) {
-        return Result.err(SerializationDecode.invalid(path, "array of non-empty strings"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [path, `expected array of non-empty strings`].filter(Boolean).join(": ")}));
     }
     return Result.ok([...raw]);
 }
@@ -82,7 +81,7 @@ export const agentDefinitionSchema = {
     decode(raw: unknown): Result<AgentDefinition, AppError> {
         // nm-style: keep-branch — 前置检查：其后是整个解码主体，倒挂没有意义，主体保持平铺。
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid("", "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
         }
         // 已下线字段给出迁移提示；其余不认识的键直接忽略。
         if ("preferredModelId" in raw) {
@@ -92,23 +91,23 @@ export const agentDefinitionSchema = {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail: "legacy nested model block is not supported" }));
         }
         if (raw.schemaVersion !== 1) {
-            return Result.err(SerializationDecode.invalid("schemaVersion", "1"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `schemaVersion: expected 1`}));
         }
         if (!Guards.isNonEmptyString(raw.name)) {
-            return Result.err(SerializationDecode.invalid("name", "non-empty string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `name: expected non-empty string`}));
         }
         if (raw.description !== undefined && typeof raw.description !== "string") {
-            return Result.err(SerializationDecode.invalid("description", "string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `description: expected string`}));
         }
         if (raw.mode !== undefined && raw.mode !== "primary" && raw.mode !== "subagent" && raw.mode !== "all") {
-            return Result.err(SerializationDecode.invalid("mode", '"primary" | "subagent" | "all"'));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `mode: expected ${'"primary" | "subagent" | "all"'}`}));
         }
         if (raw.model !== undefined && !Guards.isUuid(raw.model)) {
-            return Result.err(SerializationDecode.invalid("model", "UUID"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `model: expected UUID`}));
         }
         const prompts = raw.prompts;
         if (!Guards.isRecord(prompts)) {
-            return Result.err(SerializationDecode.invalid("prompts", "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `prompts: expected object`}));
         }
         if ("blocks" in prompts) {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail: "prompts.blocks is removed; use prompts.system / persist / dynamic" }));
@@ -120,16 +119,16 @@ export const agentDefinitionSchema = {
             return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail: "prompts.chat is not supported; chat is a runtime slot only" }));
         }
         if (prompts.system !== undefined && typeof prompts.system !== "string") {
-            return Result.err(SerializationDecode.invalid("prompts.system", "string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `prompts.system: expected string`}));
         }
         if (prompts.workplace !== undefined && typeof prompts.workplace !== "boolean" && typeof prompts.workplace !== "string") {
-            return Result.err(SerializationDecode.invalid("prompts.workplace", "boolean"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `prompts.workplace: expected boolean`}));
         }
         // 老版本这里写的是一句助手确认语：非空字符串算开，内容丢弃，只取「开 / 关」。
         const workplace = prompts.workplace === true || Guards.isNonEmptyString(prompts.workplace);
         // nm-style: keep-branch — 最后一条字段校验：其后是整个映射主体，倒挂没有意义，主体保持平铺。
         if (prompts.customAttach !== undefined && (typeof prompts.customAttach !== "string" || prompts.customAttach.trim().length === 0)) {
-            return Result.err(SerializationDecode.invalid("prompts.customAttach", "non-blank string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `prompts.customAttach: expected non-blank string`}));
         }
         let persistSource: unknown = {};
         if (Guards.isRecord(prompts.persist)) {
@@ -148,11 +147,11 @@ export const agentDefinitionSchema = {
         let runtime: AgentDefinition["runtime"];
         if (raw.runtime !== undefined) {
             if (!Guards.isRecord(raw.runtime)) {
-                return Result.err(SerializationDecode.invalid("runtime", "object"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `runtime: expected object`}));
             }
             const maxSteps = raw.runtime.maxSteps;
             if (maxSteps !== undefined && (typeof maxSteps !== "number" || !Number.isInteger(maxSteps) || maxSteps <= 0)) {
-                return Result.err(SerializationDecode.invalid("runtime.maxSteps", "positive integer"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `runtime.maxSteps: expected positive integer`}));
             }
             if (maxSteps !== undefined) {
                 runtime = { maxSteps };
@@ -161,7 +160,7 @@ export const agentDefinitionSchema = {
         let tools: AgentDefinition["tools"];
         if (raw.tools !== undefined) {
             if (!Guards.isRecord(raw.tools)) {
-                return Result.err(SerializationDecode.invalid("tools", "object"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `tools: expected object`}));
             }
             const allow = decodeToolNames(raw.tools.allow, "tools.allow");
             if (!allow.ok) {

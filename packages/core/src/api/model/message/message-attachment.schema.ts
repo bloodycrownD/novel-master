@@ -11,7 +11,6 @@
 
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
-import {SerializationDecode} from "@/api/common/serialization/serialization-decode.js";
 import {Coerce} from "@/api/common/util/coerce.js";
 import {Guards} from "@/api/common/util/guards.js";
 import {AnnotateDraftSchema, type AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
@@ -58,24 +57,24 @@ export const MessageAttachmentSchema = {
      */
     decode(raw: unknown, prefix = ""): Result<MessageAttachment | null, AppError> {
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid(prefix, "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix, `expected object`].filter(Boolean).join(": ")}));
         }
         if (raw.kind === "annotate") {
             return AnnotateDraftSchema.decode(raw, prefix);
         }
         if (raw.kind === "skill") {
             if (!Guards.isNonEmptyString(raw.name)) {
-                return Result.err(SerializationDecode.invalid((prefix === "" ? "name" : `${prefix}.name`), "non-empty string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [(prefix === "" ? "name" : `${prefix}.name`), `expected non-empty string`].filter(Boolean).join(": ")}));
             }
             return Result.ok({kind: "skill", name: raw.name});
         }
         if (typeof raw.kind === "string") {
             const kind = PATH_KINDS.find((known) => known === raw.kind);
             if (kind === undefined) {
-                return Result.err(SerializationDecode.invalid((prefix === "" ? "kind" : `${prefix}.kind`), '"file" | "image" | "dir" | "skill" | "annotate"'));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [(prefix === "" ? "kind" : `${prefix}.kind`), `expected ${'"file" | "image" | "dir" | "skill" | "annotate"'}`].filter(Boolean).join(": ")}));
             }
             if (!Guards.isNonEmptyString(raw.path)) {
-                return Result.err(SerializationDecode.invalid((prefix === "" ? "path" : `${prefix}.path`), "non-empty string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [(prefix === "" ? "path" : `${prefix}.path`), `expected non-empty string`].filter(Boolean).join(": ")}));
             }
             return Result.ok({kind, path: raw.path});
         }
@@ -83,7 +82,7 @@ export const MessageAttachmentSchema = {
         // 旧格式：`source` / `action` / `content` 扁平袋。
         if (raw.action === "skillAttach" || (raw.path == null && typeof raw.skillName === "string" && raw.skillName !== "")) {
             if (!Guards.isNonEmptyString(raw.skillName)) {
-                return Result.err(SerializationDecode.invalid((prefix === "" ? "skillName" : `${prefix}.skillName`), "non-empty string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [(prefix === "" ? "skillName" : `${prefix}.skillName`), `expected non-empty string`].filter(Boolean).join(": ")}));
             }
             return Result.ok({kind: "skill", name: raw.skillName});
         }

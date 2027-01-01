@@ -8,7 +8,6 @@
 
 import {AppError} from "@/api/common/errors/app-error.js";
 import {Result} from "@/api/common/errors/result.js";
-import {SerializationDecode} from "@/api/common/serialization/serialization-decode.js";
 import {Guards} from "@/api/common/util/guards.js";
 
 type AnnotateDraftFields = {id: string; path: string; originalText: string; userAnnotation: string; renderStart?: number; renderEnd?: number; startLine?: number; endLine?: number};
@@ -48,34 +47,34 @@ export const AnnotateDraftSchema = {
     /** 草稿解码；`prefix` 是外层容器里的路径前缀（根上为空串）。 */
     decode(raw: unknown, prefix = ""): Result<AnnotateDraft, AppError> {
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid(prefix, "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix, `expected object`].filter(Boolean).join(": ")}));
         }
         if (raw.kind !== undefined && raw.kind !== "annotate") {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "kind" : `${prefix}.kind`, '"annotate"'));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "kind" : `${prefix}.kind`, `expected ${'"annotate"'}`].filter(Boolean).join(": ")}));
         }
         if (!Guards.isNonEmptyString(raw.id)) {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "id" : `${prefix}.id`, "non-empty string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "id" : `${prefix}.id`, `expected non-empty string`].filter(Boolean).join(": ")}));
         }
         if (!Guards.isNonEmptyString(raw.path)) {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "path" : `${prefix}.path`, "non-empty string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "path" : `${prefix}.path`, `expected non-empty string`].filter(Boolean).join(": ")}));
         }
         if (typeof raw.originalText !== "string") {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "originalText" : `${prefix}.originalText`, "string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "originalText" : `${prefix}.originalText`, `expected string`].filter(Boolean).join(": ")}));
         }
         if (typeof raw.userAnnotation !== "string") {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "userAnnotation" : `${prefix}.userAnnotation`, "string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "userAnnotation" : `${prefix}.userAnnotation`, `expected string`].filter(Boolean).join(": ")}));
         }
         if (raw.renderStart !== undefined && !(typeof raw.renderStart === "number" && Number.isInteger(raw.renderStart) && raw.renderStart >= 0)) {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "renderStart" : `${prefix}.renderStart`, "non-negative integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "renderStart" : `${prefix}.renderStart`, `expected non-negative integer`].filter(Boolean).join(": ")}));
         }
         if (raw.renderEnd !== undefined && !(typeof raw.renderEnd === "number" && Number.isInteger(raw.renderEnd) && raw.renderEnd >= 0)) {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "renderEnd" : `${prefix}.renderEnd`, "non-negative integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "renderEnd" : `${prefix}.renderEnd`, `expected non-negative integer`].filter(Boolean).join(": ")}));
         }
         if (raw.startLine !== undefined && !(typeof raw.startLine === "number" && Number.isInteger(raw.startLine) && raw.startLine >= 1)) {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "startLine" : `${prefix}.startLine`, "positive integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "startLine" : `${prefix}.startLine`, `expected positive integer`].filter(Boolean).join(": ")}));
         }
         if (raw.endLine !== undefined && !(typeof raw.endLine === "number" && Number.isInteger(raw.endLine) && raw.endLine >= 1)) {
-            return Result.err(SerializationDecode.invalid(prefix === "" ? "endLine" : `${prefix}.endLine`, "positive integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix === "" ? "endLine" : `${prefix}.endLine`, `expected positive integer`].filter(Boolean).join(": ")}));
         }
         if ((raw.renderStart === undefined) !== (raw.renderEnd === undefined)) {
             return Result.err(new AppError("CHAT_INVALID_ARGUMENT", {descriptor: {key: "error.chat.annotate_render_range_pair_required"}}));

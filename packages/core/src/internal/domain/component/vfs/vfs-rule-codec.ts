@@ -9,7 +9,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { Json } from "@/api/common/util/json.js";
 import { DEFAULT_WORKPLACE_DIR_RULE } from "@/api/model/workplace/default-dir-rule.js";
@@ -55,40 +54,40 @@ export const VfsRuleCodec = {
             if (kind === "directory") {
                 const doc = raw.value;
                 if (!Guards.isRecord(doc)) {
-                    return Result.err(SerializationDecode.invalid("", "object"));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
                 }
                 if (typeof doc.enabled !== "boolean") {
-                    return Result.err(SerializationDecode.invalid("enabled", "boolean"));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `enabled: expected boolean`}));
                 }
                 if (!Guards.isRecord(doc.sort)) {
-                    return Result.err(SerializationDecode.invalid("sort", "object"));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `sort: expected object`}));
                 }
                 if (!isOneOf(doc.sort.field, SORT_FIELDS)) {
-                    return Result.err(SerializationDecode.invalid("sort.field", expectedValues(SORT_FIELDS)));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `sort.field: expected ${expectedValues(SORT_FIELDS)}`}));
                 }
                 if (!isOneOf(doc.sort.order, SORT_ORDERS)) {
-                    return Result.err(SerializationDecode.invalid("sort.order", expectedValues(SORT_ORDERS)));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `sort.order: expected ${expectedValues(SORT_ORDERS)}`}));
                 }
                 if (!Guards.isRecord(doc.take)) {
-                    return Result.err(SerializationDecode.invalid("take", "object"));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `take: expected object`}));
                 }
                 if (!isNonNegativeInteger(doc.take.head)) {
-                    return Result.err(SerializationDecode.invalid("take.head", "non-negative integer"));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `take.head: expected non-negative integer`}));
                 }
                 if (!isNonNegativeInteger(doc.take.tail)) {
-                    return Result.err(SerializationDecode.invalid("take.tail", "non-negative integer"));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `take.tail: expected non-negative integer`}));
                 }
                 if (!isOneOf(doc.fill, FILL_POLICIES)) {
-                    return Result.err(SerializationDecode.invalid("fill", expectedValues(FILL_POLICIES)));
+                    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `fill: expected ${expectedValues(FILL_POLICIES)}`}));
                 }
                 return Result.ok({ kind, enabled: doc.enabled, sortField: doc.sort.field, sortOrder: doc.sort.order, headCount: doc.take.head, tailCount: doc.take.tail, fillPolicy: doc.fill });
             }
             const doc = raw.value;
             if (!Guards.isRecord(doc)) {
-                return Result.err(SerializationDecode.invalid("", "object"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
             }
             if (!isOneOf(doc.inclusion, INCLUSION_MODES)) {
-                return Result.err(SerializationDecode.invalid("inclusion", expectedValues(INCLUSION_MODES)));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `inclusion: expected ${expectedValues(INCLUSION_MODES)}`}));
             }
             return Result.ok({ kind, inclusionMode: doc.inclusion });
         }

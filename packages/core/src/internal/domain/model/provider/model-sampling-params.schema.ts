@@ -8,7 +8,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 
@@ -17,24 +16,24 @@ export const modelSamplingParamsSchema = {
     decode(raw: unknown, path = ""): Result<ModelSamplingParams, AppError> {
         const prefix = path === "" ? "" : `${path}.`;
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid(path, "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [path, `expected object`].filter(Boolean).join(": ")}));
         }
         if (raw.protocol !== "openai" && raw.protocol !== "anthropic" && raw.protocol !== "gemini") {
-            return Result.err(SerializationDecode.invalid(`${prefix}protocol`, '"openai" | "anthropic" | "gemini"'));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}protocol: expected ${'"openai" | "anthropic" | "gemini"'}`}));
         }
         const protocol = raw.protocol;
         if (protocol === "openai") {
             if (!Guards.isRecord(raw.openai)) {
-                return Result.err(SerializationDecode.invalid(`${prefix}openai`, "object"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}openai: expected object`}));
             }
             if (raw.openai.temperature !== undefined && (typeof raw.openai.temperature !== "number" || !Number.isFinite(raw.openai.temperature))) {
-                return Result.err(SerializationDecode.invalid(`${prefix}openai.temperature`, "number"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}openai.temperature: expected number`}));
             }
             if (raw.openai.top_p !== undefined && (typeof raw.openai.top_p !== "number" || !Number.isFinite(raw.openai.top_p))) {
-                return Result.err(SerializationDecode.invalid(`${prefix}openai.top_p`, "number"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}openai.top_p: expected number`}));
             }
             if (raw.openai.max_tokens !== undefined && (typeof raw.openai.max_tokens !== "number" || !Number.isInteger(raw.openai.max_tokens) || raw.openai.max_tokens <= 0)) {
-                return Result.err(SerializationDecode.invalid(`${prefix}openai.max_tokens`, "positive integer"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}openai.max_tokens: expected positive integer`}));
             }
             return Result.ok({
                 protocol: "openai",
@@ -47,19 +46,19 @@ export const modelSamplingParamsSchema = {
         }
         if (protocol === "anthropic") {
             if (!Guards.isRecord(raw.anthropic)) {
-                return Result.err(SerializationDecode.invalid(`${prefix}anthropic`, "object"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}anthropic: expected object`}));
             }
             if (raw.anthropic.temperature !== undefined && (typeof raw.anthropic.temperature !== "number" || !Number.isFinite(raw.anthropic.temperature))) {
-                return Result.err(SerializationDecode.invalid(`${prefix}anthropic.temperature`, "number"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}anthropic.temperature: expected number`}));
             }
             if (raw.anthropic.top_p !== undefined && (typeof raw.anthropic.top_p !== "number" || !Number.isFinite(raw.anthropic.top_p))) {
-                return Result.err(SerializationDecode.invalid(`${prefix}anthropic.top_p`, "number"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}anthropic.top_p: expected number`}));
             }
             if (raw.anthropic.top_k !== undefined && (typeof raw.anthropic.top_k !== "number" || !Number.isInteger(raw.anthropic.top_k) || raw.anthropic.top_k <= 0)) {
-                return Result.err(SerializationDecode.invalid(`${prefix}anthropic.top_k`, "positive integer"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}anthropic.top_k: expected positive integer`}));
             }
             if (raw.anthropic.max_tokens !== undefined && (typeof raw.anthropic.max_tokens !== "number" || !Number.isInteger(raw.anthropic.max_tokens) || raw.anthropic.max_tokens <= 0)) {
-                return Result.err(SerializationDecode.invalid(`${prefix}anthropic.max_tokens`, "positive integer"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}anthropic.max_tokens: expected positive integer`}));
             }
             return Result.ok({
                 protocol: "anthropic",
@@ -72,19 +71,19 @@ export const modelSamplingParamsSchema = {
             });
         }
         if (!Guards.isRecord(raw.gemini)) {
-            return Result.err(SerializationDecode.invalid(`${prefix}gemini`, "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}gemini: expected object`}));
         }
         if (raw.gemini.temperature !== undefined && (typeof raw.gemini.temperature !== "number" || !Number.isFinite(raw.gemini.temperature))) {
-            return Result.err(SerializationDecode.invalid(`${prefix}gemini.temperature`, "number"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}gemini.temperature: expected number`}));
         }
         if (raw.gemini.topP !== undefined && (typeof raw.gemini.topP !== "number" || !Number.isFinite(raw.gemini.topP))) {
-            return Result.err(SerializationDecode.invalid(`${prefix}gemini.topP`, "number"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}gemini.topP: expected number`}));
         }
         if (raw.gemini.topK !== undefined && (typeof raw.gemini.topK !== "number" || !Number.isInteger(raw.gemini.topK) || raw.gemini.topK <= 0)) {
-            return Result.err(SerializationDecode.invalid(`${prefix}gemini.topK`, "positive integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}gemini.topK: expected positive integer`}));
         }
         if (raw.gemini.maxOutputTokens !== undefined && (typeof raw.gemini.maxOutputTokens !== "number" || !Number.isInteger(raw.gemini.maxOutputTokens) || raw.gemini.maxOutputTokens <= 0)) {
-            return Result.err(SerializationDecode.invalid(`${prefix}gemini.maxOutputTokens`, "positive integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `${prefix}gemini.maxOutputTokens: expected positive integer`}));
         }
         return Result.ok({
             protocol: "gemini",

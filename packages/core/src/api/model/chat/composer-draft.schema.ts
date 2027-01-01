@@ -12,7 +12,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import { AnnotateDraftSchema, type AnnotateDraft } from "./annotate-draft.schema.js";
 import { MessageAttachmentSchema, type MessageAttachment, type RefAttachment } from "../message/message-attachment.schema.js";
@@ -71,13 +70,13 @@ type ComposerDraftInput = ComposerDraftSaveInput & { annotates?: readonly Annota
 /** 单个确认胶囊区间解码。 */
 function decodeTokenRange(raw: unknown, prefix: string): Result<ComposerDraftTokenRange, AppError> {
     if (!Guards.isRecord(raw)) {
-        return Result.err(SerializationDecode.invalid(prefix, "object"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix, `expected object`].filter(Boolean).join(": ")}));
     }
     if (!(typeof raw.start === "number" && Number.isInteger(raw.start) && raw.start >= 0)) {
-        return Result.err(SerializationDecode.invalid((prefix === "" ? "start" : `${prefix}.start`), "non-negative integer"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [(prefix === "" ? "start" : `${prefix}.start`), `expected non-negative integer`].filter(Boolean).join(": ")}));
     }
     if (!(typeof raw.end === "number" && Number.isInteger(raw.end) && raw.end >= 0)) {
-        return Result.err(SerializationDecode.invalid((prefix === "" ? "end" : `${prefix}.end`), "non-negative integer"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [(prefix === "" ? "end" : `${prefix}.end`), `expected non-negative integer`].filter(Boolean).join(": ")}));
     }
     if (raw.start >= raw.end) {
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.composer_token_range_order" } }));
@@ -100,7 +99,7 @@ function decodeTokenRanges(raw: unknown, prefix: string): Result<ComposerDraftTo
         }
         return Result.ok(ranges);
     }
-    return Result.err(SerializationDecode.invalid(prefix, "array"));
+    return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [prefix, `expected array`].filter(Boolean).join(": ")}));
 }
 
 export const ComposerDraftSchema = {
@@ -112,19 +111,19 @@ export const ComposerDraftSchema = {
     /** 整份草稿解码；只读认识的键，非 attach 附件规范化剥掉。 */
     decode(raw: unknown): Result<ComposerDraft, AppError> {
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid("", "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
         }
         if (typeof raw.text !== "string") {
-            return Result.err(SerializationDecode.invalid("text", "string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `text: expected string`}));
         }
         if (!Array.isArray(raw.attachments)) {
-            return Result.err(SerializationDecode.invalid("attachments", "array"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `attachments: expected array`}));
         }
         if (raw.tokenRanges !== undefined && !Array.isArray(raw.tokenRanges)) {
-            return Result.err(SerializationDecode.invalid("tokenRanges", "array"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `tokenRanges: expected array`}));
         }
         if (!Array.isArray(raw.annotates)) {
-            return Result.err(SerializationDecode.invalid("annotates", "array"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `annotates: expected array`}));
         }
         const text = raw.text;
         const attachments: ComposerDraftAttachment[] = [];

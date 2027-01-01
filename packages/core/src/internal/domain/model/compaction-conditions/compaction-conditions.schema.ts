@@ -9,7 +9,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { CompactionConditions } from "@/api/model/compaction-conditions/compaction-conditions.js";
 
@@ -20,7 +19,7 @@ function optionalNonNegativeInteger(source: Record<string, unknown>, key: string
         return Result.ok(undefined);
     }
     if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-        return Result.err(SerializationDecode.invalid(path, "non-negative integer"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [path, `expected non-negative integer`].filter(Boolean).join(": ")}));
     }
     return Result.ok(value);
 }
@@ -28,18 +27,18 @@ function optionalNonNegativeInteger(source: Record<string, unknown>, key: string
 export const compactionConditionsSchema = {
     decode(raw: unknown): Result<CompactionConditions, AppError> {
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid("", "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
         }
         if (raw.schemaVersion !== 4) {
-            return Result.err(SerializationDecode.invalid("schemaVersion", "4"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `schemaVersion: expected 4`}));
         }
         if (typeof raw.enabled !== "boolean") {
-            return Result.err(SerializationDecode.invalid("enabled", "boolean"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `enabled: expected boolean`}));
         }
         let tokenRatio: number | undefined;
         if (raw.tokenRatio !== undefined) {
             if (typeof raw.tokenRatio !== "number" || !Number.isFinite(raw.tokenRatio) || raw.tokenRatio <= 0 || raw.tokenRatio > 1) {
-                return Result.err(SerializationDecode.invalid("tokenRatio", "number in (0, 1]"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `tokenRatio: expected number in (0, 1]`}));
             }
             tokenRatio = raw.tokenRatio;
         }
@@ -70,7 +69,7 @@ export const compactionConditionsSchema = {
                 ...(depth !== undefined ? { hideStartDepth: depth } : {}),
             });
         }
-        return Result.err(SerializationDecode.invalid("enabled", "tokenRatio or visible-floor when true"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `enabled: expected tokenRatio or visible-floor when true`}));
     },
 } as const;
 

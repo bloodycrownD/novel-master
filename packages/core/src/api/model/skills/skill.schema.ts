@@ -11,7 +11,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 
 /** 技能归属域。 */
@@ -28,16 +27,16 @@ interface SkillFrontMatterDocument {
 export const skillFrontMatterSchema = {
     decode(raw: unknown): Result<SkillFrontMatterDocument, AppError> {
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid("", "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
         }
         if (!Guards.isNonEmptyString(raw.name)) {
-            return Result.err(SerializationDecode.invalid("name", "non-empty string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `name: expected non-empty string`}));
         }
         if (!Guards.isNonEmptyString(raw.description)) {
-            return Result.err(SerializationDecode.invalid("description", "non-empty string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `description: expected non-empty string`}));
         }
         if (raw.displayName !== undefined && !Guards.isNonEmptyString(raw.displayName)) {
-            return Result.err(SerializationDecode.invalid("displayName", "non-empty string"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `displayName: expected non-empty string`}));
         }
         return Result.ok({
             name: raw.name,

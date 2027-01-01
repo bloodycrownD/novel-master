@@ -1626,3 +1626,5 @@ const depth = parentSessionId != null ? 1 : 0;
 - `AnnotateDraft` 改成只有构造的 class：`new AnnotateDraft({id, path, …})`，`kind` 由构造补上；解码器末尾那串 `...(x !== undefined ? {x} : {})` 不再需要。
 - `AnnotateDraftSchema.isMessagePath` 删除：写 `__message__:` 伪路径的代码早在 `5e31edafd` 就拆了，只剩两处「防御」。
 - `SerializationDecode.invalid` 这个壳没意义，但 95 处调用、要并进 `AppError` 静态工厂，留到单独一轮。
+
+- `SerializationDecode.invalid` 最终也是**直接删**（负责人：一行的没必要封装，机械替换更方便）：10 个文件 94 处改成 `new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: …})`，路径前缀非字面量时写 `[path, `expected …`].filter(Boolean).join(": ")`（根上前缀为空就不带冒号，等价旧行为，且不引入三元）。教训：**一行函数的归宿是内联，不是换个壳保留**。

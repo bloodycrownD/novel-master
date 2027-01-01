@@ -10,7 +10,6 @@
 
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import { SerializationDecode } from "@/api/common/serialization/serialization-decode.js";
 import { Guards } from "@/api/common/util/guards.js";
 import type { CloudSyncLock, CloudSyncStatus } from "@/api/model/cloud-sync/cloud-sync-status.js";
 
@@ -21,7 +20,7 @@ function optionalNonEmptyString(source: Record<string, unknown>, key: string, pa
         return Result.ok(undefined);
     }
     if (!Guards.isNonEmptyString(value)) {
-        return Result.err(SerializationDecode.invalid(path, "non-empty string"));
+        return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: [path, `expected non-empty string`].filter(Boolean).join(": ")}));
     }
     return Result.ok(value);
 }
@@ -30,13 +29,13 @@ function optionalNonEmptyString(source: Record<string, unknown>, key: string, pa
 const cloudSyncStatusSchema = {
     decode(raw: unknown): Result<CloudSyncStatus, AppError> {
         if (!Guards.isRecord(raw)) {
-            return Result.err(SerializationDecode.invalid("", "object"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `expected object`}));
         }
         if (raw.schemaVersion !== 1) {
-            return Result.err(SerializationDecode.invalid("schemaVersion", "1"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `schemaVersion: expected 1`}));
         }
         if (typeof raw.rev !== "number" || !Number.isInteger(raw.rev) || raw.rev < 0) {
-            return Result.err(SerializationDecode.invalid("rev", "non-negative integer"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `rev: expected non-negative integer`}));
         }
         const rev = raw.rev;
         const snapshotKey = optionalNonEmptyString(raw, "snapshotKey", "snapshotKey");
@@ -50,7 +49,7 @@ const cloudSyncStatusSchema = {
         let snapshotBytes: number | undefined;
         if (raw.snapshotBytes !== undefined) {
             if (typeof raw.snapshotBytes !== "number" || !Number.isInteger(raw.snapshotBytes) || raw.snapshotBytes < 0) {
-                return Result.err(SerializationDecode.invalid("snapshotBytes", "non-negative integer"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `snapshotBytes: expected non-negative integer`}));
             }
             snapshotBytes = raw.snapshotBytes;
         }
@@ -68,19 +67,19 @@ const cloudSyncStatusSchema = {
         } else if (Guards.isRecord(raw.lock)) {
             const holderDeviceId = raw.lock.holderDeviceId;
             if (!Guards.isNonEmptyString(holderDeviceId)) {
-                return Result.err(SerializationDecode.invalid("lock.holderDeviceId", "non-empty string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `lock.holderDeviceId: expected non-empty string`}));
             }
             const acquiredAt = raw.lock.acquiredAt;
             if (!Guards.isNonEmptyString(acquiredAt)) {
-                return Result.err(SerializationDecode.invalid("lock.acquiredAt", "non-empty string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `lock.acquiredAt: expected non-empty string`}));
             }
             const expiresAt = raw.lock.expiresAt;
             if (!Guards.isNonEmptyString(expiresAt)) {
-                return Result.err(SerializationDecode.invalid("lock.expiresAt", "non-empty string"));
+                return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `lock.expiresAt: expected non-empty string`}));
             }
             lock = { holderDeviceId, acquiredAt, expiresAt };
         } else {
-            return Result.err(SerializationDecode.invalid("lock", "object | null"));
+            return Result.err(new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: `lock: expected object | null`}));
         }
         return Result.ok({
             schemaVersion: 1,
