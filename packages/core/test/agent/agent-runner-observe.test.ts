@@ -14,7 +14,7 @@ import type { AgentDefinition, AgentRunResult } from "@novel-master/core/model/a
 import { TextBlocks, NovelMasterChatMessage } from "@novel-master/core/model/message";
 import type { Model } from "@novel-master/core/model/provider";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
-import { Result } from "../../src/api/common/errors/result.js";
+import { Completed } from "../../src/api/common/errors/outcome.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import type { LlmChatResult } from "../../src/api/model/llm/index.js";
 import { LlmProvider } from "../../src/api/model/provider/provider.js";
@@ -117,7 +117,13 @@ async function runnerDeps(deps: { readonly session: InMemoryAgentSession; readon
         async delete() { return { deleted: true }; },
     } as unknown as VfsManager;
     const runContext = { session: deps.session, toolNames: new Set(registry.list()), toolCtx: { vfs, projectId: PROJECT_ID, sessionId: SESSION_ID } as unknown as BuiltinToolContext, includeCompactionOrchestrator: true };
-    return { run: (args) => runner.run({ ...runContext, ...args }) };
+    return {
+        run: async (args) => {
+            const outcome = await runner.run({ ...runContext, ...args }).result;
+            assert.ok(outcome instanceof Completed, `运行应成功完成，实际落成 ${outcome.kind}`);
+            return outcome.value;
+        },
+    };
 }
 
 describe("AgentRunner 拟合观测接线", () => {

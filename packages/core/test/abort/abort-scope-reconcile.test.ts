@@ -1,60 +1,55 @@
 /**
- * T-S28：`createAbortScope` 与 `scopeFromController` 的 controller memoize
- * 后向 reconcile——先取 scope、后带 parent/timeout 再建时，不得静默丢弃。
- *
- * 规则（spec §二）：memoize 命中即返回既有实例；`parent` 尽量补挂，
- * `timeoutMs`/`signal` 被忽略，dev 环境下对不一致 opts 打 `console.warn`。
+ * 同一个控制器可以挂多个作用域：它们各是各的实例，靠控制器的信号一起停；
+ * 挂了上级的作用域另跟上级级联。外部信号先停、监听后到的情况由检查点补按。
  */
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "../../src/api/common/cancel/abort-scope.js";
 
-describe("controller memoize 后向 reconcile（T-S28）", () => {
-    it("AbortScopeFactory.fromController 之后 create({controller,parent}) 返回同一引用", () => {
+describe("同一控制器上的多个作用域与上级级联", () => {
+    it("同一控制器的两个作用域是两个实例；controller.abort() 后都停，原因都是 user-stop", () => {
         const controller = new AbortController();
-        const parent = AbortScopeFactory.create();
-        const first = AbortScopeFactory.fromController(controller);
-        const second = AbortScopeFactory.create({ controller, parent });
+        const first = new AbortScope({controller});
+        const second = new AbortScope({controller});
 
-        assert.equal(second, first);
-        assert.equal(AbortScopeFactory.fromController(controller), first);
+        assert.notEqual(second, first);
+        controller.abort();
+
+        assert.equal(first.reason, "user-stop");
+        assert.equal(second.reason, "user-stop");
+        assert.equal(first.checkpoint()?.kind, "cancelled");
     });
 
-    it("命中后补挂的 parent 级联不丢：parent.abort → 既有实例 reason=parent", () => {
+    it("一个作用域 abort() 会经控制器信号停掉同控制器的另一个", () => {
         const controller = new AbortController();
-        const parent = AbortScopeFactory.create();
-        const existing = AbortScopeFactory.fromController(controller);
-        AbortScopeFactory.create({ controller, parent });
+        const first = new AbortScope({controller});
+        const second = new AbortScope({controller});
 
-        parent.abort("parent");
+        first.abort();
 
-        assert.equal(existing.reason, "parent");
+        assert.equal(second.reason, "user-stop");
         assert.equal(controller.signal.aborted, true);
     });
 
-    it("dev 环境下 opts 不一致（timeoutMs）触发 console.warn，且不新建实例", () => {
-        const previousEnv = process.env.NODE_ENV;
-        process.env.NODE_ENV = "development";
-        const warnings: unknown[][] = [];
-        const originalWarn = console.warn;
-        console.warn = (...args: unknown[]) => {
-            warnings.push(args);
-        };
-        try {
-            const controller = new AbortController();
-            const existing = AbortScopeFactory.fromController(controller);
-            const again = AbortScopeFactory.create({ controller, timeoutMs: 1000 });
-            assert.equal(again, existing);
-            assert.equal(warnings.length, 1, "不一致 opts 必须留下 dev warn");
-            assert.match(String(warnings[0]![0]), /复用既有实例/);
-        } finally {
-            console.warn = originalWarn;
-            if (previousEnv === undefined) {
-                delete process.env.NODE_ENV;
-            } else {
-                process.env.NODE_ENV = previousEnv;
-            }
-        }
+    it("挂了上级的作用域跟上级级联：parent.abort → 本作用域 reason=parent，控制器信号跟着按下", () => {
+        const controller = new AbortController();
+        const parent = new AbortScope();
+        const scope = new AbortScope({controller, parent});
+
+        parent.abort("parent");
+
+        assert.equal(scope.reason, "parent");
+        assert.equal(controller.signal.aborted, true);
+    });
+
+    it("控制器已停才建作用域：建立即 user-stop，不等事件", () => {
+        const controller = new AbortController();
+        controller.abort();
+
+        const scope = new AbortScope({controller});
+
+        assert.equal(scope.reason, "user-stop");
+        assert.deepEqual(scope.checkpoint(), {kind: "cancelled", reason: "user-stop"});
     });
 });

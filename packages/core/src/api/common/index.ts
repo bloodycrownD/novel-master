@@ -12,8 +12,8 @@
  * `@novel-master/core/common/i18n/catalog/chat` 与
  * `@novel-master/core/common/i18n/catalog/settings` 两个固定深键。
  *
- * update-check 链路（UpdateCheck）与取消机制三件（AbortError /
- * AbortScopeFactory / RequestAbort）定义体已平移进本目录随 barrel 出；
+ * update-check 链路（UpdateCheck）与取消机制两件（AbortError /
+ * RequestAbort）定义体已平移进本目录随 barrel 出；
  * internal 各域零件一律不经本桶转出（service-rules spec §1.3：桶对 internal
  * 的 import 归零，消费改走 internal 直引或对应服务成员）。
  *
@@ -93,10 +93,7 @@ export { ErrorCodes, type ErrorKey } from "./errors/error-codes.js";
 // 错误判定走错误通道，构造器归 common 错误段；定义体已平移进本目录
 // （service-rules spec §1.1）。
 export { AbortError } from "./errors/abort-error.js";
-// 取消作用域创建件（layer-exports 漏网归位）：apps 的业务 service / ipc 直接
-// 消费 create / fromController，不是装配输入；定义体已平移
-// 进本目录 cancel/（spec §1.1）。
-export { AbortScopeFactory } from "./cancel/abort-scope-factory.js";
+// 在途请求（取消现场唯一的节点：结果从这里等，停止从这里发）。
 export type { InFlightRequest } from "./cancel/in-flight-request.js";
 // 取消形状错误的判定件（layer-exports 漏网归位）：isAbortLikeError / isAborted 是
 // 不带业务含义的取消机制件（11 个驱动包零消费，apps 业务 ipc / service 消费）；

@@ -32,7 +32,6 @@ import { DepthSliceParser, type DepthSlice } from "@/internal/domain/component/d
 import { HideMessageRange } from "@/internal/domain/component/message/hide-message-range.js";
 import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/compaction-conditions.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { Result } from "@/api/common/errors/result.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -66,12 +65,12 @@ export interface RunCompactionParams {
    */
     readonly trigger?: CompactionTrigger;
     /**
-   * 长任务注入钩子（可选）：入口与 hide 前各一个同步检查点。
+   * 长任务按停读函数（可选）：入口与 hide 前各一个同步检查点。
    *
    * `hide → KKV 清理` 是不可中断尾段：中途取消会留下
-   * 「消息已隐藏、缓存未清」的半应用态，因此 hide 开始后不再看 checkpoint。
+   * 「消息已隐藏、缓存未清」的半应用态，因此 hide 开始后不再看按停。
    */
-    readonly hooks?: LongTaskHooks;
+    readonly isStopped?: () => boolean;
 }
 
 /**
@@ -85,9 +84,9 @@ export interface RunCompactionResult {
     readonly cancelled?: true;
 }
 
-/** 检查点命中 → 压缩取消形态；未命中返回 null。 */
-function cancelledResult(hooks?: LongTaskHooks): RunCompactionResult | null {
-    return hooks?.checkpoint?.() == null ? null : { ok: false, cancelled: true };
+/** 按停读真 → 压缩取消形态；未按停返回 null。 */
+function cancelledResult(isStopped?: () => boolean): RunCompactionResult | null {
+    return isStopped?.() ? { ok: false, cancelled: true } : null;
 }
 
 /**
@@ -136,8 +135,8 @@ export class CompactionOps {
    * 该早 return 结构天然保证「manual 场景 hide 失败 → file_cache 不清」。
    */
     async run(params: RunCompactionParams): Promise<RunCompactionResult> {
-        // 入口检查点：压缩还没动任何状态，取消零代价。未注入 hooks 时恒不可达。
-        const entryCancelled = cancelledResult(params.hooks);
+        // 入口检查点：压缩还没动任何状态，取消零代价。未传 isStopped 时恒不可达。
+        const entryCancelled = cancelledResult(params.isStopped);
         if (entryCancelled != null) {
             return entryCancelled;
         }
@@ -172,7 +171,7 @@ export class CompactionOps {
                 if (range != null) {
                     // hide 前最后一个检查点：从这里开始进入不可中断尾段（hide →
                     // KKV 清理），中途抛错会留下半应用态。
-                    const hideCancelled = cancelledResult(params.hooks);
+                    const hideCancelled = cancelledResult(params.isStopped);
                     if (hideCancelled != null) {
                         return hideCancelled;
                     }

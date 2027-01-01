@@ -1363,3 +1363,99 @@ const depth = parentSessionId != null ? 1 : 0;
 **回滚怎么做的**：没有硬删。四个新增文件先 `git add`，再 `git stash push -m "abandoned（01-01 负责人回滚）：…" -- . ':!docs/apm/memory/20261229-tool-context-regroup.md' ':!.openidea'`——80 个文件、+2078/−2396 连同暂存区的删除一起进 `stash@{0}`（排在原有的 vfs-service-wip 之前）。工作区回到 `304e80f5c`。留下没动的：记忆文件、`.agents/skills/nm-inflight-rule/`（本会话期间建的技能，不属于这次的方案）、`.openidea/`。要捞回：`git stash pop`/`apply stash@{0}`（先看 `git stash list` 确认序号）；确认不要了：`git stash drop stash@{0}`。
 
 **一并作废的结论**：第 100 轮「现在的形状」整段（描述与运行分家的 `ToolDescriptionInput`、删技能索引段、`TurnTool`、`getTurnTools`、前奏拆分）都不在工作区了；第 92–100 轮落在代码上的东西同理。这些轮次记的「读清现状」类事实仍然可参考，代码事实以 HEAD 为准。
+
+## 第 102 轮（01-01）：发送服务收成薄门面，一轮运行的链路集中到 AgentTurnManager
+
+**起因**：负责人觉得 Service 和 manager 混在一起不好审查，问「能把 Service 搞成薄封装吗？有什么逻辑是 Service 无可替代的」。结论：只有一样非它不可——把 app 层的发送选项（`RunAgentTurnOptions` 里的取消作用域、流式开关、阶段回调）原样交给运行链。其余三类都是可以搬的：①失败收口（`finishTurnFailure`、三道停止检查点、补发 `FAILED('')`）——服务层得自己订阅事件总线才知道运行器发没发终态，这是一轮运行被劈成两段的代价；②用户消息落库那一百二十行（胶囊区间掩码、扫 `@路径`/`$技能`、批注草稿补行列号、追加消息、拍基线快照）是纯领域逻辑；③子代理派生 `runChildAgent` 约两百行。负责人拍板「直接干，目的是方便之后的审查，不是最终结果，没必要有复杂的方案」。
+
+**做法（整段搬迁、逻辑不动）**：脚本按行号切 `run-agent-turn.service.ts`（923 行）→
+- 新 `internal/domain/manager/agent/agent-turn.manager.ts`（`AgentTurnManager extends BaseManager`，行 `agentTurnManager`）：主运行 `run`、`runChildAgent`、失败收口、合成取消结果、子代理模型 pin 校验、用户消息落库，外加公开的 `isRunActive` / `abortRun`（中止登记表随主体搬进来）。依赖写成私有取值属性（3.11），行名用全称（`sessionRuntimeService`、`messageRuntimeService`、`vfsManager`、`persistentPreferences`）。
+- 服务类只剩 93 行：`run` 转交、`isRunActive` / `abortRun` 转调、十来个运行生命周期成员转调 run 单元管理器（原样未动）。
+- `RunAgentTurnOptions` + `RunAgentTurnAfterResolveContext` 从服务端口文件挪到 `api/model/agent/run-agent-turn-options.ts`（管理器不许反向引服务层类型；tmp-rule 1.6 本来就要求端口里混着的数据类型进模型层）。出口 `api/service/agent/index.ts` 改从模型层转出 `RunAgentTurnOptions`，手机端不动。
+- `mapResolveError`：两个调用点随主体搬走后生产引用为 0（全仓只剩注释提及）→ 连同出口一起删；调用点改成 `if (!x.ok) throw x.error`（带 `nm-throw: keep` + `nm-style: keep-branch`，喂统一收口漏斗）。出口快照 `public-service-agent-allowlist.json` 同步去掉它。`agent-resolve.manager.ts` 上那条提到它的注释改准。
+- 登记新行：`core-rows.ts`（行体 + `CORE_SCOPE_KEYS`）、`core-set.port.ts`、`test/registry/core-rows.test.ts` 的期望清单。**规矩**：继承 `BaseManager` 且声明 `row` 的管理器必须同时进行表和 `CORE_SCOPE_KEYS`，否则 `check:tmp-rule` 的 manager-row-name 会拦。
+
+**门禁基线随文件走**（这次踩到的）：`branch-baseline.json` 的键是「文件 + 条件原文」，代码搬家后旧键变「已清理」、新文件里的同一段代码被当「新增」。处理是把仍存在的六条键改成新路径（数量不增不减），不靠 `--write-baseline` 整体重建。`nm-style check` 的保留标注取声明上方**第一处**标注：已有 `keep-bare` 的函数再加 `keep-public` 要把 `keep-public` 放在前面，否则 INLINE_CANDIDATE 照报。`service-layer-boundary.test.ts` 的 `SERVICE_CALL_DEBT` 账内条目要求「仍在命中」，搬迁后要删掉对应四条（`MessageRuntimeService.queryByParams/append/delete`、`SessionRuntimeService.updateByParams`）。
+
+**验证**：核心包 tsc + 构建、手机端 `npm run typecheck` 过。用干净的 HEAD 临时工作树（`git worktree add --detach`，node_modules 用目录联接；**清理时先摘联接再删工作树**，Git Bash 下 `fsutil reparsepoint` 路径会被转换，改用 PowerShell 看 `LinkType`）对照：架构 128/4 持平（三条存量红）；发送服务 45/63、运行器 67/56 与 HEAD 完全一致；出口快照 64/0；大范围一组 3208/393 对 HEAD 3201/400，文件级红集完全相同。门禁：`nm-style check --changed` PASS，分支放置 30、临时准则 30（= HEAD），抛错盘点 / 裸导出 / 命名空间 / 编码 / 出口归属 PASS；立即执行函数 +6、重复签名 +17 组都不在这次改动的文件里（存量，未处理）。
+
+**没做的**：没有合并前奏与运行器循环（`runnerEmittedTerminal` 订阅事件总线那段仍在，现在只是和管理器同住一个文件）；`runChildAgent` 仍经 `taskWiring` 闭包回调，只是服务层不再参与；`build(sessionId)` 签名问题（第 101 轮）原样未动。改动未提交。
+
+## 第 103 轮（01-01）：中止登记表收成一个 Map
+
+**起因**：负责人看 `AgentTurnManager` 里那段 `createAgentAbortRegistry({registry: new AbortRegistry(), key: ABORT_KEY.agent, fromController})`，猜它是「按会话 id 登记在途 agent loop」，问为什么不直接用 Map。核对后结论：猜对了——它就是「会话 id → 在途运行的取消作用域」的进程内表；底下 `AbortRegistry` 本来就是 `Map<string, AbortScope>` 加五个一行方法，外面再套一层加前缀 + 控制器换作用域的 `AgentAbortRegistry`，一共三层。那两层是为「全应用共享一张表、靠 `ABORT_KEY` 前缀分功能」设计的，但现在六个管理器各自 `new AbortRegistry()` 私用，前缀在私有实例里已无作用。负责人：「你进行简化吧，测试可以先不管」。
+
+**做法**：`AgentTurnManager` 里改成 `private readonly activeRuns = new Map<string, AbortScope>()`，四个动作就地写——根作用域建好后 `set`（排在慢操作之前）；停止是 `get(id)?.abort("user-stop")`；子运行抢位置是 `has` 就返回「子会话忙」、否则放行；两处 `finally` 都是「取出来是我才 `delete`」。顺带：主运行末尾两个嵌套 `finally` 重复反注册，内层删掉；`isSessionRunActive` 里死的 `?? true` 删掉；相关注释改成讲现状。`agent-abort-registry.ts`（133 行，生产引用只剩管理器这一处）与专测它的 `agent-abort-registry.test.ts` 一起删；`api/model/abort/index.ts` 头注释同步。
+
+**验证**：核心包 tsc + 构建、手机端 typecheck 过；`nm-style check --changed` / 抛错盘点 / 裸导出 / 命名空间 / 编码 PASS；分支放置 30、临时准则 30（= HEAD；「抢位置」那句是基线里同一站点换了条件文字，键更新过去）；架构 128/4、运行器 67/56、出口快照 64/0 不变；发送服务 45/63 → 33/63，少的 12 条通过正是删掉的单元测试。
+
+**按负责人指示没动的测试**：`test/service/agent/run-agent-turn-abort-registry.test.ts` 在 `AbortRegistry.prototype.register` 上打补丁观测登记，管理器不再经这个类，补丁不再命中——当前红数未变（这文件本就在存量红里），但它的断言以后要改成看 `agentTurnManager.isRunActive` 或行为本身。
+
+**同款写法未处理**（相邻范围，记下不顺手改）：`usage-stats`、`cloud-sync-flow`、`manual-compaction`、`maintenance-long-tasks` 四个管理器仍是「私用 AbortRegistry + ABORT_KEY 前缀」的旧形态；手机端 `SubagentSessionScreen` 的 `manager.stop(ABORT_KEY.agent(id))` 走手机端自己的管理器，最终落到服务层 `abortRun`，与表的内形态无关。
+
+## 第 104 轮（01-01）：取消作用域收成一个 class，LongTaskHooks 退役
+
+**起因**：负责人觉得 `AbortSignalView` / `AbortScope` / `LongTaskHooks` 三个接口加工厂的设计不好，「可以先尝试优化为 class」，并说长任务钩子应该都换成 InFlightRequest。核对后的账（**注意方法**：第一次统计时输出被 `head` 截断、目录过滤又因反斜杠失效，误报「超时没人用」；完整重数后 `timeoutMs` 有五个使用方，保留了）：
+- 活的：`reason` 14 / `checkpoint` 9 / `signal` 7 / `dispose` 6 / `abort` 6 / `onCancel` 5；`create` 15；`fromController` 5；`timeoutMs` 5（usage-stats、manual-compaction、maintenance-long-tasks、llm-http-client）。
+- 零调用：`fork`、`deadlineAt`、`race`、`yieldToUi`、`AbortSignalView` / `signalView`、`interruptOf`。
+- `LongTaskHooks` 只剩三处（run-compaction、manual-compaction、assemble-workplace-display），且全是管理器——「domain 纯函数不接 AbortScope」这个存在理由已不成立。
+
+**做法**：`api/common/cancel/abort-scope.ts` 重写成 `class AbortScope`（约 160 行，替掉接口 51 行 + 工厂 442 行 + 内部转发壳 9 行）。成员只剩 `signal` / `reason` / `checkpoint` / `onCancel` / `abort` / `dispose`，构造收 `{controller?, parent?, signal?, timeoutMs?}`。原工厂里两张模块级 WeakMap（`controls` 给父级调子级闭包状态、`controllerScopes` 按控制器缓存实例）随 class 消失：父子是 `parent.children.add(this)`，同控制器可挂多个作用域、各是各的实例、靠信号一起停。私有成员用仓库惯例的 TypeScript `private`（`#` 私有方法 `nm-style check` 的 hygiene 段不统计 `this.#x()` 调用，会误报 DEAD）。公开 `abort(reason = "user-stop")` 直接承担「按下」逻辑，不再套一层私有方法（两者参数形状相同会成 dup 组）。入口处的守卫按分支规矩写成「主体进 if、短的返回留外面」。`LongTaskHooks` 删除：三个管理器改收 `scope?: AbortScope`；`AssembleWorkplaceDisplayOptions.scope` 取代 `checkpoint`。
+
+**出口与调用点**：`@novel-master/core/common` 改出 `AbortScope`（原 `AbortScopeFactory`），`@novel-master/core/model/abort` 仍只出类型；快照 `public-common-allowlist.json` 同步。调用点 `AbortScopeFactory.create(x)` → `new AbortScope(x)`，`fromController(c)` → `new AbortScope({controller: c})`，共十四个源文件加测试。删了内部转发壳 `internal/domain/component/abort/abort-scope-factory.ts`。
+
+**测试**：`test/abort` 删四个专测已删成员的文件（fork / race / yield-to-ui / signal-view），`abort-scope-reconcile` 按「同控制器多作用域 + 上级级联 + 信号先停」重写，两条断言 `deadlineAt` / `fork` 的用例改掉；现在 27/0。架构守卫的 `no-raw-console` 豁免名单去掉旧工厂那一条（新 class 没有开发期告警）。手机端 `chat-sessions-static-guard` 里写死的出口行同步。**没动的手机端测试**（负责人上一轮说测试先不管）：`run-finish-calibration-probe`、`session-stream-unit-persist`、`session-stream-unit-messages` 三个文件 `require` 已删除的 `dist/.../agent-abort-registry.js` 并经 `AgentTurnDeps` 往发送服务里注入共享中止登记表——它们测的接线形态（第 103 轮之前）已经不存在，要按「经 `agentTurnService.isRunActive` / 停止行为」重写；它们还从 `core/common` 导入 `AbortScopeFactory`。
+
+**验证**：核心包 tsc + 构建、手机端 typecheck 过；`nm-style check --changed` / 抛错 / 裸导出 / 命名空间 / 编码 / 出口归属 PASS；分支 30、临时准则 30、重复签名 17 组（均 = HEAD）。HEAD 工作树对照 25 个测试目录：红标题 234 → 229、红文件 122 → 121，**新增红 0**；通过 2132 → 2099，少的 33 条 = 上一轮删的登记表测试 12 条 + 这轮删的四个功能测试里原本通过的 21 条。
+
+**没做 / 相邻**：`api/common/cancel` 下的 `request-abort.ts`、`in-flight-request.ts` 没动；其余几个管理器（usage-stats、cloud-sync-flow、manual-compaction、maintenance-long-tasks）仍是「私用 AbortRegistry + ABORT_KEY 前缀」的旧登记表写法。改动未提交。
+
+## 第 105 轮（01-01）：删 AbortScope、发送管理器返回在途请求——中途拐了两次弯，回滚后按规范重做
+
+**起因**：负责人连续追问 AbortScope「很多方法 / 字段不知道干嘛用」，确认它真正需要的只有「按停按钮按下过没有」一个事实（布尔）加上递给 `fetch` 的平台信号；定时器是四个无关站点的私事；原因全仓没人按它分支。结论：「最终就用一个 bool 替代」「turn manager 也返回 inflight」「一次做完、不分步」。
+
+**弯路一（负责人当场打断）**：人家让三个子代理并行迁移时，把上级请求当成**参数**一层层往下传（`chat(kind, req, parent)`、`callTool(serverId, toolName, args, request)`、`ToolRunScope.request`……）。负责人：「inflight 不是返回值吗？由上层控制，怎么往下传了？」
+
+**弯路二（更根本）**：人家把 `InFlightRequest` 从接口改成了带级联的 class（`new InFlightRequest(work, parents)`，后改 `track(child)`），class 带私有成员后手写 `{ result, abort }` 不再满足类型，等于强迫 37 个站点弃用手写。负责人：「你还把 inflight 给改造了，你自己看看记忆」，并点了 `apm-recall` 和 `nm-inflight-rule`。翻记忆：12-30 负责人原话「非得做封装？」→ 删赛跑、删通用外壳；第 78 轮人家自己写下「不造通用封装壳，需要适配就在各自工具里写」；规范 §1.4「不要加第三个工厂」。这一轮正好把当初被否决的东西重造了一遍。**教训**：改任何公共契约（哪怕只是两个成员的接口）之前，先 `apm-recall` 翻它的来历；「负责人这轮说要简化 X」不等于「可以顺手重造 Y」。
+
+**负责人的裁决**：「你是要回滚，还是要修复？这 tm 是不同的」→ 人家选**回滚**：`git stash store` 留底（`abandoned（01-01 在途请求 class 弯路）`，提交 b19220c9），然后按文件分三类处理——只在这一轮动过的 38 个源文件直接 `git checkout HEAD`；第 104 轮也动过的提示词 / 压缩 / 长任务 / HTTP 客户端同样回 HEAD（它们在 104 里的改动就是迁到 AbortScope class，本来要重做）；只有发送管理器、运行器、薄服务手工倒回（底上是没提交的 102、103 轮）。运行器也回 HEAD 再按对照表换最省事。
+
+**重做（对照表，机械替换）**：`AbortScope` / `AbortSignalView` / `LongTaskHooks` 类型 → `AbortSignal`；`AbortScopeFactory.create()` → 站点自己 `new AbortController()`；`create({ timeoutMs })` → 自己的 `setTimeout` + finally 清掉 + 局部 `timedOut`；`fromController(c)` → `c.signal`；`scope.checkpoint()` → `signal.aborted ? new Cancelled(reason) : null`；`scope.onCancel(fn)` → `addEventListener("abort", …)` 且登记 / 解绑同一引用；`parent` 级联 → 监听上级信号、回调里按下自己的控制器；`scope.dispose()` → 解绑 + 清定时器。十一个文件、七十处上下，两个子代理并行，接口一个字没动。`AbortRegistry` 组件保留，只是存的东西换成 `AbortController`。第 104 轮的 AbortScope class 连同 `api/common/cancel/abort-scope.ts` 一起删除。
+
+**发送管理器**：`run()` 返回手写的 `{ result, abort }`——`const controller = new AbortController()`，`result` 用 `Promise.resolve().then(...)` 先交句柄再起工，登记（`activeRuns: Map<string, AbortController>`）搬进 `run()`、排在任何慢操作之前，反注册在 `result` 的 finally 里按「取出来是自己才删」。主流程最外层那个 `try` 只剩登记清理，随迁移一起去掉。薄服务 `agentTurnService.run` 仍返回 `Promise<Result>`：`InFlightRequest.completedValue(管理器.run(...))`，三端契约不变。子运行：自己的控制器 + 监听父信号和 task 工具的信号，finally 解绑。**顺手补回第 103 轮弄丢的子运行登记**（当时把 `tryRegister` 换成只查不放，「子会话忙」永远不触发、按子会话 id 停不到子运行）。
+
+**运行器**：`AgentRunOptions.scope?: AbortScope` → `signal?: AbortSignal`；缺省 `new AbortController().signal`；三处内层请求（提示词拼装、模型请求、工具批）用文件内 `settleInner(signal, inner)` 转交停止（本侧已停则起工前先按下；等它落定；finally 解绑）；重试等待改成监听信号。
+
+**验证里抓到的两处偏离**：① 子代理把 `cloud-sync-flow` 的检查点写成 `new Cancelled(...)` 实例，HEAD 交的是普通对象 `{ kind, reason }`，测试 `deepEqual` 比普通对象就红——改回普通对象；② 几处「声明后从不改值」的 `reason` 变量内联掉。门禁：分支放置多出的 2 处（登记表字段改名 → 改基线键；手动压缩的 7 行三元 → 主体进 if），回 30 / 30。出口：`public-common-allowlist.json` 和 `infra-entry-export-snapshot` 去掉 `AbortScope`。
+
+**结果**：核心包 tsc 0、构建过、手机端 typecheck 过；HEAD 工作树对照 19 个测试目录：红标题 123 → 123，逐条对比没有新增红（批量跑时几十个文件因 `@/api` / 已改名的 `register-builtin-tools.manager.js` 解析不了整文件红，两棵树同款，是存量）。单跑：`flow-accounting` 4/4、`public-subpath-allowlist` 48/0、`infra-entry-export-snapshot` 2/0、`abort-registry` 5/0（测试按控制器改写）。
+
+**规范同步**：`nm-inflight-rule` 里提到作用域的句子改成裸信号写法；§1.4 加两句——不要把在途请求改成带级联的 class（附这轮的教训），在途请求是返回值、层间传递停止用裸信号。
+
+**没做 / 留给测试轮**：引用已删符号的测试还有一串（`abort-scope-checkpoint / lifecycle / reason / reconcile` 四个专测已删 class 的文件；`agent-runner*` 七个测试往 `runner.run` 传 `scope:`，要改成 `signal:`；`run-agent-turn-abort-registry.test.ts` 测的是 103 之前的接线；手机端六个测试 + 三处源码注释）。改动未提交。
+
+**单文件跑法的对照补记**：批量跑时几十个文件因别名解析不了整文件红，换成 `npx tsx --tsconfig tsconfig.test.json --test <单文件>` 逐个跑（干净提交版本开临时工作树 `git worktree add --detach`，用 PowerShell `New-Item -ItemType Junction` 把五处 `node_modules` 联过去；cmd 的 `mklink` 路径引号传不对）。230 个文件：红标题 115 → 114，「现在多出来的红」只有引用已删 `abort-scope.js` 的测试文件（四个 abort-scope 专测、`agent-runner-extra-options`、`run-agent-turn-abort-registry`），没有新增真回归。
+
+## 第 106 轮（01-01）：HttpUtil.fetchJson 改成在途请求，超时收进去
+
+**负责人的两次点评**：① `DefaultLlmHttpClient.startGetJson` 里手写的 `setTimeout` + `timedOut` 标记应该放进 `HttpUtil`、加一个 `timeout` 参数（常见封装思路），并问原生 fetch 支不支持超时；② 「fetch json 也改成 inflight 不就好了，反正都能传递」。
+
+**原生 fetch 没有超时**：`RequestInit` 没有 `timeout` 项，标准做法只有配信号、到点按停；`AbortSignal.timeout(ms)` 在 RN 的 polyfill 环境下没验证过，不依赖它。
+
+**改法**：`HttpUtil.fetchJson(url, init, timeoutMs?, providerId?)` 返回 `InFlightRequest<Result<unknown, AppError>>`——自己的控制器，`stop(why)` 只记第一个原因；可选定时器到点 `stop("timeout")`，调用方 `abort()` 是 `stop("user-stop")`；先交句柄再起工（`Promise.resolve().then`），起工前先查 `reason`；中断落 `Cancelled(原因)`，业务失败在 `Completed(Result.err)`（`T` 是 `Result` 的形状，不走 `Failed`）。`startGetJson` / `startPostJson` 变成一行转交，两个手写控制器和 `timedOut` 删除；`cancelledReason` 辅助函数随之删掉。`startFetchRaw` 的定时器没动——它的超时语义是「失败」（`Completed(Result.err(请求超时))`）而不是取消，要不要统一等负责人定。
+
+**测试抓到的漏洞**：第一版没有起工前的检查点，起工前按停时请求照样带着已按停的信号发了出去。补上后 `test/infra/http-util-fetch-json.test.ts` 六条全过（成功、非 2xx、起工前按停、中途按停、超时、完成后再按停）；核心包 tsc 0；`mcp-client` 20/0、`llm-protocol-service-timeout` 1/0、出口快照 2/0、子路径白名单 48/0。
+
+## 第 107 轮（01-01）：fetchRaw 也收进去；两张句柄表收敛；子会话停止按钮的 bug
+
+**负责人**：`startFetchRaw` 的定时器「改把」；`AbortRegistry` 与 `AgentTurnManager.activeRuns`「检查下，看看是不是都能简化收敛」。
+
+**fetchRaw**：`HttpUtil.fetchRaw(url, init, timeoutMs?)` 返回 `InFlightRequest<Result<HttpRawResponse, AppError>>`，规则与 `fetchJson` 同款（超时落 `Cancelled("timeout")`、按停落 `Cancelled("user-stop")`、不判 2xx）。MCP 客户端对「取消」是原样上传当作用户按停、对「失败」才变成给模型看的错误，所以 `DefaultLlmHttpClient.startFetchRaw` 保留为薄包装：把 `Cancelled("timeout")` 翻译回 `Completed(Result.err(请求超时))`，对模型的表现不变。`llm-http-client.ts` 里三个非流式方法都不再手写控制器。
+
+**两张表的盘点**：`AbortRegistry` 是「key → 能按停的句柄」的 Map（占用 `tryRegister`、按引用反注册 `unregister`、`abort`、`has`）。全仓有六个实例：用量统计、云同步、手动压缩、长任务维护各一个私有实例；共享的 `abortRegistry` 行没有任何代码读或登记（桌面端已不存在、手机端停止链路早就改走 `isRunActive` / `abortRun`），是死行；`AgentTurnManager.activeRuns` 是手写的同款 Map。
+
+**收敛**：`AgentTurnManager.activeRuns` 换成 `new AbortRegistry()`（主运行 `register` 覆盖式、子运行 `tryRegister` 抢占、finally 里 `unregister`），本地重复的 `AbortHandle` 类型删掉、改从 `abort-registry.ts` 导出；删共享死行 `abortRegistry`（`core-rows.ts` / `core-set.port.ts`）、只为它存在的 `AbortRegistryPort` 接口、只剩测试在用的 `AbortRegistryFactory`（测试改成 `new AbortRegistry()`）；`core-rows.test.ts` 的行清单去掉该行。四个私有实例没动——它们本来就是登记表的标准用法。抢占失败的早退 guard 加了 `nm-style: keep-branch`（肯定条件会把整个子运行缩进一层）。
+
+**顺带查出的真 bug（提交版本上就有）**：`SubagentSessionScreen` 的停止按钮调 `manager.stop(ABORT_KEY.agent(sessionId))`，把 `"agent:<id>"` 当会话 id 传进去，`stop` 按会话 id 查在途运行查不到就什么都不做——子会话页按停止无效。改成 `manager.stop(sessionId)`，`ABORT_KEY` 导入删掉。
+
+**验证**：核心包 tsc 0、手机端 `tsconfig.build.json` tsc 0；`http-util-fetch-json` 9/0（新增 fetchRaw 与 startFetchRaw 三条）、`abort-registry` 5/0、`store-not-exposed` 8/0、`mcp-client` 20/0；手机端 jest `chat-tab-screen.integration` 与 `use-chat-tab-message-actions-compaction` 16/0。存量红：`core-rows.test.ts`「rowNames 与行表一致」在提交版本上就红（期望清单缺 `curlTool` 等行）。门禁 branch 30 / tmp-rule 30 与上一轮持平，本轮文件里没有新增站点。手机端完整 `tsc -p tsconfig.json` 会报 `test-utils` 下的旧错，与改动无关，`typecheck` 脚本用的是 `tsconfig.build.json`。

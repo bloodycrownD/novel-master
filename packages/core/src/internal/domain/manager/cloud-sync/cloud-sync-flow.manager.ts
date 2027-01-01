@@ -25,8 +25,8 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 import { ObjectStorageRegistry } from "@/api/driver/cloud-sync.js";
 import { AbortError } from "@/internal/infra/abort/create-abort-error.js";
 import { RequestAbort } from "@/api/common/cancel/request-abort.js";
+import type { Interrupt } from "@/api/common/errors/outcome.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import { CloudSyncStatusParser } from "@/internal/domain/component/cloud-sync/cloud-sync-status-parser.js";
 import { CloudSyncCoordinator, type CloudSyncCoordinatorDeps, type PullOptions, type PullResult, type PushOptions } from "@/internal/infra/cloud-sync/impl/cloud-sync-coordinator.js";
 import { CloudSyncPaths } from "@/internal/infra/cloud-sync/logic/paths.js";
@@ -51,7 +51,7 @@ export class CloudSyncFlowManager {
     /** 云同步平台存储驱动（cloudSyncStorage 条目退役后改经驱动登记表取；createStorage / probeStorage 形状与调用不变）。 */
     private get cloudSyncStorage() { return ObjectStorageRegistry.resolve(); }
 
-    /** 取消在途同步任务：中止 `ABORT_KEY.cloudSync(id)` 登记的作用域（键不存在静默 no-op）。 */
+    /** 取消在途同步任务：按停 `ABORT_KEY.cloudSync(id)` 登记的句柄（键不存在静默 no-op）。 */
     cancelSync(id: string): void {
         this.abortRegistry.abort(ABORT_KEY.cloudSync(id));
     }
@@ -85,17 +85,18 @@ export class CloudSyncFlowManager {
             return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
         }
         this.syncBusy.acquire();
-        const abortScope = AbortScopeFactory.create();
-        this.abortRegistry.register(ABORT_KEY.cloudSync("local"), abortScope);
+        let stopped = false;
+        const handle = { abort: (): void => { stopped = true; } };
+        this.abortRegistry.register(ABORT_KEY.cloudSync("local"), handle);
         const now = new Date().toISOString();
         // 双取消源合并：调用方传入的阶段边界 checkpoint（desktop RunScope 边界）与
-        // 本管理器登记的任务作用域（cancelSync 中止），任一命中即中断。
-        const checkpoint = () => options.checkpoint?.() ?? abortScope.checkpoint();
+        // 本管理器登记的按停句柄（cancelSync 中止），任一命中即中断。
+        const checkpoint = (): Interrupt | null => options.checkpoint?.() ?? (stopped ? { kind: "cancelled", reason: "user-stop" } : null);
 
         try {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
             // 用合并 checkpoint（含调用方 checkpoint）——T-S15「入口前已 abort」的
-            // caller 通道（旧 desktop RunScope 直传 scope 语义），不能只看任务作用域。
+            // caller 通道（旧 desktop RunScope 直传 scope 语义），不能只看任务句柄。
             if (checkpoint() != null) {
                 throw AbortError.create();
             }
@@ -151,8 +152,7 @@ export class CloudSyncFlowManager {
             return Result.err(AppErrorOps.fromUnknown(error));
         } finally {
             this.syncBusy.release();
-            this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), abortScope);
-            abortScope.dispose();
+            this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), handle);
         }
     }
 
@@ -170,10 +170,11 @@ export class CloudSyncFlowManager {
             return Result.err(new AppError("AGENT_BUSY", { descriptor: { key: "error.cloud_sync.sync_busy" } }));
         }
         this.syncBusy.acquire();
-        const abortScope = AbortScopeFactory.create();
-        this.abortRegistry.register(ABORT_KEY.cloudSync("local"), abortScope);
+        let stopped = false;
+        const handle = { abort: (): void => { stopped = true; } };
+        this.abortRegistry.register(ABORT_KEY.cloudSync("local"), handle);
         const now = new Date().toISOString();
-        const checkpoint = () => options.checkpoint?.() ?? abortScope.checkpoint();
+        const checkpoint = (): Interrupt | null => options.checkpoint?.() ?? (stopped ? { kind: "cancelled", reason: "user-stop" } : null);
 
         try {
             // 入口检查点：登记之后、进入协调器之前（UI 取消与启动的竞态窗口）。
@@ -203,8 +204,7 @@ export class CloudSyncFlowManager {
             return Result.err(AppErrorOps.fromUnknown(error));
         } finally {
             this.syncBusy.release();
-            this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), abortScope);
-            abortScope.dispose();
+            this.abortRegistry.unregister(ABORT_KEY.cloudSync("local"), handle);
         }
     }
 

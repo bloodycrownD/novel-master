@@ -5,7 +5,6 @@
  */
 
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { LongTaskHooks } from "@/api/common/cancel/abort-scope.js";
 import type { WorkplaceDisplayStatus } from "@/api/model/workplace/workplace.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { Path } from "@/api/common/util/path.js";
@@ -15,7 +14,7 @@ import { WorkplaceDisplay } from "@/internal/domain/component/workplace/workplac
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { VfsReadSlice } from "@/internal/domain/manager/workplace/load-or-fill-file-cache.manager.js";
 import type { VfsPathPrefixes } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
-import { Outcome, Completed, Failed } from "@/api/common/errors/outcome.js";
+import { Outcome, Completed, Failed, Cancelled } from "@/api/common/errors/outcome.js";
 
 /** {@link assembleWorkplaceDisplay} 依赖。 */
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
@@ -92,9 +91,11 @@ interface WorkplaceDisplayEntry {
     readonly status: WorkplaceDisplayStatus;
 }
 
-/** {@link assembleWorkplaceDisplay} 可选参数（长任务中断观察点注入 `LongTaskHooks.checkpoint`）。 */
+/** {@link assembleWorkplaceDisplay} 可选参数（长任务按停读函数经 `isStopped` 注入）。 */
 // nm-style: keep-public — public/workplace.ts 门面再导出，导出函数签名类型；脚本不统计签名内类型引用。
-export interface AssembleWorkplaceDisplayOptions extends LongTaskHooks {
+export interface AssembleWorkplaceDisplayOptions {
+    /** 上游是否已按停；已按停时在入口与文件边界交还取消。 */
+    readonly isStopped?: () => boolean;
     /**
      * file_cache 的 KKV 归属 session id；缺省用 `sessionId` 参数。
      *
@@ -116,7 +117,7 @@ export const WorkplaceDisplayAssembler = {
      * 4. `renderFileBlock` + `joinFileBlocks`；返回前包 `<system-load name="workplace">`；
      *    `visiblePaths` = 全部可见 path（规范化，全量语义）；
      *    `prefixPaths` = 其中 `status === "full"` 的子集（attach 去重 S0 入集口径）
-     * 5. `checkpoint` 命中 → `cancelled` / `replaced`；`Path.normalize` 失败 → `failed`。
+     * 5. `isStopped` 读真 → `cancelled`；`Path.normalize` 失败 → `failed`。
      *
      * @param sessionId - file_cache 的 KKV 归属 session id（缺省路由目标）
      */
@@ -146,7 +147,7 @@ export const WorkplaceDisplayAssembler = {
         if (entries.length === 0) {
             return new Completed({ workplaceDisplay: "", files: [], prefixPaths: [], visiblePaths: [], fingerprint: "" });
         }
-        const stopped = options?.checkpoint?.();
+        const stopped = options?.isStopped?.() ? new Cancelled("user-stop") : null;
         if (stopped != null) {
             return stopped;
         }
@@ -168,8 +169,8 @@ export const WorkplaceDisplayAssembler = {
         const files: WorkplaceAssembledFile[] = [];
         const fingerprintParts: string[] = [];
         for (const entry of entries) {
-            // 按文件粒度的中止观察点（见 LongTaskHooks.checkpoint）。
-            const stopped = options?.checkpoint?.();
+            // 按文件粒度的中止观察点：上游已按停就在文件边界交还取消。
+            const stopped = options?.isStopped?.() ? new Cancelled("user-stop") : null;
             if (stopped != null) {
                 return stopped;
             }

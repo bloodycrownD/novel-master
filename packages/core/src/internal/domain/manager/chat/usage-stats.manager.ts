@@ -30,7 +30,6 @@ import type {
 import {Interrupt, Completed, Failed, Cancelled, Outcome, Replaced} from "@/api/common/errors/outcome.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 
 /** 中断 → Outcome 四分支的短路形态（completed / failed 不在这里产生；manual-compaction.manager 同款）。 */
 function statsInterrupted(hit: Interrupt): Outcome<never> {
@@ -253,12 +252,12 @@ export class UsageStatsAggregator {
     }
 
     /**
-   * 六 kind 统计查询编排（desktop usage-stats handler 下沉，§二取消定案）：
-   * scope 创建、`ABORT_KEY.usageStats(runId)` 登记（`runId` 缺省只建 scope +
-   * deadline、不登记——原 RunScope 边界语义逐字）、range 区间校验（错误键与
-   * detail 文案原样）与每 kind 分支/检查点编排（分支入口 + 单条 SQL 完成后
-   * 一组检查点，单条 SQL 本身是不可中断窗口）。取消/替换沿 `Outcome` 出，
-   * 各读口的业务失败沿 `failed{error}`。
+     * 六 kind 统计查询编排（desktop usage-stats handler 下沉，§二取消定案）：
+     * 按停句柄创建、`ABORT_KEY.usageStats(runId)` 登记（`runId` 缺省只建句柄 +
+     * 超时定时器、不登记——原 RunScope 边界语义逐字）、range 区间校验（错误键与
+     * detail 文案原样）与每 kind 分支/检查点编排（分支入口 + 单条 SQL 完成后
+     * 一组检查点，单条 SQL 本身是不可中断窗口）。取消/替换沿 `Outcome` 出，
+     * 各读口的业务失败沿 `failed{error}`。
    */
     // nm-style: keep-public — UsageStatsService 端口方法，外部服务经聚合器单点消费；统计查询多 kind 编排。
     async queryStats(params: UsageStatsQueryParams): Promise<Outcome<UsageStatsQueryData>> {
@@ -284,19 +283,39 @@ export class UsageStatsAggregator {
             }
         }
         const key = params.runId != null && params.runId !== "" ? ABORT_KEY.usageStats(params.runId) : null;
-        const abortScope = AbortScopeFactory.create(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {});
-        if (key != null) {
-            this.registry.register(key, abortScope);
+        let stopped = false;
+        let timedOut = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const abort = (): void => {
+            stopped = true;
+        };
+        const handle = { abort };
+        if (params.timeoutMs !== undefined) {
+            timer = setTimeout(() => {
+                if (!stopped) {
+                    timedOut = true;
+                    abort();
+                }
+            }, params.timeoutMs);
         }
+        if (key != null) {
+            this.registry.register(key, handle);
+        }
+        const checkpoint = (): Interrupt | null => {
+            if (!stopped) {
+                return null;
+            }
+            return new Cancelled(timedOut ? "timeout" : "user-stop");
+        };
         try {
-            const entry = abortScope.checkpoint();
+            const entry = checkpoint();
             if (entry != null) {
                 return statsInterrupted(entry);
             }
             switch (params.kind) {
                 case "summary": {
                     const summary = await this.getSummary(params.filter);
-                    const hit = abortScope.checkpoint();
+                    const hit = checkpoint();
                     if (hit != null) {
                         return statsInterrupted(hit);
                     }
@@ -304,7 +323,7 @@ export class UsageStatsAggregator {
                 }
                 case "daily": {
                     const buckets = await this.getDailyBuckets(params.filter);
-                    const hit = abortScope.checkpoint();
+                    const hit = checkpoint();
                     if (hit != null) {
                         return statsInterrupted(hit);
                     }
@@ -312,7 +331,7 @@ export class UsageStatsAggregator {
                 }
                 case "hourly": {
                     const buckets = await this.getHourlyBuckets(params.dayLocalDate ?? "", params.filter);
-                    const hit = abortScope.checkpoint();
+                    const hit = checkpoint();
                     if (hit != null) {
                         return statsInterrupted(hit);
                     }
@@ -320,7 +339,7 @@ export class UsageStatsAggregator {
                 }
                 case "modelBreakdown": {
                     const rows = await this.getModelBreakdown(params.filter);
-                    const hit = abortScope.checkpoint();
+                    const hit = checkpoint();
                     if (hit != null) {
                         return statsInterrupted(hit);
                     }
@@ -328,7 +347,7 @@ export class UsageStatsAggregator {
                 }
                 case "models": {
                     const models = await this.listModels();
-                    const hit = abortScope.checkpoint();
+                    const hit = checkpoint();
                     if (hit != null) {
                         return statsInterrupted(hit);
                     }
@@ -336,7 +355,7 @@ export class UsageStatsAggregator {
                 }
                 case "requests": {
                     const page = await this.listRequestUsage(params.filter, { offset: params.offset ?? 0, limit: params.limit ?? 50 });
-                    const hit = abortScope.checkpoint();
+                    const hit = checkpoint();
                     if (hit != null) {
                         return statsInterrupted(hit);
                     }
@@ -347,9 +366,9 @@ export class UsageStatsAggregator {
             return new Failed(new AppError("INFRA_UNEXPECTED_ERROR", { detail: `unknown stats kind: ${String(params.kind)}` }));
         } finally {
             if (key != null) {
-                this.registry.unregister(key, abortScope);
+                this.registry.unregister(key, handle);
             }
-            abortScope.dispose();
+            clearTimeout(timer);
         }
     }
 

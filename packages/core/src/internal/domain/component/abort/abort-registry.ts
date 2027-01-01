@@ -1,61 +1,49 @@
 /**
- * 进程内取消注册表（具体类）：按字符串 key（由 `ABORT_KEY` 工厂生成）索引 `AbortScope`。
+ * 进程内取消登记表：按字符串 key（由 `ABORT_KEY` 生成）索引能按停的句柄。各域的长任务管理器
+ * （用量统计、云同步、手动压缩、备份/数据库维护、agent 一轮运行）各自持有一个实例，不共享。
  *
  * 实例（Map）各进程独立，字符串相同不冲突；所有查询/中断对未注册 key 静默 no-op。
- * 原接口 + Map 薄封装工厂（abort-registry.port.ts / create-abort-registry.ts）合并为
- * 本类——内存登记不是可替换的 IO，不做接口与实现分离。
  *
  * @module domain/component/abort/abort-registry
  */
 
-import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
-import type { AbortReason } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 
-/** CoreSet 成员标注端口（存储名单守卫：装配集合成员类型不得写实现类名 AbortRegistry）。
- * 进程内 Map 簿记不做实现分离（见类注释），本接口只作行表标注类型，实现恒为本类。 */
-export interface AbortRegistryPort {
-    register(key: string, scope: AbortScope): void;
-    tryRegister(key: string, scope: AbortScope): boolean;
-    abort(key: string, reason?: AbortReason): void;
-    unregister(key: string, scope: AbortScope): void;
-    has(key: string): boolean;
-}
+/** 能按停的句柄：站点交出的在途请求本身就满足。 */
+export type AbortHandle = Pick<InFlightRequest<unknown>, "abort">;
 
-export class AbortRegistry implements AbortRegistryPort {
-    private readonly scopes = new Map<string, AbortScope>();
+export class AbortRegistry {
+    private readonly handles = new Map<string, AbortHandle>();
 
-    /** 无条件登记；同一 key 再次 register 会覆盖前一条记录（既有 AgentAbortRegistry 语义）。 */
-    register(key: string, scope: AbortScope): void {
-        this.scopes.set(key, scope);
+    /** 无条件登记；同一 key 再次 register 会覆盖前一条记录（覆盖式登记语义）。 */
+    register(key: string, handle: AbortHandle): void {
+        this.handles.set(key, handle);
     }
 
     /** 原子 claim：key 已存在返回 false 且不覆盖（spec §二命名：抢占式占用）。 */
-    tryRegister(key: string, scope: AbortScope): boolean {
-        if (this.scopes.has(key)) {
-            return false;
+    tryRegister(key: string, handle: AbortHandle): boolean {
+        if (!this.handles.has(key)) {
+            this.handles.set(key, handle);
+            return true;
         }
-        this.scopes.set(key, scope);
-        return true;
+        return false;
     }
 
-    /** 默认 `"user-stop"`；key 不存在静默 no-op，记录保留到 `unregister`。 */
-    abort(key: string, reason: AbortReason = "user-stop"): void {
+    /** 调句柄的 `abort()`；key 不存在静默 no-op，记录保留到 `unregister`。 */
+    abort(key: string): void {
         // 不删记录：删除交给 finally 的 unregister，避免 abort 与反注册的时序竞态。
-        this.scopes.get(key)?.abort(reason);
+        this.handles.get(key)?.abort();
     }
 
-    /** 只移除同一实例（引用比对），防误删新 scope。 */
-    unregister(key: string, scope: AbortScope): void {
-        if (this.scopes.get(key) === scope) {
-            this.scopes.delete(key);
+    /** 只移除同一句柄（引用比对），防误删覆盖后的新句柄。 */
+    unregister(key: string, handle: AbortHandle): void {
+        if (this.handles.get(key) === handle) {
+            this.handles.delete(key);
         }
     }
 
-    /** 该 key 当前是否登记：两端 runtime 把本实例直接暴露为 `runtime.abortRegistry`（desktop runtime/types.ts:89、mobile runtime.port.ts:90），IPC 停止链与 mobile service 层的在途查询读口。 */
+    /** 该 key 当前是否登记（「在途」判定：起工时登记、落定时反注册）。 */
     has(key: string): boolean {
-        return this.scopes.has(key);
+        return this.handles.has(key);
     }
 }
-
-/** 既有公开入口（api/abort 导出符号面不变）：`AbortRegistryFactory.create()` 构造实例。 */
-export const AbortRegistryFactory = { create: (): AbortRegistry => new AbortRegistry() };

@@ -39,6 +39,7 @@ import { ManualCompactionManager } from "@/internal/domain/manager/compaction-co
 import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import { PersistentPreferencesRepository } from "@/internal/domain/repository/persistent-preferences/impl/persistent-preferences.repository.js";
 import { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import { AgentTurnManager } from "@/internal/domain/manager/agent/agent-turn.manager.js";
 import { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
 import { TemplateManager } from "@/internal/domain/manager/template/template.manager.js";
@@ -149,7 +150,6 @@ import { FileHistoryService } from "@/api/service/vfs/impl/file-history.service.
 import { DefaultMaintenanceService } from "@/api/service/maintenance/impl/maintenance.service.js";
 import { DefaultCloudSyncService } from "@/api/service/cloud-sync/impl/cloud-sync.service.js";
 import { DefaultPromptUsageService } from "@/api/service/tokenizer/impl/default-prompt-usage.service.js";
-import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
 import { tdbcTemplateRow } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { repositoryRow, type RegistryAccessor, type RegistryRow } from "@/api/common/registry/registry.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
@@ -194,6 +194,7 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionRepository",
     "sessionRunStateRepository",
     "agentRepository",
+    "agentTurnManager",
     "skillRepository",
     "smartSortRuleRepository",
     "vfsManager",
@@ -541,15 +542,10 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 不进名单的话 install 换代（备份导入 / rebootstrap）重建登记表，在途任务的取消落空。
     maintenanceLongTasks: () => new MaintenanceLongTasks(),
     sessionRunUnitManager: () => new SessionRunUnitManager(),
+    agentTurnManager: () => new AgentTurnManager(),
     skillManager: () => new SkillManager(),
     smartSortRuleManager: () => new SmartSortRuleManager(),
     templateManager: () => new TemplateManager(),
-
-    // 内部行（「取值属性只许取件」核心包服务层片新增）：各域长任务的取消登记表
-    //（在途任务登记与取消命中同一份；AbortRegistry 零参类）——服务内部用的
-    // 有状态对象成为内部行。非常驻行：models 行一代一份 → 原实例内 memo 一代一份，
-    // 行缓存同代语义一致。
-    abortRegistry: () => new AbortRegistry(),
 
     // 内部行：连接绑定的 SQL 模板对象——总容器取 conn 条目造；事务范围容器按 openScoped 的 fromConnection 标记造绑事务连接的实例；仓储行的模板分支从这里取。
     tdbcTemplate: tdbcTemplateRow,

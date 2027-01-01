@@ -111,7 +111,6 @@ import type { MessageCheckpointService } from "@/api/service/message/port/messag
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
-import type { AbortRegistryPort } from "@/internal/domain/component/abort/abort-registry.js";
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import type { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import type { PersistentState } from "@/internal/domain/repository/persistent-state/port/persistent-state.port.js";
@@ -159,6 +158,7 @@ import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
 import type { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import type { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
+import type { AgentTurnManager } from "@/internal/domain/manager/agent/agent-turn.manager.js";
 import type { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import type { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
@@ -320,7 +320,7 @@ export interface CoreContainerRows {
     readonly backupTableRepository: BackupTableRepository;
     /** LLM 协议管理器：按协议种类路由到协议仓储，并承担已保存模型的协议推断。 */
     readonly llmProtocolManager: LlmProtocolManager;
-    /** 协议仓储共用的 HTTP 客户端（取消作用域在这里创建和持有）。 */
+    /** 协议仓储共用的 HTTP 客户端（取消控制器在这里创建和持有）。 */
     readonly llmHttpClient: LlmHttpClient;
     /** OpenAI 协议仓储。 */
     readonly openaiProtocolRepository: OpenaiProtocolRepository;
@@ -381,6 +381,8 @@ export interface CoreContainerRows {
     readonly maintenanceLongTasks: MaintenanceLongTasks;
     /** 会话运行态单元（run 状态落库 + 取消登记的每会话读写口；原 run-agent-turn 内 memo 直造改行间取）。 */
     readonly sessionRunUnitManager: SessionRunUnitManager;
+    /** 一轮聊天运行的完整链路（用户消息落库 / 前奏 / 子代理派生 / 失败收口）；服务行 agentTurnService 只做转交。 */
+    readonly agentTurnManager: AgentTurnManager;
     /** KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层）。 */
     readonly kkvManager: KkvManager;
     /** Session run state 持久访问管理器（session-run-state 行实现宿主；同上清偿）。 */
@@ -392,8 +394,6 @@ export interface CoreContainerRows {
     /** 智能排序规则管理器（smartSortRule 行实现宿主）。 */
     readonly smartSortRuleManager: SmartSortRuleManager;
     /** 会话模板拉取 / 推送服务（session.manager 的 pull/pushSessionTemplate 本体）。 */
-    /** 各域长任务的取消登记表（在途任务登记与取消命中同一份；非常驻行，「取值属性只许取件」核心包服务层片新增）。类型写标注端口 AbortRegistryPort（存储名单守卫），实现恒为 AbortRegistry。 */
-    readonly abortRegistry: AbortRegistryPort;
     /** MCP 服务器管理器（行 CRUD、密钥读写、换编号事务、启用工具与清单落库）。 */
     readonly mcpManager: McpManager;
     /** MCP 工具清单拉取管理器（在途合并、会话失效重发、清单落库）。 */

@@ -33,8 +33,8 @@ import { LlmProvider } from "../../../src/api/model/provider/provider.js";
 import type { ProviderManager } from "../../../src/internal/domain/manager/provider/provider.manager.js";
 import { Agent } from "../../../src/api/model/agent/agent.js";
 import { modelRequest } from "../../agent/model-request-stub.js";
-import {  AbortScopeFactory  } from "../../../src/internal/domain/component/abort/abort-scope-factory.js";
-import type { AbortScope } from "../../../src/api/common/cancel/abort-scope.js";
+import {AbortScope} from "../../../src/api/common/cancel/abort-scope.js";
+
 // 构造改道（service-rules §4.2/§5.4）：abort 登记表收进 AgentTurnServiceImpl 构造期
 // 自建（共享 AbortRegistry + ABORT_KEY.agent 命名空间），测试经服务的
 // isRunActive / abortRun 观测与中断；根 scope 断言（T-S24）改挂
@@ -239,7 +239,7 @@ async function seedModelRow(ctx: ReturnType<typeof getNovelMasterTestContext>, p
 /**
  * AbortRegistry.prototype.register 观测窗（T-S24 的根 scope 断言面）：主 run 入口
  * 经 `register` 登记根 scope（子 run 走 tryRegister，不进此方法），捕获到的
- * scope 即 `AbortScopeFactory.fromController(internalController)` 的 memoize
+ * scope 即 `new AbortScope({controller: internalController})` 的 memoize
  * 实例——`reason` 语义与旧「包一层 register 捕获 controller」逐字同源。
  * 用后必须 restore（原型面是进程级共享）。
  */
@@ -808,7 +808,7 @@ describe("abort 注册前移：前奏期间的停止不丢（2026-09-30 用户�
 
         // 入口就带一个已 aborted 的 caller signal（等价于「受理瞬间用户已按停止」）。
         const service = turnService(runtime);
-        const result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "入口就按了停止", { stream: false, scope: AbortScopeFactory.create({ signal: AbortSignal.abort() }) }));
+        const result = unwrap(await service.run( { projectId: project.id, sessionId: session.id }, "入口就按了停止", { stream: false, scope: new AbortScope({ signal: AbortSignal.abort() }) }));
 
         assert.equal(result.stopReason, "cancelled", "入口已 aborted 必须由检查点⓪兑现为 cancelled");
         assert.equal(captureCalls, 0, "⓪ 必须在 append+capture 之前兑现（用户消息未落库）");

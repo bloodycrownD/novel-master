@@ -28,8 +28,9 @@ import { TokenEstimatorSolver } from "@/internal/infra/token-estimator/logic/tok
 import type { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
-import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
+import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
+import type { Interrupt } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
@@ -62,6 +63,15 @@ const RETRY_JITTER_RATIO = 0.2;
 /** 这些事件到了，说明这次尝试已经给用户吐过字，失败后不再重试。 */
 const VISIBLE_STREAM_EVENT_TYPES: ReadonlySet<LlmStreamEvent["type"]> = new Set(["CHAT:TEXT_DELTA", "CHAT:THINKING_DELTA", "CHAT:TOOL_USE"]);
 
+/** 一次运行在这份代码里的停止状态：一个布尔，加上当前握着的内层请求。 */
+interface RunStop {
+    isStopped(): boolean;
+    /** 握住一个内层请求：本侧已停就立刻按下它；它落定前本侧被停，就按下它。 */
+    hold<T>(request: InFlightRequest<T>): InFlightRequest<T>;
+    /** 重试前的等待；本侧被停立刻结束。 */
+    wait(ms: number): Promise<void>;
+}
+
 /**
  * Agent runner 的运行入参（原 api/service/agent/port 随迁；`AgentRunner` 端口接口随裁定二降级删除，本类即实现与契约本体）。
  */
@@ -87,12 +97,6 @@ export interface AgentRunOptions {
     readonly persistMessages?: boolean;
     /** When false, skip `agent.run.*` / stream bus events; default true. */
     readonly publishRunLifecycle?: boolean;
-    /**
-   * 取消作用域：调用方 UI / runtime 的中断经它级联进本 run。
-   *
-   * 缺省（CLI / 测试直接调用）视为不可取消；`run-agent-turn` 总会传入根 scope。
-   */
-    readonly scope?: AbortScope;
 }
 
 /**
@@ -134,7 +138,38 @@ export class DefaultAgentRunner {
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }
 
-    async run(options: AgentRunOptions): Promise<Result<AgentRunResult, AppError>> {
+    run(options: AgentRunOptions): InFlightRequest<Result<AgentRunResult, AppError>> {
+        let stopped = false;
+        let inner: InFlightRequest<unknown> | null = null;
+        let wake: (() => void) | null = null;
+        const stop: RunStop = {
+            isStopped: () => stopped,
+            hold: (request) => {
+                if (stopped) {
+                    request.abort();
+                } else {
+                    inner = request;
+                    const release = () => { if (inner === request) inner = null; };
+                    request.result.then(release, release);
+                }
+                return request;
+            },
+            wait: (ms) => new Promise<void>((resolve) => {
+                if (stopped) {
+                    resolve();
+                    return;
+                }
+                const timer = setTimeout(() => { wake = null; resolve(); }, ms);
+                wake = () => { clearTimeout(timer); resolve(); };
+            }),
+        };
+        return {
+            result: Promise.resolve().then(async () => new Completed(await this.runLoop(options, stop))),
+            abort: () => { stopped = true; inner?.abort(); wake?.(); },
+        };
+    }
+
+    private async runLoop(options: AgentRunOptions, stop: RunStop): Promise<Result<AgentRunResult, AppError>> {
         const { sessionId, projectId } = options;
         // 压缩条件评估器（对话轨可取；事件轨 undefined——原 compactionConditions() 私有方法内联，取值随 includeCompactionOrchestrator 参数定）。
         const compactionConditions = options.includeCompactionOrchestrator ? CoreContainer.get("compactionConditionsService") : undefined;
@@ -160,10 +195,6 @@ export class DefaultAgentRunner {
         let assistantAppendedInRun = false;
         /** 当前 step 流式行的收尾前冲刷（失败 / 取消早退时停掉定时器并等已排队写入落地）；无流式行时为 null。 */
         let stopStreamingRowOnStop: (() => Promise<void>) | null = null;
-        // 取消 scope：run-agent-turn 传根 scope；CLI / 测试直接调用时缺省为不可取消。
-        // 本片桥接 `scope.signal` 给既有检查点。
-        const scope = options.scope ?? AbortScopeFactory.create();
-        const signal = scope.signal;
         let vfsMutatedInRun = false;
 
         const maxSteps = options.maxSteps ?? options.definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
@@ -254,7 +285,7 @@ export class DefaultAgentRunner {
 
         // 已知失败的统一收尾（自主 catch else 分支提取，10 处解包点与两处内层 catch 共用）。
         // 入口先做取消优先路由（原主 catch 的首条判定随提取搬入）：现状任何冒到主 catch
-        // 的异常——包括失败恰逢用户已点停止——只要 signal 已中止都会被路由进 handleAbort，
+        // 的异常——包括失败恰逢用户已点停止——只要本侧已被按停都会被路由进 handleAbort，
         // 走 FINISHED(cancelled) 而非 FAILED；提取后该判定随函数走，全部调用点行为不变。
         // - 取消分支：handleAbort + 内联取消收尾（FINISHED 事件、KKV 失效、Result.ok 取消
         //   形态，与 break 落出主 try 后的正常收尾段逐项等价），不落失败消息、不发 FAILED；
@@ -262,7 +293,7 @@ export class DefaultAgentRunner {
         //   Result.err 交回；非 AppError 的未知异常保持 throw（转码矩阵「未知 throw」行，策略不动）。
         // 两条分支互斥，终态事件恰好一条。
         const finishRunFailure = async (e: unknown): Promise<Result<AgentRunResult, AppError>> => {
-            if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) {
+            if (stop.isStopped() || (e instanceof Error && e.name === "AbortError")) {
                 await stopStreamingRowOnStop?.();
                 stopStreamingRowOnStop = null;
                 await handleAbort("catch_abort");
@@ -303,7 +334,7 @@ export class DefaultAgentRunner {
 
         try {
             for (let step = 0; step < maxSteps; step++) {
-                if (signal?.aborted) {
+                if (stop.isStopped()) {
                     await handleAbort("loop_start");
                     break;
                 }
@@ -313,7 +344,7 @@ export class DefaultAgentRunner {
                 // 压缩评估要的只是「可见条数」；VisibleFloorTrigger 自己再 list() 一次
                 // 就是每 step 的第二次全会话读。条数在此处定死并透传，触发器零读取。
                 const visibleMessageCount = visible.length;
-                if (signal?.aborted) {
+                if (stop.isStopped()) {
                     await handleAbort("after_session_list");
                     break;
                 }
@@ -322,16 +353,10 @@ export class DefaultAgentRunner {
                 // 会话行、agent、可见消息、工作区归属、工具名单与实体都由 promptInput 按会话解析（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
                 // 时间与工具实体按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
                 // 运行器终止时连带掐断这一步拼装，取值函数在文件边界自己停下——非完成分支在此显式路由进
-                // handleAbort，不能依赖下方 catch 的 signal?.aborted 兜底判定。
+                // handleAbort，不能依赖下方 catch 的停止状态兜底判定。
                 // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
                 const building = this.promptInput.build(sessionId, step, options.taskWiring != null ? { taskWiring: options.taskWiring } : undefined);
-                const detachBuild = scope.onCancel(() => building.abort());
-                let built: Outcome<Result<SessionPromptInputBundle, AppError>>;
-                try {
-                    built = await building.result;
-                } finally {
-                    detachBuild();
-                }
+                const built: Outcome<Result<SessionPromptInputBundle, AppError>> = await stop.hold(building).result;
                 if (built.kind !== "completed") {
                     await handleAbort("after_prompt_input_build");
                     break;
@@ -359,7 +384,7 @@ export class DefaultAgentRunner {
                         return finishRunFailure(evaluated.error);
                     }
                     const shouldCompact = evaluated.value;
-                    if (signal?.aborted) {
+                    if (stop.isStopped()) {
                         await handleAbort("after_compaction_eval");
                         break;
                     }
@@ -453,7 +478,7 @@ export class DefaultAgentRunner {
                     let attempt = 0;
                     let attemptEmitted = false;
                     while (true) {
-                        const interrupt = scope.checkpoint();
+                        const interrupt: Interrupt | null = stop.isStopped() ? new Cancelled("user-stop") : null;
                         if (interrupt != null) { requested = interrupt; break; }
                         attempt += 1;
                         attemptEmitted = false;
@@ -472,14 +497,8 @@ export class DefaultAgentRunner {
                             extraBody: provider.bodyParams,
                             extraHeaders: provider.headers,
                         });
-                        const inFlight = this.llmProtocolManager.chat(protocol, chatRequest);
                         // 运行被终止时连带掐断这一次尝试；请求自己结束，或被掐断，都从它身上等结果。
-                        const detach = scope.onCancel(() => inFlight.abort());
-                        try {
-                            requested = await inFlight.result;
-                        } finally {
-                            detach();
-                        }
+                        requested = await stop.hold(this.llmProtocolManager.chat(protocol, chatRequest)).result;
                         // 值得原样再发一次的失败只有两种：首包还没到就超时，以及限流（429）或服务端故障（5xx）；
                         // 已经给用户吐过字、鉴权或请求不合法、其它服务商错误都直接交出去。
                         if (requested.kind === "failed" && attempt <= MAX_REQUEST_RETRIES && !attemptEmitted) {
@@ -492,11 +511,7 @@ export class DefaultAgentRunner {
                                 const baseDelayMs = Math.min(RETRY_BASE_DELAY_MS * 2 ** Math.max(0, attempt - 1), RETRY_MAX_DELAY_MS);
                                 const delayMs = Math.max(0, Math.round(baseDelayMs + (Math.random() * 2 - 1) * baseDelayMs * RETRY_JITTER_RATIO));
                                 if (delayMs > 0) {
-                                    await new Promise<void>((resolve) => {
-                                        let stopWaiting = () => {};
-                                        const timer = setTimeout(() => { stopWaiting(); resolve(); }, delayMs);
-                                        stopWaiting = scope.onCancel(() => { clearTimeout(timer); resolve(); });
-                                    });
+                                    await stop.wait(delayMs);
                                 }
                                 continue;
                             }
@@ -518,7 +533,7 @@ export class DefaultAgentRunner {
                     }
                     result = streamed;
                 } catch (e: unknown) {
-                    if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) {
+                    if (stop.isStopped() || (e instanceof Error && e.name === "AbortError")) {
                         await stopStreamingRowOnStop?.();
                         stopStreamingRowOnStop = null;
                         await handleAbort("model_request_catch");
@@ -568,7 +583,7 @@ export class DefaultAgentRunner {
                 });
 
                 // abort 时仍写入 partial assistant（用户能看到模型刚吐出的内容），然后退出
-                const aborted = signal?.aborted === true || interrupted;
+                const aborted = stop.isStopped() || interrupted;
                 if (aborted) {
                     await handleAbort("post_model");
                 }
@@ -740,7 +755,7 @@ export class DefaultAgentRunner {
                     return finishRunFailure(doomLoopResult.error);
                 }
 
-                if (signal?.aborted) {
+                if (stop.isStopped()) {
                     await handleAbort("before_tool_run");
                     break;
                 }
@@ -767,10 +782,7 @@ export class DefaultAgentRunner {
                 }
 
                 // 回合取消连带掐断这一批在途工具：工具层只认句柄，「信号 → 句柄」的桥全链只此一处（与模型请求的 inFlight 同款）。
-                const batch = this.toolRunner.runParallel(runnableCalls, turnTools);
-                const detachBatch = scope.onCancel(() => batch.abort());
-                const settled = await batch.result;
-                detachBatch();
+                const settled = await stop.hold(this.toolRunner.runParallel(runnableCalls, turnTools)).result;
                 // 整批一起落定：单个调用被取消已收成取消 outcome；整批没起就被按下的极端情况按全部取消处理。
                 const parallelResults = settled.kind === "completed" ? settled.value : runnableCalls.map((call): ParallelToolOutcome => ({ ok: false, error: new AppError("TOOL_CANCELLED", { toolName: call.name }), kind: "cancelled", reason: "user-stop" }));
                 let parallelIdx = 0;
@@ -788,7 +800,7 @@ export class DefaultAgentRunner {
                     return new ToolResultBlock(tu.id, tu.name, outcome.ok ? Result.ok(outcome.output) : Result.err(outcome.error));
                 });
 
-                if (signal?.aborted) {
+                if (stop.isStopped()) {
                     await handleAbort("after_tool_checkpoint");
                     break;
                 }
@@ -812,7 +824,7 @@ export class DefaultAgentRunner {
                 }
             }
         } catch (e: unknown) {
-            if (signal?.aborted || (e instanceof Error && e.name === "AbortError")) {
+            if (stop.isStopped() || (e instanceof Error && e.name === "AbortError")) {
                 // catch 命中 AbortError：走统一 abort 处理（保留 partial）。
                 // 已知失败交收尾的路径不进这里——finishRunFailure 入口自带同款取消
                 // 优先路由，两处取消入口互斥，不会双发 FINISHED。

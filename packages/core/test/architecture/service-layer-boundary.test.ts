@@ -376,18 +376,7 @@ const SERVICE_CALL_DEBT = new Map<string, string>([
     // 原注「现存 11 个在途键不进账」的窗口已结束：对象装配改造落地后扫描面复核只剩
     // 4 个在途服务互调键（全部指向 MessageRuntimeService），2026-12-26 按「确属存量的
     // 登记键并带理由」入账，后续随管理器取件/取值属性改造清偿，清一项删一项。
-    // - run-agent-turn 轮次编排经消息运行时服务读写消息（queryByParams 读、append 追加、
-    //   delete 删除）：消息读写门面改造期保留的服务形态调用，非 this 自调用亦非端口字段转调。
-    // - prompt-orchestration 上下文组装经 queryByParams 读消息的一条已随 usage 收口清偿
     //   （消息读取改打管理器，键不再命中；2026-12-27 复核删账）。
-    ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.queryByParams ×1", "轮次编排经消息运行时服务读消息（queryByParams）：消息读写门面改造期保留的服务形态调用，非 this 自调用亦非端口字段转调；随管理器取件改造清偿"],
-    ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.append ×1", "轮次编排经消息运行时服务追加消息（append）：同上，门面改造期在途键；随管理器取件改造清偿"],
-    ["api/service/agent/impl/run-agent-turn.service.ts -> MessageRuntimeService.delete ×1", "轮次编排经消息运行时服务删除消息（delete）：同上，门面改造期在途键；随管理器取件改造清偿"],
-    // - run-agent-turn 轮次编排建子会话（createSubSession ×2）：chat 域 runtime 切片从
-    //   「SessionService 交集」改直接接口后成员宿主可解析，服务形态调用显形在途
-    //   （原交集形态解析不到宿主、扫描不到）；非 this 自调用亦非端口字段转调，
-    //   随管理器取件改造清偿。
-    ["api/service/agent/impl/run-agent-turn.service.ts -> SessionRuntimeService.updateByParams ×1", "子代理起跑前绑子会话行（updateByParams ×1）：与 createSubSession 同一编排职责，建子会话后紧接着把 task 点名的智能体与解析出的模型写到行上；随管理器取价改造清偿"],
 ]);
 
 // —— 夹具 ——

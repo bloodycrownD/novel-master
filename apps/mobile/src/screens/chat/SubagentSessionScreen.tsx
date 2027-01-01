@@ -16,8 +16,8 @@
  *   重进 partial——与本页旧的内联注入版语义一致，实现只剩单元一份）；
  * - 消息面：有单元走投影，无单元（run 已结束且单元出表）本地回源。
  *
- * 只读：无 composer；agent 运行中时显示停止按钮（经 manager.stop 传
- * `ABORT_KEY.agent(sessionId)` 走 abortRegistry 的 abort 语义）。
+ * 只读：无 composer；agent 运行中时显示停止按钮（经 manager.stop 传会话 id，
+ * 走 core 的 abortRun）。
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Linking, Pressable, Text, View} from 'react-native';
@@ -28,7 +28,6 @@ import {
 } from '@react-navigation/native';
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import type { SkillToolRef } from "@novel-master/core/model/chat";
-import {ABORT_KEY} from '@novel-master/core/model/abort';
 import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
@@ -270,10 +269,9 @@ export function SubagentSessionScreen() {
         if (sessionId == null) {
             return;
         }
-        // 与主会话停止入口一致：经 manager.stop(ABORT_KEY.agent(...)) →
-        // abortRegistry.abort 触发 core 层中断；后续 FINISHED 照常走事件路径收尾
-        //（投影回落、按钮消失）。
-        manager.stop(ABORT_KEY.agent(sessionId));
+        // 与主会话停止入口一致：按会话 id 经 core 的 abortRun 触发中断；
+        // 后续 FINISHED 照常走事件路径收尾（投影回落、按钮消失）。
+        manager.stop(sessionId);
     }, [manager, sessionId]);
 
     if (initialLoading) {

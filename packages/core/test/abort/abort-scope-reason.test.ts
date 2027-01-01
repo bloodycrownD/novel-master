@@ -8,14 +8,13 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "../../src/api/common/cancel/abort-scope.js";
 
-describe("AbortScopeFactory.create：reason 来源与首因锁定（T-S1）", () => {
-    it("初始状态：reason 为 null、signal 未中断、无 deadline", () => {
-        const scope = AbortScopeFactory.create();
+describe("new AbortScope()：reason 来源与首因锁定（T-S1）", () => {
+    it("初始状态：reason 为 null、signal 未中断", () => {
+        const scope = new AbortScope();
         assert.equal(scope.reason, null);
         assert.equal(scope.signal.aborted, false);
-        assert.equal(scope.deadlineAt, null);
         const hit = scope.checkpoint();
         assert.equal(hit, null);
     });
@@ -29,7 +28,7 @@ describe("AbortScopeFactory.create：reason 来源与首因锁定（T-S1）", ()
                 throw new Error("实现不应读取 signal.reason");
             },
         });
-        const scope = AbortScopeFactory.create({ controller });
+        const scope = new AbortScope({ controller });
         scope.abort("shutdown");
         assert.equal(scope.reason, "shutdown");
         assert.equal(scope.signal.aborted, true);
@@ -37,7 +36,7 @@ describe("AbortScopeFactory.create：reason 来源与首因锁定（T-S1）", ()
 
     it("外部 controller abort 时忽略 signal.reason，按保守的 user-stop 记录", () => {
         const controller = new AbortController();
-        const scope = AbortScopeFactory.create({ controller });
+        const scope = new AbortScope({ controller });
         // 伪造误导性的 reason：裸 controller 中断无从得知真实原因。
         Object.defineProperty(controller.signal, "reason", { configurable: true, get: () => "timeout" });
         controller.abort("timeout");
@@ -45,7 +44,7 @@ describe("AbortScopeFactory.create：reason 来源与首因锁定（T-S1）", ()
     });
 
     it("首因锁定：二次 abort 不覆盖首次原因，checkpoint 与 onCancel 只见首因", () => {
-        const scope = AbortScopeFactory.create();
+        const scope = new AbortScope();
         const cancelled: string[] = [];
         scope.onCancel((reason) => cancelled.push(reason));
         scope.abort("user-stop");

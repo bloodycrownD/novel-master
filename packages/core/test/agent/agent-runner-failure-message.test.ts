@@ -35,7 +35,7 @@ import type { AgentRunOptions } from "../../src/internal/domain/manager/agent/ag
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, type AgentRunFailedPayload, type  AgentRunFinishedPayload } from "@novel-master/core/model/events";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -253,7 +253,7 @@ describe("AgentRunner 失败收尾落 assistant 错误消息", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -623,7 +623,7 @@ describe("AgentRunner 成功但空回复落 assistant 占位消息（core/B-2）
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");

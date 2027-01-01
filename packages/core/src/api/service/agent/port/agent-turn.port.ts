@@ -19,87 +19,16 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { AbortScope } from "@/api/common/cancel/abort-scope.js";
 import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
-import type { Session } from "@/api/model/session/session.js";
-import type { ComposerDraftTokenRange } from "@/api/model/chat/composer-draft.schema.js";
-import type { AnnotateDraft } from "@/api/model/chat/annotate-draft.schema.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
 import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
-import type { LlmStreamEvent } from "@/api/model/llm/index.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
 import type { SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type { StreamFinalRateSnapshot } from "@/api/model/chat/stream-final-rate.js";
 
-/** {@link RunAgentTurnOptions.onAfterResolveModel} 的解析上下文快照。 */
-export interface RunAgentTurnAfterResolveContext {
-    readonly session: Session;
-    readonly definition: AgentDefinition;
-    readonly savedModelId: string;
-    readonly workspaceModelId: string;
-    readonly stream: boolean;
-}
-
-export interface RunAgentTurnOptions {
-    readonly stream?: boolean;
-    /**
-     * 空 content 续跑且末条为 user（含 App Composer 空发）。
-     * 跳过「content 非空」校验；不 append user。
-     * workplace 已不再走附件通道，故无 workplace 差集概念；该能力仅为三端共用的空续跑兼容。
-     *
-     * 三端共用（mobile/desktop/CLI）的空续跑能力，保留不动。
-     */
-    readonly allowResumeWithoutInput?: boolean;
-    /**
-     * 调用方的取消作用域：作为本 run 根 scope 的 parent 级联。
-     *
-     * 取消不是错误（`checkpoint()` 返回 `Interrupt | null`）；不传视为不可取消。
-     */
-    readonly scope?: AbortScope;
-    /** CLI stdout 流式回调；App 经 eventBus，通常不传。 */
-    readonly onStream?: (event: LlmStreamEvent) => void;
-    /**
-     * Composer 显式附件；**仅** `source===attach` 生效。
-     * 误传的 `user_ops` 预览一律丢弃（filter 保留拦截）；`@` 扫描由 Core 合并。
-     * workplace 为历史只读兼容，新数据不再产生。
-     *
-     * **D9**：发送侧按确认胶囊区间预扫出的附件也经这里进入——合并时位于
-     * existing 位（`mergeAttachmentsWithScannedAtPaths` 已有优先），优先于
-     * {@link RunAgentTurnOptions.excludedScanRanges} 掩码后的全量扫描结果。
-     */
-    readonly attachments?: readonly MessageAttachment[];
-    /**
-     * Composer 确认胶囊区间（`[start, end)`，相对正文；D9 发送链区间感知）。
-     *
-     * chip 模型（D8）插入不产生分隔空格，贴邻 token（`$A$B` / `@path$技能`）
-     * 全量扫描认不出：发送侧已按区间逐段扫描并把结果放进 {@link RunAgentTurnOptions.attachments}
-     * （source === 'attach'），本字段只供**全量扫描掩码**——扫描前把区间替换成
-     * 等长空白，避免 `$技能` 被并进 `@path`、避免区间内 token 重复扫描。
-     * 缺失或空数组 → 全量扫描不掩码，与历史行为逐字节一致。
-     * 越界/重叠区间由本段掩码逻辑夹取与过滤。
-     */
-    readonly excludedScanRanges?: readonly ComposerDraftTokenRange[];
-    /**
-     * App 本轮未发送批注草稿（文件形 | 消息形联合）；Core 物化为 `action:annotate` 并 **concat** 进落库。
-     * 非空时计入 hasInput / shouldAppendNewUser，且禁止空续跑 re-append。
-     * Desktop 可继续只传文件形 `AnnotateDraft[]`（联合向后兼容）。
-     */
-    readonly annotateDrafts?: readonly AnnotateDraft[];
-    readonly onUserMessageAppended?: () => void | Promise<void>;
-    readonly onAfterResolveModel?: (ctx: RunAgentTurnAfterResolveContext) => void | Promise<void>;
-    readonly onRunFailed?: (ctx: {
-        readonly stage: string;
-        readonly error: unknown;
-        readonly session: Session;
-        readonly savedModelId?: string;
-        readonly stream: boolean
-    }) => void;
-}
 
 /**
  * run 时段会话读口（签名照抄 chat 域 SessionRuntimeService，只收 agent 链用到的三成员）：
@@ -209,7 +138,7 @@ export interface AgentTurnService {
     /** 该 sessionId 当前是否注册了 in-flight run controller（`ABORT_KEY.agent(sessionId)` 键空间，R14）。 */
     isRunActive(sessionId: string): boolean;
 
-    /** 中断指定 sessionId 的当前 run（scope.abort 记 `"user-stop"`；未注册静默 no-op，R14）。 */
+    /** 中断指定 sessionId 的当前 run（控制器按 `"user-stop"` 中断；未注册静默 no-op，R14）。 */
     abortRun(sessionId: string): Promise<Result<void, AppError>>;
 
     /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */
@@ -253,3 +182,5 @@ export interface AgentTurnService {
      */
     writeSessionFinalRate(sessionId: string, payload: StreamFinalRateSnapshot | null): void;
 }
+import type {RunAgentTurnOptions} from "@/api/model/agent/run-agent-turn-options.js";
+import type { Session } from "@/api/model/session/session.js";

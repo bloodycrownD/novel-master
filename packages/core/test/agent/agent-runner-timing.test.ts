@@ -29,7 +29,7 @@ import type { AgentSession } from "../../src/internal/domain/manager/agent/chat-
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  type BuiltinToolContext  } from "@/internal/domain/model/tool/tool-context.js";
@@ -287,7 +287,7 @@ describe("agent-runner 请求计时采集（T-AR）", () => {
             const result = unwrap(await runner.run({
                 maxSteps: 2,
                 definition: minimalDefinition(),
-                scope: AbortScopeFactory.create({ controller }),
+                scope: new AbortScope({ controller }),
                 ...defaultRunScope,
             }));
 

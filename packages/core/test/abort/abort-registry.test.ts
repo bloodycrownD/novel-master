@@ -8,45 +8,40 @@
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 
-import {  AbortRegistryFactory  } from "../../src/internal/domain/component/abort/abort-registry.js";
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {  AbortRegistry  } from "../../src/internal/domain/component/abort/abort-registry.js";
 import {  ABORT_KEY  } from "../../src/api/model/abort/abort-key.js";
 
 describe("AbortRegistry 泛化语义（T-S8）", () => {
     it("abort(key) 只取消该 key；其余登记项保持未中断", () => {
-        const registry = AbortRegistryFactory.create();
-        const backup = AbortScopeFactory.create();
-        const sync = AbortScopeFactory.create();
+        const registry = new AbortRegistry();
+        const backup = new AbortController();
+        const sync = new AbortController();
         registry.register(ABORT_KEY.backup("r1"), backup);
         registry.register(ABORT_KEY.cloudSync("local"), sync);
 
         registry.abort(ABORT_KEY.backup("r1"));
 
-        assert.equal(backup.reason, "user-stop");
         assert.equal(backup.signal.aborted, true);
-        assert.equal(sync.reason, null);
         assert.equal(sync.signal.aborted, false);
         // abort 不删登记：删除交给 finally 的 unregister。
         assert.equal(registry.has(ABORT_KEY.backup("r1")), true);
     });
 
-    it("abort(key, reason) 保留显式原因；未登记 key 静默 no-op", () => {
-        const registry = AbortRegistryFactory.create();
-        const scope = AbortScopeFactory.create();
+    it("abort(key) 按下该 key 的控制器；未登记 key 静默 no-op", () => {
+        const registry = new AbortRegistry();
+        const scope = new AbortController();
         registry.register(ABORT_KEY.usageStats("u1"), scope);
 
         registry.abort("not-registered");
-        assert.equal(scope.reason, null);
 
-        registry.abort(ABORT_KEY.usageStats("u1"), "timeout");
-        assert.equal(scope.reason, "timeout");
-        assert.equal(scope.checkpoint()?.kind, "cancelled");
+        registry.abort(ABORT_KEY.usageStats("u1"));
+        assert.equal(scope.signal.aborted, true);
     });
 
     it("unregister 所有权比对：旧 scope 的反注册不误删覆盖后的新 scope", () => {
-        const registry = AbortRegistryFactory.create();
-        const oldScope = AbortScopeFactory.create();
-        const newScope = AbortScopeFactory.create();
+        const registry = new AbortRegistry();
+        const oldScope = new AbortController();
+        const newScope = new AbortController();
         registry.register(ABORT_KEY.compaction("s1"), oldScope);
         registry.register(ABORT_KEY.compaction("s1"), newScope);
 
@@ -58,15 +53,15 @@ describe("AbortRegistry 泛化语义（T-S8）", () => {
     });
 
     it("register 覆盖语义：同 key 后写生效，abort 只命中新 scope", () => {
-        const registry = AbortRegistryFactory.create();
-        const first = AbortScopeFactory.create();
-        const second = AbortScopeFactory.create();
+        const registry = new AbortRegistry();
+        const first = new AbortController();
+        const second = new AbortController();
         registry.register("same-key", first);
         registry.register("same-key", second);
 
         registry.abort("same-key");
-        assert.equal(first.reason, null);
-        assert.equal(second.reason, "user-stop");
+        assert.equal(first.signal.aborted, false);
+        assert.equal(second.signal.aborted, true);
 
         registry.unregister("same-key", first);
         assert.equal(registry.has("same-key"), true);
@@ -75,9 +70,9 @@ describe("AbortRegistry 泛化语义（T-S8）", () => {
     });
 
     it("tryRegister 冲突返回 false 且不覆盖既有 scope", () => {
-        const registry = AbortRegistryFactory.create();
-        const winner = AbortScopeFactory.create();
-        const loser = AbortScopeFactory.create();
+        const registry = new AbortRegistry();
+        const winner = new AbortController();
+        const loser = new AbortController();
 
         assert.equal(registry.tryRegister("k", winner), true);
         assert.equal(registry.tryRegister("k", loser), false);

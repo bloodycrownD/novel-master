@@ -17,10 +17,8 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { SessionTokenStats } from "@/api/model/tokenizer/session-token-stats.js";
 import { Result } from "@/api/common/errors/result.js";
 import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import { Completed } from "@/api/common/errors/outcome.js";
-import { PromptInputBuilder } from "@/internal/domain/component/prompt/prompt-input.builder.js";
+import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 
 export class PromptUsageManager {
@@ -42,13 +40,12 @@ export class PromptUsageManager {
 
     /** 会话 token 读口：读会话行一次 → build → 模型解析 → contextUsage → 权重。已知失败沿结果的 `Result.err`。 */
     estimateSession(sessionId: string): InFlightRequest<Result<SessionTokenStats, AppError>> {
-        const controller = new AbortController();
-        const scope = AbortScopeFactory.fromController(controller);
+        let stopped = false;
+        let inner: InFlightRequest<unknown> | null = null;
         const computed = (async (): Promise<Result<SessionTokenStats, AppError> | Interrupt> => {
-            const stopped = scope.checkpoint();
             // nm-style: keep-branch — 起工前的取消检查点：已按停就原样交还中断，不读任何东西。
-            if (stopped != null) {
-                return stopped;
+            if (stopped) {
+                return new Cancelled("user-stop");
             }
             const found = await this.sessionRepository.queryById(sessionId, { deleted: false });
             if (!found.ok) {
@@ -57,12 +54,28 @@ export class PromptUsageManager {
             if (found.value == null) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
             }
-            // 拼装是这份读数里唯一有检查点的活：本侧的停止经 settle 转交给它。
-            const built = await PromptInputBuilder.settle(scope, this.promptInput.build(sessionId));
-            // nm-style: keep-branch — 拼装被取消的分支原样交还，同纯传错；其后是读数主体。
-            if ("kind" in built) {
-                return built;
+            // 拼装是这份读数里唯一有检查点的活：握住它，按停时按下它的 abort()，等它落定后本侧已停就不交它的结果。
+            const building = this.promptInput.build(sessionId);
+            if (stopped) {
+                building.abort();
+            } else {
+                inner = building;
+                const release = () => { if (inner === building) inner = null; };
+                building.result.then(release, release);
             }
+            const builtOutcome = await building.result;
+            // 落定后本侧已停就不交它的结果。
+            if (stopped) {
+                return new Cancelled("user-stop");
+            }
+            if (builtOutcome.kind === "failed") {
+                return Result.err(builtOutcome.error);
+            }
+            // nm-style: keep-branch — 拼装被取消的分支原样交还，同纯传错；其后是读数主体。
+            if (builtOutcome.kind !== "completed") {
+                return builtOutcome;
+            }
+            const built = builtOutcome.value;
             if (!built.ok) {
                 return Result.err(built.error);
             }
@@ -76,12 +89,17 @@ export class PromptUsageManager {
             }
             const rates = await this.tokenEstimatorStateManager.rates(model.value.id);
             // 后三步没有检查点：按停落在它们里面的，跑完后在这里交还中断、不交读数。
-            const hit = scope.checkpoint();
-            if (hit != null) {
-                return hit;
+            if (stopped) {
+                return new Cancelled("user-stop");
             }
             return Result.ok(new SessionTokenStats(usage.value, model.value, rates));
         })();
-        return { result: computed.then((value): Outcome<Result<SessionTokenStats, AppError>> => "kind" in value ? value : new Completed(value)), abort: () => controller.abort() };
+        return {
+            result: computed.then((value): Outcome<Result<SessionTokenStats, AppError>> => "kind" in value ? value : new Completed(value)),
+            abort: () => {
+                stopped = true;
+                inner?.abort();
+            },
+        };
     }
 }

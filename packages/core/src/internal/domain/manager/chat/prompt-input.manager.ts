@@ -15,9 +15,8 @@ import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayResult } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import { PromptInputBuilder } from "@/internal/domain/component/prompt/prompt-input.builder.js";
 import { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { AbortScopeFactory } from "@/api/common/cancel/abort-scope-factory.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
-import { Completed } from "@/api/common/errors/outcome.js";
+import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
@@ -57,22 +56,21 @@ export class PromptInputManager extends BaseManager {
     private readonly turns = new Map<string, TurnSnapshot>();
 
     /**
-     * 一步请求的模型输入。同步交出在途请求：已知失败是 `Result.err`；调用方 `abort()` 按下本侧的信号，
-     * 正在跑的取值函数在各自的检查点停下、本侧结果随之落中断分支。
+     * 一步请求的模型输入。同步交出在途请求：已知失败是 `Result.err`；调用方 `abort()` 把本侧置为已停、
+     * 按下正握着的内层请求，正在跑的取值函数在各自的检查点停下、本侧结果随之落中断分支。
      *
      * @param agentStepIndex 本步在回合里的序号（决定 once 类动态块是否渲染）。运行器每步给，读口不给。
      *   给了即运行侧：工具定义、技能、时间与 `$filetree` 按会话记成回合快照——第 0 步换新的一份（一次运行 = 用户发了一次），
      *   后续步复用（每步请求是上一步的纯追加，provider 前缀缓存才命中）。不给即读口：每次现取，不碰运行中的快照。
      */
     build(sessionId: string, agentStepIndex?: number, options?: { readonly taskWiring?: TaskRunWiring }): InFlightRequest<Result<SessionPromptInputBundle, AppError>> {
-        const controller = new AbortController();
-        const scope = AbortScopeFactory.fromController(controller);
+        let stopped = false;
+        let inner: InFlightRequest<unknown> | null = null;
         // 先交句柄再起工：调用方拿到句柄前按下，结果落中断、不读任何东西。
         const computed = Promise.resolve().then(async (): Promise<Result<SessionPromptInputBundle, AppError> | Interrupt> => {
-            const stopped = scope.checkpoint();
             // nm-style: keep-branch — 起工前的取消检查点：已按停就原样交还中断，不读任何东西。
-            if (stopped != null) {
-                return stopped;
+            if (stopped) {
+                return new Cancelled("user-stop");
             }
             const row = await this.sessionRepository.queryById(sessionId, { deleted: false });
             if (!row.ok) {
@@ -129,7 +127,7 @@ export class PromptInputManager extends BaseManager {
                     },
                     getFiletree: () => {
                         if (filetree == null) {
-                            // 文件树渲染没有检查点、停不了：不装样子，abort() 对它无效；按停后等它跑完，由 settle 的检查点丢弃结果。
+                            // 文件树渲染没有检查点、停不了：不装样子，abort() 对它无效；按停后等它跑完，由取用方的检查点丢弃结果。
                             filetree = InFlightRequest.completed(this.workplaceManager.renderFileTree(workplaceRootPath));
                         }
                         return filetree;
@@ -144,13 +142,12 @@ export class PromptInputManager extends BaseManager {
             let workplaceRequest: InFlightRequest<Result<AssembleWorkplaceDisplayResult, AppError>> | undefined;
             const getWorkplace = (): InFlightRequest<Result<AssembleWorkplaceDisplayResult, AppError>> => {
                 if (workplaceRequest == null) {
-                    const ownController = new AbortController();
-                    const own = AbortScopeFactory.fromController(ownController);
+                    let workplaceStopped = false;
                     workplaceRequest = {
                         result: (async (): Promise<Outcome<Result<AssembleWorkplaceDisplayResult, AppError>>> => {
                             // 规则评估按 workplaceRootPath（子 agent 时 = 父工作区）；file_cache 按 session 自身（子会话缓存隔离）。
-                            // 检查点交给组装器：按停后它在下一个文件边界停下并交还中断。
-                            const display = await WorkplaceDisplayAssembler.assemble(sessionId, { workplace: this.workplaceManager, workplaceRootPath, vfs: this.vfsManager, allowedPaths, layout }, { checkpoint: () => own.checkpoint() });
+                            // 按停读函数交给组装器：按停后它在下一个文件边界停下并交还中断。
+                            const display = await WorkplaceDisplayAssembler.assemble(sessionId, { workplace: this.workplaceManager, workplaceRootPath, vfs: this.vfsManager, allowedPaths, layout }, { isStopped: () => workplaceStopped });
                             // 组装内的已知失败（如路径解析）沿 Result 返回，不吞成中止。
                             if (display.kind === "failed") {
                                 return new Completed(Result.err(display.error));
@@ -160,26 +157,49 @@ export class PromptInputManager extends BaseManager {
                             }
                             return display;
                         })(),
-                        abort: () => ownController.abort(),
+                        abort: () => {
+                            workplaceStopped = true;
+                        },
                     };
                 }
                 return workplaceRequest;
             };
-            const built = await PromptInputBuilder.settle(scope, PromptInputBuilder.build({
+            const building = PromptInputBuilder.build({
                 layout,
                 source: {
                     ...snapshot,
                     getWorkplace,
                     getMessages: () => {
-                        const ownController = new AbortController();
-                        const own = AbortScopeFactory.fromController(ownController);
-                        const computed = (async (): Promise<Result<readonly NovelMasterChatMessage[], AppError> | Interrupt> => {
-                            const stopped = own.checkpoint();
-                            // nm-style: keep-branch — 起工前的取消检查点：已按停就原样交还中断，不读任何东西。
-                            if (stopped != null) {
-                                return stopped;
+                        let messagesStopped = false;
+                        let messagesInner: InFlightRequest<unknown> | null = null;
+                        // 握住并等内层请求落定：完成分支拆出 Result，失败分支转成 Result.err，取消 / 替换分支原样交还；
+                        // 落定后本侧已停就不交它的结果。
+                        const settleMessages = async <T>(request: InFlightRequest<Result<T, AppError>>): Promise<Result<T, AppError> | Interrupt> => {
+                            if (messagesStopped) {
+                                request.abort();
+                            } else {
+                                messagesInner = request;
+                                const release = () => { if (messagesInner === request) messagesInner = null; };
+                                request.result.then(release, release);
                             }
-                            const workplace = await PromptInputBuilder.settle(own, getWorkplace());
+                            const outcome = await request.result;
+                            if (messagesStopped) {
+                                return new Cancelled("user-stop");
+                            }
+                            if (outcome.kind === "completed") {
+                                return outcome.value;
+                            }
+                            if (outcome.kind === "failed") {
+                                return Result.err(outcome.error);
+                            }
+                            return outcome;
+                        };
+                        const computed = (async (): Promise<Result<readonly NovelMasterChatMessage[], AppError> | Interrupt> => {
+                            // nm-style: keep-branch — 起工前的取消检查点：已按停就原样交还中断，不读任何东西。
+                            if (messagesStopped) {
+                                return new Cancelled("user-stop");
+                            }
+                            const workplace = await settleMessages(getWorkplace());
                             // nm-style: keep-branch — 取值函数被取消的分支原样交还，同纯传错；其后是水合主体。
                             if ("kind" in workplace) {
                                 return workplace;
@@ -189,7 +209,7 @@ export class PromptInputManager extends BaseManager {
                             }
                             let filetree: string | undefined;
                             if (PromptInputBuilder.usesFiletree(layout)) {
-                                const rendered = await PromptInputBuilder.settle(own, snapshot.getFiletree());
+                                const rendered = await settleMessages(snapshot.getFiletree());
                                 // nm-style: keep-branch — 同上：取消分支原样交还。
                                 if ("kind" in rendered) {
                                     return rendered;
@@ -218,22 +238,43 @@ export class PromptInputManager extends BaseManager {
                                 skills: this.skillManager,
                             });
                             // 水合本身没有检查点：按停落在它里面的，等它跑完在这里交还中断、不交结果。
-                            const afterPrepare = own.checkpoint();
-                            if (afterPrepare != null) {
-                                return afterPrepare;
+                            if (messagesStopped) {
+                                return new Cancelled("user-stop");
                             }
                             return prepared;
                         })();
-                        return { result: computed.then((value): Outcome<Result<readonly NovelMasterChatMessage[], AppError>> => "kind" in value ? value : new Completed(value)), abort: () => ownController.abort() };
+                        return {
+                            result: computed.then((value): Outcome<Result<readonly NovelMasterChatMessage[], AppError>> => "kind" in value ? value : new Completed(value)),
+                            abort: () => {
+                                messagesStopped = true;
+                                messagesInner?.abort();
+                            },
+                        };
                     },
                 },
                 render: (layout, renderContext, options) => this.promptBuilder.llmInput(layout, renderContext, options),
                 agentStepIndex: agentStepIndex ?? 0,
-            }));
-            // nm-style: keep-branch — 内层拼装被取消的分支原样交还，同纯传错；其后是打包主体。
-            if ("kind" in built) {
-                return built;
+            });
+            if (stopped) {
+                building.abort();
+            } else {
+                inner = building;
+                const release = () => { if (inner === building) inner = null; };
+                building.result.then(release, release);
             }
+            const builtOutcome = await building.result;
+            // 落定后本侧已停就不交它的结果。
+            if (stopped) {
+                return new Cancelled("user-stop");
+            }
+            if (builtOutcome.kind === "failed") {
+                return Result.err(builtOutcome.error);
+            }
+            // nm-style: keep-branch — 内层拼装被取消的分支原样交还，同纯传错；其后是打包主体。
+            if (builtOutcome.kind !== "completed") {
+                return builtOutcome;
+            }
+            const built = builtOutcome.value;
             if (!built.ok) {
                 return Result.err(built.error);
             }
@@ -250,6 +291,12 @@ export class PromptInputManager extends BaseManager {
             }
             return Result.ok({ layout, renderContext: built.value.renderContext, input: built.value.input, tools: snapshot.getTools() });
         });
-        return { result: computed.then((value): Outcome<Result<SessionPromptInputBundle, AppError>> => "kind" in value ? value : new Completed(value)), abort: () => controller.abort() };
+        return {
+            result: computed.then((value): Outcome<Result<SessionPromptInputBundle, AppError>> => "kind" in value ? value : new Completed(value)),
+            abort: () => {
+                stopped = true;
+                inner?.abort();
+            },
+        };
     }
 }

@@ -2284,27 +2284,27 @@
       "form": "guard",
       "line": 148
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#sub == null": {
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#sub == null": {
       "form": "guard",
       "line": 396
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#this.agentAbortRegistry.tryRegister(childSessionId, childController) === false": {
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#this.activeRuns.has(childSessionId)": {
       "form": "guard",
       "line": 487
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#!hasInput && !allowResumeWithoutInput": {
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#!hasInput && !allowResumeWithoutInput": {
       "form": "guard",
       "line": 873
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#draft.startLine != null && draft.endLine != null": {
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#draft.startLine != null && draft.endLine != null": {
       "form": "guard",
       "line": 960
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#typeof sourceText !== \"string\" || sourceText.length === 0": {
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#typeof sourceText !== \"string\" || sourceText.length === 0": {
       "form": "guard",
       "line": 969
     },
-    "packages/core/src/api/service/agent/impl/run-agent-turn.service.ts#needle.length === 0": {
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#needle.length === 0": {
       "form": "guard",
       "line": 973
     },
@@ -2368,7 +2368,7 @@
       "form": "guard",
       "line": 193
     },
-    "packages/core/src/internal/domain/component/abort/abort-registry.ts#this.scopes.has(key)": {
+    "packages/core/src/internal/domain/component/abort/abort-registry.ts#this.controllers.has(key)": {
       "form": "guard",
       "line": 34
     },

@@ -1475,7 +1475,7 @@ const PINNED_COMMON_BARREL_EXPORT_LINES: readonly string[] = [
     "export type { SessionKkvPort } from \"../model/session-kkv/session-kkv.js\";",
     "export type { TokenEstimateBucket, TokenEstimateRates, TokenFeatureVector, TokenEstimateToolView, TokenEstimateRequestView } from \"./token-estimate/token-feature-buckets.js\";",
     "export { AbortError } from \"./errors/abort-error.js\";",
-    "export { AbortScopeFactory } from \"./cancel/abort-scope-factory.js\";",
+    "export { AbortScope } from \"./cancel/abort-scope.js\";",
     "export { AppError, AppErrorOps } from \"./errors/app-error.js\";",
     "export { AsyncMutex } from \"./util/concurrency.js\";",
     "export { CORE_CATALOGS } from \"./i18n/index.js\";",

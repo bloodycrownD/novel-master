@@ -25,7 +25,7 @@ import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-cha
 import { DefaultAgentRunner, type AgentRunOptions } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { InMemoryAgentSession } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { AbortScopeFactory } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
 import { type AgentDefinition } from "@novel-master/core/model/agent";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
@@ -261,7 +261,7 @@ describe("AgentRunner 模型请求重试", () => {
         const harness = await setupRun(() => completedReq());
         const controller = new AbortController();
         controller.abort();
-        const result = unwrap(await harness.run({ scope: AbortScopeFactory.create({ controller }) }));
+        const result = unwrap(await harness.run({ scope: new AbortScope({ controller }) }));
         assert.equal(result.stopReason, "cancelled");
         assert.equal(harness.calls(), 0);
     });
@@ -304,7 +304,7 @@ describe("AgentRunner 模型请求重试", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         });
         await chatCalled;
         controller.abort();
@@ -317,7 +317,7 @@ describe("AgentRunner 模型请求重试", () => {
     it("退避等待中 abort：直接取消，不再发起下一次尝试", async () => {
         const harness = await setupRun(() => failedReq(httpError(500)));
         const controller = new AbortController();
-        const runPromise = harness.run({ scope: AbortScopeFactory.create({ controller }) });
+        const runPromise = harness.run({ scope: new AbortScope({ controller }) });
         // 首次尝试立即失败进入退避（约 240ms）；10ms 后取消，等待被掐断。
         await new Promise<void>((resolve) => {
             setTimeout(resolve, 10);

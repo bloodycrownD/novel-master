@@ -19,7 +19,7 @@ import { Model } from "../../src/api/model/provider/model.js";
 import { LlmProvider } from "../../src/api/model/provider/provider.js";
 import type { CoreSet } from "../../src/api/registry/core-set.port.js";
 import { InMemoryAgentSession } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
-import { AbortScopeFactory } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import { DefaultAgentRunner } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { LlmChatRequest } from "../../src/internal/domain/model/llm/llm-chat-request.js";
@@ -131,7 +131,7 @@ describe("AgentRunner 落库选项透传 extra（R2-E）", () => {
             controller.abort();
         });
 
-        const result = await runner.run(runArgs(session, { scope: AbortScopeFactory.create({ controller }) }));
+        const result = await runner.run(runArgs(session, { scope: new AbortScope({ controller }) }));
 
         assert.equal(result.ok, true);
         assert.equal(result.ok ? result.value.stopReason : "", "cancelled");

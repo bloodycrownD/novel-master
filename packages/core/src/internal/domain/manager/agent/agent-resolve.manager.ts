@@ -95,7 +95,7 @@ export class AgentResolveManager extends BaseManager {
      * `workspaceModelId` 只给下游压缩评估透传，不参与 `savedModelId` 的解析优先级。
      * 五期门⑦：state / model 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，由 turn loop（mapResolveError）收口。
      */
-    // nm-style: keep-public — run 回合经 mapResolveError 包装调用；两个管理器（state、model）的取值在这里汇成一个结果，属 resolve 语义族成员。
+    // nm-style: keep-public — 一轮运行的前奏（agentTurnManager）是唯一调用方，失败在那里喂统一收口漏斗；两个管理器（state、model）的取值在这里汇成一个结果，属 resolve 语义族成员。
     async resolveApplicationModelIdForRun(session: Session): Promise<Result<ResolvedRunModelIds, AppError>> {
         const currentModel = await this.persistentStateRepository.getCurrentModelId();
         if (!currentModel.ok) {

@@ -1,6 +1,5 @@
 [
   "AbortError",
-  "AbortScopeFactory",
   "AppError",
   "AppErrorOps",
   "AssertionError",

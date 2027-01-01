@@ -1,14 +1,14 @@
 /**
  * 维护域长任务编排（R11 + §二取消定案，双端单源）：备份导出 / 备份导入 /
- * 数据清理三个入口的 Agent 运行守卫与任务级取消 scope，以及两个取消成员。
+ * 数据清理三个入口的 Agent 运行守卫与任务级取消句柄，以及两个取消成员。
  *
  * AGENT_BUSY 守卫（守卫搬家不换语义，红线 R4）：经构造注入的
  * {@link AgentActivityTracker}（manager 层类，装配点传核心
  * `agentActivityService` 同一实例）判 `isActive()`，错误键与触发条件不变，
  * 文案走核心 i18n descriptor（`error.db_backup.*_busy`，与两端原硬编码逐字同文）。
  *
- * 取消 scope（键空间不变，红线 R6）：`ABORT_KEY.backup(runId)` /
- * `ABORT_KEY.dbMaintenance(runId)` 的 scope 由本类在成员内部创建与反注册；
+ * 取消句柄（键空间不变，红线 R6）：`ABORT_KEY.backup(runId)` /
+ * `ABORT_KEY.dbMaintenance(runId)` 的句柄由本类在成员内部创建与反注册；
  * 桌面 handler 差异语义（deadline、独占 claim、冲突错误）经
  * {@link LongTaskCancelParams} 数据参数承载，缺省 = 覆盖式登记、无 deadline
  * （手机端现行为）。`cancelBackup(runId)` 覆盖备份导出与导入，
@@ -18,13 +18,12 @@
  */
 
 import { AppError } from "@/api/common/errors/app-error.js";
-import {Interrupt, Completed, Failed, Outcome} from "@/api/common/errors/outcome.js";
+import {Interrupt, Completed, Failed, Outcome, Cancelled} from "@/api/common/errors/outcome.js";
 import { createTranslator, type MessageLike } from "@/api/common/i18n/index.js";
 import { CORE_CATALOGS } from "@/api/common/i18n/generated-catalog.js";
 import { ABORT_KEY } from "@/api/model/abort/abort-key.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import { AbortRegistry } from "@/internal/domain/component/abort/abort-registry.js";
-import { AbortScopeFactory } from "@/internal/domain/component/abort/abort-scope-factory.js";
 import type { DatabaseMaintenanceResult } from "@/internal/infra/db-maintenance/db-maintenance.port.js";
 import type { DbImportOutcome, ImportDatabaseBackupDeps, ImportSourceValidation } from "@/internal/domain/manager/maintenance/import-database-backup.manager.js";
 import type { ExportDatabaseBackupDeps } from "@/internal/domain/manager/maintenance/export-database-backup.manager.js";
@@ -41,9 +40,9 @@ export type LongTaskCancelParams = {
     /** `exclusive` claim 失败时返回的业务错误；缺省 `PROVIDER_MODELS_IN_FLIGHT`。 */
     conflictError?: AppError;
     /**
-     * 外部取消信号（T-S15「入口前已 abort」的注入通道）：scope 创建时已 aborted
-     * 的裸 signal 经 buildScope 的 reconcile 通道立即 user-stop 中断——入口检查点
-     * （登记之后、副作用之前）当轮命中返回 `cancelled{reason:"user-stop"}`。
+     * 外部取消信号（T-S15「入口前已 abort」的注入通道）：单元入口监听该
+     * 裸 signal（已 aborted 则立即按停本侧），中断落 `cancelled{reason:"user-stop"}`——
+     * 入口检查点（登记之后、副作用之前）当轮命中返回。
      * 生产调用方不传（取消经 registry/cancel 成员事后中止），缺省 undefined。
      */
     signal?: AbortSignal;
@@ -65,7 +64,7 @@ const AGENT_BUSY_MESSAGE_KEYS = {
 } as const;
 
 /**
- * 维护域长任务编排：守卫 + 取消 scope + 委托各管理器本体。
+ * 维护域长任务编排：守卫 + 取消句柄 + 委托各管理器本体。
  */
 export class MaintenanceLongTasks {
     // nm-style: keep-local — registry 是三个入口共享的进程级取消登记表（取消成员中断的必须是入口登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.copyingIds 同款自有状态先例）。
@@ -125,43 +124,70 @@ export class MaintenanceLongTasks {
     }
 
     /**
-     * 建 scope →（runId 给定时）登记 → 入口检查点 → doWork → finally 反注册 + dispose。
+     * 建按停句柄 →（runId 给定时）登记 → 入口检查点 → doWork → finally 反注册 + 清理定时器与监听。
      *
      * 与桌面 RunScope.abortable 同机制：`exclusive` 的 claim 失败返回
      * `conflictError`（缺省 `PROVIDER_MODELS_IN_FLIGHT`）且不改动既有登记；
-     * runId 缺省只建 scope + deadline、不注册（renderer 只在会展示取消按钮的
+     * runId 缺省只建句柄 + 超时定时器、不注册（renderer 只在会展示取消按钮的
      * 任务上生成）。
      */
     private async inTaskScope<T>(domain: LongTaskDomain, opts: LongTaskRunParams | undefined, doWork: (checkpoint: () => Interrupt | null) => Promise<Outcome<T>>): Promise<Outcome<T>> {
         const cancel = opts?.cancel;
-        const scope = AbortScopeFactory.create({
-            ...(cancel?.timeoutMs !== undefined ? {timeoutMs: cancel.timeoutMs} : {}),
-            ...(cancel?.signal !== undefined ? {signal: cancel.signal} : {}),
-        });
+        let stopped = false;
+        let timedOut = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const abort = (): void => {
+            stopped = true;
+        };
+        const handle = { abort };
+        const external = cancel?.signal;
+        if (external?.aborted === true) {
+            abort();
+        } else {
+            external?.addEventListener("abort", abort, { once: true });
+        }
+        if (!stopped && cancel?.timeoutMs !== undefined) {
+            timer = setTimeout(() => {
+                if (!stopped) {
+                    timedOut = true;
+                    abort();
+                }
+            }, cancel.timeoutMs);
+        }
+        const checkpoint = (): Interrupt | null => {
+            if (!stopped) {
+                return null;
+            }
+            return new Cancelled(timedOut ? "timeout" : "user-stop");
+        };
+        const cleanup = (): void => {
+            clearTimeout(timer);
+            external?.removeEventListener("abort", abort);
+        };
         const runId = opts?.runId;
         let key: string | null = null;
         if (runId != null && runId !== "") {
             key = domain === "backup" ? ABORT_KEY.backup(runId) : ABORT_KEY.dbMaintenance(runId);
         }
         if (key != null && cancel?.exclusive === true) {
-            if (!this.registry.tryRegister(key, scope)) {
-                scope.dispose();
+            if (!this.registry.tryRegister(key, handle)) {
+                cleanup();
                 return new Failed(cancel.conflictError ?? new AppError("PROVIDER_MODELS_IN_FLIGHT", {detail: key}));
             }
         } else if (key != null) {
-            this.registry.register(key, scope);
+            this.registry.register(key, handle);
         }
         try {
-            const stopped = scope.checkpoint();
-            if (stopped != null) {
-                return stopped;
+            const entry = checkpoint();
+            if (entry != null) {
+                return entry;
             }
-            return await doWork(() => scope.checkpoint());
+            return await doWork(checkpoint);
         } finally {
             if (key != null) {
-                this.registry.unregister(key, scope);
+                this.registry.unregister(key, handle);
             }
-            scope.dispose();
+            cleanup();
         }
     }
 }

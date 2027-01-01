@@ -8,7 +8,7 @@
  * FamilyRegistryContainer，13 符号）；
  * `./log` 键并入 common 单出口——其 6 符号（含 4 个类型，runtime 快照锁不住）改由
  * COMMON_FACE_CONTRACT 对 common/index.ts 的具名导出全集 AST 锁覆盖（47 符号——
- * 漏网归位后 AbortScopeFactory / RequestAbort 两件取消机制件并入，比 log 单面更强）；
+ * 漏网归位后 AbortScope / RequestAbort 两件取消机制件并入，比 log 单面更强）；
  * presentation 锚点改 `./model/chat/presentation/*` 且撤
  * rollback-confirm 桶（apps 零消费撤键，3 桶仍逐文件逐符号锁死）。守卫形态不变：
  * 逐符号列死、多导出/漏导出都红、`export * from` 递归展开由同一解析器跑，
@@ -146,7 +146,6 @@ const INFRA_ENTRY_PRE_CONTRACT: Record<string, string[]> = {
 const COMMON_FACE_CONTRACT: Record<string, string[]> = {
     "src/api/common/index.ts": [
         "AbortError",
-        "AbortScopeFactory",
         "AppError",
         "AppErrorOps",
         "AssertionError",

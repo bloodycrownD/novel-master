@@ -20,7 +20,7 @@ import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {  AbortScopeFactory  } from "@/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import { BuiltinTools } from "@/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import { mountToolRegistry } from "../helpers/split-tool-registry.js";
 import {  ToolRunner  } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
@@ -227,7 +227,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -264,7 +264,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -299,7 +299,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -336,7 +336,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -381,7 +381,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -419,7 +419,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -476,7 +476,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -541,7 +541,7 @@ describe("AgentRunner abort rollback (T-DS7)", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");

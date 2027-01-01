@@ -21,7 +21,7 @@ import type { PersistentPreferences } from "../../src/internal/domain/repository
 import { AppError } from "@novel-master/core/common";
 import {  InMemoryAgentSession  } from "../../src/internal/domain/component/agent/agent-in-memory-session.js";
 import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
-import {  AbortScopeFactory  } from "../../src/internal/domain/component/abort/abort-scope-factory.js";
+import {AbortScope} from "@/api/common/cancel/abort-scope.js";
 import { SimpleEventBus } from "@novel-master/core/common"
 import { EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_FAILED, EVENT_AGENT_STREAM_TEXT_DELTA, type AgentStepCommittedPayload, type  AgentRunFinishedPayload, type  AgentRunStartedPayload, type  AgentStreamTextDeltaPayload } from "@novel-master/core/model/events";
 import {  Random  } from "../../src/api/common/util/random.js";
@@ -273,7 +273,7 @@ describe("AgentRunner", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -363,7 +363,7 @@ describe("AgentRunner", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -426,7 +426,7 @@ describe("AgentRunner", () => {
             maxSteps: 6,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -474,7 +474,7 @@ describe("AgentRunner", () => {
             maxSteps: 6,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
@@ -526,7 +526,7 @@ describe("AgentRunner", () => {
             maxSteps: 3,
             definition: minimalDefinition(),
             ...defaultRunScope,
-            scope: AbortScopeFactory.create({ controller }),
+            scope: new AbortScope({ controller }),
         }));
 
         assert.equal(result.stopReason, "cancelled");
