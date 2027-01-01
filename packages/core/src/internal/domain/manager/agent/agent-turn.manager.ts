@@ -130,12 +130,9 @@ export class AgentTurnManager extends BaseManager {
         const busy = this.activeRuns.has(childSessionId);
         const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {
-                const foundChild = await this.sessionRepository.queryById(childSessionId, { deleted: false });
+                const foundChild = (await this.sessionRepository.queryById(childSessionId, { deleted: false })).ensure((row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: childSessionId`, kind: "session", id: childSessionId }));
                 if (!foundChild.ok) {
                     return new Failed(foundChild.error);
-                }
-                if (foundChild.value == null) {
-                    return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${childSessionId}`, kind: "session", id: childSessionId }));
                 }
                 const childSession = foundChild.value;
 
@@ -284,12 +281,9 @@ export class AgentTurnManager extends BaseManager {
     }
 
     private async runTurn(sessionId: string, input: UserInput, signal: AbortSignal): Promise<Outcome<AgentRunResult>> {
-        const found = await this.sessionRepository.queryById(sessionId, { deleted: false });
+        const found = (await this.sessionRepository.queryById(sessionId, { deleted: false })).ensure((row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: sessionId`, kind: "session", id: sessionId }));
         if (!found.ok) {
             return new Failed(found.error);
-        }
-        if (found.value == null) {
-            return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
         const session = found.value;
         this.sessionRunUnitManager.recordStartingRunState(session);

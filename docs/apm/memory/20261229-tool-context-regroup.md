@@ -1650,3 +1650,4 @@ const depth = parentSessionId != null ? 1 : 0;
 - 续：负责人指出 `activeRuns` 应存 `InFlightRequest<AgentRunResult>` 而不是控制器（表的本义是按 id 找到在途请求本身），已改。另提出设想：回合按 submit / cancel / query 三个接口设计，对应分布式下的任务模型，与「退出会话页再重进、页面重放」是同一类问题；评估认可（按 id 的任务登记、状态机、终态恰好一次、重进时快照加重放），未为它动代码，待负责人定要不要立项。
 - 续：负责人定名——三个方法就是 submit / cancel / query。已改：`run` → `submitRun`；`isSessionRunActive(): boolean` → `queryRun(): InFlightRequest<AgentRunResult> | null`（在不在途由调用方判 `!= null`，要等结果的拿 `result`）；`cancelRun` 名字不动，摘掉永远成功的 `async` + `Result` 外壳改 `void`。接线里的 `TaskRunWiring.isSessionRunActive` 是工具侧按字段名消费的布尔读函数，保留，由 `queryRun(id) != null` 实现。手机端仓储与三处布尔消费（受理探针、停止入口、提示词标签）跟着改。
 - 续：负责人质疑反注册时的所有权比对（`get(id) === request`）。查实：受理门禁见登记即拒、子运行 busy 时不登记，登记不会被顶掉，比对是多余守卫。已简化——主运行 finally 直接删；子运行判 `!busy` 再删（busy 的一方没登记，按「非空就删」会误删活着的那轮）。
+- 续：负责人要求会话读取的「失败交还 + 判空」用 `Result.ensure` 收成一条链。主运行与子运行两处同款各改成 `queryById(...).ensure(row != null, CHAT_NOT_FOUND)`，一个失败出口。
