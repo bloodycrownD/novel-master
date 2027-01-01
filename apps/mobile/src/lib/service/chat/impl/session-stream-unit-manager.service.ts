@@ -1221,12 +1221,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 // 是为了兜住「事件真的丢了」的形态；受理时写的 starting 行与
                 // starting 单元仍需按 FINISHED 同款语义收尾（cancelled 归 finished
                 // 家族，流式中途停止同样走 finishRun('finished')）。
-                // RunAgentTurnFn 契约是 Promise<unknown>，按 stopReason 字段窄化取用。
+                // RunAgentTurnFn 契约是 Promise<unknown>，按 stop 字段窄化取用。
                 // 四期起生产实现沿 Result 回传——cancelled 的 stopReason 在 ok 分支的
                 // value 上（顶层读到的是 undefined，取消兜底会静默失效，spec-2-core
                 // §2.2 的「停止被当成功」形态）；兼容注入 mock 的裸 AgentRunResult。
-                const resultRecord = result as {ok?: unknown; value?: {stopReason?: unknown}; stopReason?: unknown} | null | undefined;
-                const runStopReason = resultRecord?.ok === true ? resultRecord.value?.stopReason : resultRecord?.stopReason;
+                const resultRecord = result as {ok?: unknown; value?: {stop?: unknown}; stop?: unknown} | null | undefined;
+                const runStopReason = resultRecord?.ok === true ? resultRecord.value?.stop : resultRecord?.stop;
                 if (runStopReason === 'cancelled') {
                     const current = this.units.get(sessionId);
                     if (current === unit && current.getRunId() == null) {

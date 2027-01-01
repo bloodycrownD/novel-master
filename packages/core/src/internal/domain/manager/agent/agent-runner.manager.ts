@@ -12,7 +12,7 @@ import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
 import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-workspace-mutation-policy.js";
-import type { AgentRunResult, ModelRoundSummary } from "@/api/model/agent/agent-run-result.js";
+import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import { ToolRunner, type ParallelToolOutcome, type ToolCall } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 import type { TaskRunWiring } from "@/internal/domain/model/tool/tool-context.js";
@@ -187,10 +187,9 @@ export class DefaultAgentRunner {
         // 下移后这条窗口里的抛错不发 STARTED，由入口壳 run-agent-turn 的收口
         // try 补 FAILED(runId:'')——STARTED 与终态天然配对。
 
-        const rounds: ModelRoundSummary[] = [];
-        let stepsExecuted = 0;
-        let finished = false;
-        let stopReason: AgentRunResult["stopReason"] = "max_steps";
+        let stopReason: AgentRunResult["stop"] = "max_steps";
+        /** 最后一轮模型的回复，随结果交回。 */
+        let last: LlmChatResult | undefined;
         /** 本轮 run 是否已有 assistant 消息落库（含流式插行与 abort partial）；空回复占位据此避免重复落条。 */
         let assistantAppendedInRun = false;
         /** 当前 step 流式行的收尾前冲刷（失败 / 取消早退时停掉定时器并等已排队写入落地）；无流式行时为 null。 */
@@ -300,7 +299,7 @@ export class DefaultAgentRunner {
                 if (publishRunLifecycle) {
                     bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stopReason, vfsMutated: vfsMutatedInRun });
                 }
-                return Result.ok({ stepsExecuted, finished, stopReason, rounds });
+                return Result.ok({ stop: stopReason, last });
             }
             const runError = e instanceof Error ? e.message : String(e);
             // 失败不落假消息：已吐过的半截内容留在库里，一个字没吐就什么都不落；
@@ -598,8 +597,6 @@ export class DefaultAgentRunner {
                     }
                 }
 
-                stepsExecuted += 1;
-
                 let assistantStored: NovelMasterChatMessage | undefined;
                 if (result.blocks.length > 0 && meaningful) {
                     // 落库前先停掉节流定时器、等在途写落地，最终内容以 result.blocks 为准。
@@ -728,26 +725,13 @@ export class DefaultAgentRunner {
                     }
                 }
 
+                last = result;
                 const toolUses = result.blocks.filter((b): b is ToolUseBlock => b.type === "tool_use");
 
                 if (toolUses.length === 0) {
-                    finished = true;
                     stopReason = "completed";
-                    rounds.push({
-                        step,
-                        hadToolUse: false,
-                        finished: true,
-                        usage: result.usage,
-                    });
                     break;
                 }
-
-                rounds.push({
-                    step,
-                    hadToolUse: true,
-                    finished: false,
-                    usage: result.usage,
-                });
 
                 // 检测器只回报结果（不抛）：run 循环的收口语义靠这里直接交失败收尾。
                 const doomLoopResult = doomLoop.checkStep(result.blocks);
@@ -846,12 +830,7 @@ export class DefaultAgentRunner {
             });
         }
 
-        return Result.ok({
-            stepsExecuted,
-            finished,
-            stopReason,
-            rounds,
-        });
+        return Result.ok({ stop: stopReason, last });
     }
 }
 

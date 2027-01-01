@@ -22,7 +22,7 @@ import {Result} from "@/api/common/errors/result.js";
 import {TextBlocks} from "@/api/model/message/text-blocks.js";
 import {NovelMasterChatMessage} from "@/api/model/message/message.js";
 import {PreludeRunFinishedEvent, TurnRunFailedEvent} from "@/api/model/events/event-types.js";
-import {PreludeCancelledRunResult, type AgentRunResult} from "@/api/model/agent/agent-run-result.js";
+import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED} from "@/api/model/events/event-types.js";
 import {AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
@@ -115,6 +115,9 @@ function resolveChildModel(def: AgentDefinition, fallbackModelId: string, worksp
     return Result.ok({savedModelId, workspaceModelId});
 }
 
+/** 前奏期被按停：一步没跑、没有模型回复。 */
+const RUN_CANCELLED: AgentRunResult = {stop: "cancelled"};
+
 export class AgentTurnManager extends BaseManager {
     protected readonly row = "agentTurnManager";
 
@@ -191,7 +194,7 @@ export class AgentTurnManager extends BaseManager {
             //
             // 为什么要先发事件再返回：子会话页的 in-flight 计数、
             // 停止按钮状态、只读态都靠事件收口，不发 = 子会话页永久卡在「运行中」。
-            const childPreUpdateCancelled = stop.isStopped() ? new PreludeCancelledRunResult() : undefined;
+            const childPreUpdateCancelled = stop.isStopped() ? RUN_CANCELLED : undefined;
             if (childPreUpdateCancelled != null) {
                 this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(childSession));
                 return Result.ok(childPreUpdateCancelled);
@@ -209,7 +212,7 @@ export class AgentTurnManager extends BaseManager {
 
             // 子检查点②：`sessions.updateByParams` 之后、`session.append(prompt)` 之前。
             // 与①同款：命中即发 FINISHED('') 再返回合成 cancelled；此时子会话里连 task prompt 都还没写。
-            const childPreAppendCancelled = stop.isStopped() ? new PreludeCancelledRunResult() : undefined;
+            const childPreAppendCancelled = stop.isStopped() ? RUN_CANCELLED : undefined;
             if (childPreAppendCancelled != null) {
                 this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(childSession));
                 return Result.ok(childPreAppendCancelled);
@@ -394,7 +397,7 @@ export class AgentTurnManager extends BaseManager {
             // 库里本来就没有本轮消息，reload 自然看不到新的。①② 之所以需要
             // 「runId==='' 强制 reload」是因为它们的用户消息已落库而面板未必已拿到；
             // ⓪ 不需要那条规则，也绝不能借它凭空显示一条消息。
-            const entryCancelled = stop.isStopped() ? new PreludeCancelledRunResult() : undefined;
+            const entryCancelled = stop.isStopped() ? RUN_CANCELLED : undefined;
             if (entryCancelled != null) {
                 this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(session));
                 return Result.ok(entryCancelled);
@@ -515,7 +518,7 @@ export class AgentTurnManager extends BaseManager {
 
             // 检查点①：append+capture 已完成（用户消息已落库）——此后的停止不再需要
             // 跑完剩余前奏（校验 / task 接线）才兑现。
-            const afterAppendCancelled = stop.isStopped() ? new PreludeCancelledRunResult() : undefined;
+            const afterAppendCancelled = stop.isStopped() ? RUN_CANCELLED : undefined;
             if (afterAppendCancelled != null) {
                 // 同检查点②：先发 FINISHED('') 再返回合成 cancelled。
                 // 此处用户消息已落库，但本次 run 没跑过任何 step，delta 一条都没有——
@@ -553,7 +556,7 @@ export class AgentTurnManager extends BaseManager {
 
             // 检查点②：runner 起步前的最后一道——校验这段尾部也有秒级窗口（大会话），
             // 命中即在此收尾（零清理负担）。
-            const preRunnerCancelled = stop.isStopped() ? new PreludeCancelledRunResult() : undefined;
+            const preRunnerCancelled = stop.isStopped() ? RUN_CANCELLED : undefined;
             if (preRunnerCancelled != null) {
                 // 先发 FINISHED('') 再返回合成 cancelled——双端据此收口。顺序不能反：事件同步分发，返回前事件必须已落到订阅方。
                 this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(session));

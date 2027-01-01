@@ -1630,3 +1630,13 @@ const depth = parentSessionId != null ? 1 : 0;
 - `SerializationDecode.invalid` 最终也是**直接删**（负责人：一行的没必要封装，机械替换更方便）：10 个文件 94 处改成 `new AppError("CONFIG_DECODE_INVALID_SCHEMA", {detail: …})`，路径前缀非字面量时写 `[path, `expected …`].filter(Boolean).join(": ")`（根上前缀为空就不带冒号，等价旧行为，且不引入三元）。教训：**一行函数的归宿是内联，不是换个壳保留**。
 
 - **旧格式兼容整个删除**（负责人：「兼容旧格式干嘛？直接忽略不就好了？」）：`MessageAttachmentSchema.decode` 只认 `kind`，不认识的条目（含打平前的 `source`/`action`/`content` 旧格式）沿 `Result.err` 返回，读消息和读草稿时逐条丢弃。代价：老会话里打平之前写入的附件（文件、技能、批注）从此不再展示、不再进提示词。前面「旧格式读成新形态」「对老会话的三处行为变化」两条作废。
+
+
+## 第 119 轮（01-01）：AgentRunResult 收成 `{stop, last?}`
+
+**负责人的意思**：返回值奇怪——`stopReason` 是模型层的词却放在 agent 运行结果上；`stepsExecuted` / `finished` 没人知道是啥；`ModelRoundSummary` 没必要，直接放 `LlmChatResult`；`PreludeCancelledRunResult` 不值得单独一个类。
+
+**盘点（只写不读的死字段）**：`stepsExecuted`、`finished`、`rounds` 全仓零读者；`stopReason` 只有两处读（子代理工具、手机端流管理器识别取消）；`"error"` 值从未产出（出错走 `Result.err`）；`finished` 恒等于 `stopReason === "completed"`。
+
+**落地**：`AgentRunResult = { stop: "completed" | "max_steps" | "cancelled"; last?: LlmChatResult }`。`ModelRoundSummary`、`PreludeCancelledRunResult`、三个死字段与 `"error"` 删除；agent-turn 里五个前奏取消点共用一个模块常量 `RUN_CANCELLED = {stop: "cancelled"}`；两处读 `stopReason` 的调用点改读 `stop`。事件 `EVENT_AGENT_RUN_FINISHED` 的负载字段仍叫 `stopReason`，没动。
+

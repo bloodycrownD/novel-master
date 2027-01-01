@@ -251,7 +251,7 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
             }
         }
 
-        if (result.stopReason === "cancelled") {
+        if (result.stop === "cancelled") {
             return Result.ok({
                 text: lastText ?? "[用户停止，无已生成文本]",
                 subagentSessionId: childSessionId,
@@ -259,7 +259,7 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
                 failureReason: SUBAGENT_STOP_REASON_USER,
             });
         }
-        const text = result.stopReason === "completed" && lastText != null ? lastText : `[子代理未完成任务: stopReason=${result.stopReason}]`;
+        const text = result.stop === "completed" && lastText != null ? lastText : `[子代理未完成任务: stop=${result.stop}]`;
         return Result.ok({ text, subagentSessionId: childSessionId });
     }
 }
