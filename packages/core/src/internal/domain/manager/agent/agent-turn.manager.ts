@@ -130,12 +130,12 @@ export class AgentTurnManager extends BaseManager {
         const busy = this.activeRuns.has(childSessionId);
         const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {
-                const oundChild = await this.sessionRepository.queryById(childSessionId, { deleted: false })
-                    .ensure((row) => row != null, (row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: childSessionId`, kind: "session", id: childSessionId }));
-                if (!foundChild.ok) {
-                    return new Failed(foundChild.error);
+                const foundChild = await this.sessionRepository.queryById(childSessionId, { deleted: false });
+                const foundChildSession = foundChild.ensure((row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: childSessionId`, kind: "session", id: childSessionId }));
+                if (!foundChildSession.ok) {
+                    return new Failed(foundChildSession.error);
                 }
-                const childSession = foundChild.value;
+                const childSession = foundChildSession.value;
 
 
                 /**
@@ -282,12 +282,12 @@ export class AgentTurnManager extends BaseManager {
     }
 
     private async runTurn(sessionId: string, input: UserInput, signal: AbortSignal): Promise<Outcome<AgentRunResult>> {
-        const ound = await this.sessionRepository.queryById(sessionId, { deleted: false })
-            .ensure((row) => row != null, (row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: sessionId`, kind: "session", id: sessionId }));
-        if (!found.ok) {
-            return new Failed(found.error);
+        const found = await this.sessionRepository.queryById(sessionId, { deleted: false });
+        const foundSession = found.ensure((row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: sessionId`, kind: "session", id: sessionId }));
+        if (!foundSession.ok) {
+            return new Failed(foundSession.error);
         }
-        const session = found.value;
+        const session = foundSession.value;
         this.sessionRunUnitManager.recordStartingRunState(session);
         /**
         /**
