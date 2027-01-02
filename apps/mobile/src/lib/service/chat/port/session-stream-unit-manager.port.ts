@@ -197,10 +197,10 @@ export type RunAgentTurnFn = (
     options?: SessionStreamStartOptions,
 ) => Promise<unknown> | Promise<{ok: false; error: unknown}> | Promise<{ok: true; value: {stopReason?: unknown}}>;
 
-/** 开始一次 run 的选项：发送选项（见 `AgentRunOptions`）加 run 终态回调。 */
+/** 开始一次 run 的选项：发送选项加 run 终态回调。 */
 /** 开始一次 run 的选项：两个生命周期回调，由 manager 的事件订阅驱动。 */
 export type SessionStreamStartOptions = {
-    /** 运行开始时调用（用户消息已落库、运行器已起步）。 */
+    /** 运行开始时调用（用户消息已落库、主循环已起步）。 */
     readonly onStarted?: () => void;
     /** run 终态回调（与 UI 面板可见性无关）。 */
     readonly onSettled?: (status: SessionStreamRunSettledStatus) => void;

@@ -910,12 +910,6 @@
       "disposition": "KEEP",
       "reason": "Outcome→throw 转码：同 chat-agent-session 口径，交 runner catch 收口。"
     },
-    "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#throw appended.error;": {
-      "form": "T1",
-      "line": 776,
-      "disposition": "KEEP",
-      "reason": "占位落库失败不把成功 run 翻成 FAILED：喂同函数本地"
-    },
     "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#throw e;": {
       "form": "T6",
       "line": 376,
@@ -1641,6 +1635,12 @@
       "line": 74,
       "disposition": "KEEP",
       "reason": "开库的边界：拿不到本平台加密零件时数据库不能开，没有可返回 Result 的上层；调用方在应用启动处接住。"
+    },
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#throw appended.error;": {
+      "form": "T1",
+      "line": 776,
+      "disposition": "KEEP",
+      "reason": "占位落库失败不把成功 run 翻成 FAILED：喂同函数本地"
     }
   }
 }

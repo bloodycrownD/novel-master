@@ -613,15 +613,6 @@
     "file-export-name|tools/nm-style/src/rules/namespace-decls.ts#NamespaceForm,NamespaceSite,EXEMPT_MARK,NamespaceBaselineEntry,NamespaceBaseline,NamespaceGateResult,isAmbient,keywordIsNamespace,qualifiedNameOf,isExempt,buildSite,siteOrder,namespaceSitesOfText,scanNamespace,namespaceGateCompare,namespaceBaselinePayload,parseNamespaceBaseline（文件名里的「decls」没出现在导出里）": {
       "line": 36
     },
-    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#finishRunFailure": {
-      "line": 337
-    },
-    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#runLoop": {
-      "line": 368
-    },
-    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#scheduleStreamPublish": {
-      "line": 1063
-    },
     "service-arrow-prop|apps/mobile/src/lib/service/appearance/impl/appearance.service.ts#clearSeedColor": {
       "line": 45
     },
@@ -771,6 +762,15 @@
     },
     "util-file-name|packages/core/src/api/common/util/front-matter.ts#front-matter.ts（「front-matter」不是一个词）": {
       "line": 1
+    },
+    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#finishRunFailure": {
+      "line": 337
+    },
+    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#result": {
+      "line": 368
+    },
+    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#scheduleStreamPublish": {
+      "line": 1063
     }
   }
 }

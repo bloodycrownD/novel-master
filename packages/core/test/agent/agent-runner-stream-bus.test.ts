@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
 import {  EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_TOOL_USE, EVENT_AGENT_STREAM_USAGE, type AgentStreamTextDeltaPayload, type AgentStreamThinkingDeltaPayload, type AgentStreamToolUsePayload, type AgentStreamUsagePayload  } from "../../src/api/model/events/event-types.js";
 import {  SimpleEventBus  } from "../../src/api/common/events/simple-event-bus.js";
-import {  AgentRunner  } from "../../src/internal/domain/manager/agent/agent-runner.manager.js";
+import {  AgentRunner  } from "../../src/internal/domain/manager/agent/agent-turn.manager.js";
 
 const RUN_ID = "run-test-uuid";
 
@@ -41,7 +41,7 @@ describe("agent-runner stream bus", () => {
             userOnStream: () => {
                 userCalled = true;
                 // userOnStream 在 publish 之前同步触发，所以这里 published 必须仍是空的——
-                // bus.publish 永远被推迟到 microtask 里跑，避免订阅者重入 runner。
+                // bus.publish 永远被推迟到 microtask 里跑，避免订阅者重入发布方。
                 assert.equal(published.length, 0, "userOnStream 必须先于 bus.publish，publish 不能同步执行");
             },
         });

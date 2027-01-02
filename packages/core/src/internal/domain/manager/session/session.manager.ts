@@ -118,7 +118,7 @@ export class SessionManager extends BaseManager {
         return Result.err(new AppError("CHAT_INVALID_ARGUMENT", { descriptor: { key: "error.chat.session_create_agent_missing" } }));
     }
 
-    /** 子 agent 会话只落会话行（带 parentSessionId），不初始化工作区：子 agent 的工具操作由 runChildAgent 装配期直接指向父会话。 */
+    /** 子 agent 会话只落会话行（带 parentSessionId），不初始化工作区：子 agent 的工具操作在提示词组装时按 parentSessionId 直接指向父会话。 */
     async createSubSession(parentSessionId: string, projectId: string, title?: string | null): Promise<Result<Session, AppError>> {
         const foundParent = await this.sessionRepository.queryById(parentSessionId);
         const foundParentSession = foundParent.ensure((parentSession) => parentSession != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${parentSessionId}`, kind: "session", id: parentSessionId }));

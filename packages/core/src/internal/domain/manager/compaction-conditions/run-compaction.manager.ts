@@ -1,7 +1,7 @@
 /**
  * 压缩执行器本体：直调化的 hide-message。
  *
- * agent-runner / 手动压缩直调本模块（hide-message + kkv 清理收拢在一个入口），
+ * agent-turn（运行中压缩）/ 手动压缩直调本模块（hide-message + kkv 清理收拢在一个入口），
  * 不经事件编排器。api 门面
  * `service/compaction-conditions/impl/run-compaction.service` 的 Compaction
  * namespace 与 CompactionRunService 端口签名不变；清 file_cache 走它的仓储行
@@ -92,7 +92,7 @@ function cancelledResult(isStopped?: () => boolean): RunCompactionResult | null 
 /**
  * 压缩执行 ops（原 createCompactionOps 闭包工厂补成类，对象装配红线「不许工厂函数
  * 造对象」）：file_cache 仓储与 messages 经取值属性取（内部行 fileCacheRepository、
- * 行 messageRuntimeService——行实例一代一套）；持有者 DefaultAgentRunner
+ * 行 messageRuntimeService——行实例一代一套）；持有者 AgentTurnManager
  * 与手动压缩编排各自现造本类（无状态，行为不变）。
  */
 export class CompactionOps {

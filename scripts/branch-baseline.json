@@ -2600,10 +2600,6 @@
       "form": "guard",
       "line": 81
     },
-    "packages/core/src/internal/domain/manager/agent/agent-runner.manager.ts#userOnStream == null": {
-      "form": "guard",
-      "line": 1105
-    },
     "packages/core/src/internal/domain/manager/chat/attachment-hydrator.manager.ts#attachment.type === \"image\" || attachment.type === \"dir\"": {
       "form": "guard",
       "line": 78
@@ -2828,9 +2824,9 @@
       "form": "guard",
       "line": 89
     },
-    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#subagent.depth >= SUBAGENT_MAX_DEPTH": {
+    "packages/core/src/internal/domain/manager/tool/subagent/subagent-tool.manager.ts#childModelId == null || childModelId === \"\"": {
       "form": "guard",
-      "line": 106
+      "line": 218
     },
     "packages/core/src/internal/domain/manager/vfs/vfs.manager.ts#normalized === \"/\"": {
       "form": "guard",
@@ -3235,6 +3231,10 @@
     "tools/nm-style/src/rules/throw-audit.ts#isAssertExempt(name, only)": {
       "form": "guard",
       "line": 409
+    },
+    "packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#userOnStream == null": {
+      "form": "guard",
+      "line": 1105
     }
   }
 }

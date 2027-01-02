@@ -75,7 +75,6 @@ import { WebsiteOauthManager } from "@/internal/domain/manager/website/website-o
 import { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
-import { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
@@ -459,7 +458,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     agentService: () => new DefaultAgentService(),
 
     // 内部行：WorkplaceManager（核心内部链 run-agent-turn / session-prompt-input /
-    // agent-runner 直用管理器，不走应用侧门面）。非常驻行（一行一代）。
+    // agent-turn 直用管理器，不走应用侧门面）。非常驻行（一行一代）。
     workplaceManager: () => new WorkplaceManager(),
 
     // 来自 createPromptUsage（api/factory/tokenizer/create-prompt-usage-service.ts）
@@ -557,7 +556,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 类名小驼峰，行体 () => new 类()——「管理器全部托管」负责人 2026-12-12 定稿）。构造
     // 函数清空：依赖改各类内取值属性；调用那一刻才知道的值（会话对象、工具注册表、事务
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
-    agentRunner: () => new DefaultAgentRunner(),
     // 内置工具不会被注销，也不会被每回合补注册：注册表自己在第一次读表时把下面十个工具行登记进来。
     toolRegistry: () => new ToolRegistry(),
     toolRunner: () => new ToolRunner(),

@@ -22,7 +22,7 @@ import type { Session } from "@/api/model/session/session.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { BUILTIN_TOOL_NAMES, MCP_GROUP_TOOL_NAME, SKILL_TOOL_NAME, type ToolDescriptionInput, type TurnTool } from "@/internal/domain/model/tool/tool.js";
-import type { TaskRunWiring } from "@/internal/domain/model/tool/tool-context.js";
+import type { TaskRunContext } from "@/internal/domain/model/tool/tool-context.js";
 import type { Skill } from "@/api/model/skills/skill.js";
 
 const log = LogFactory.create("agent.manager");
@@ -153,7 +153,7 @@ export class AgentManager extends BaseManager {
      * skill 的引用集合整回合共用一个可变集合（运行装配点每步重填），没有 skill 工具时返回 undefined。
      */
     // nm-style: keep-public — 一次运行的工具实体装配入口（PromptInputManager 唯一生产调用方）；与 getToolNames 成对，留在 AgentManager 管工具名单与实体。
-    async getTurnTools(definition: AgentDefinition, options: { readonly toolNames: ReadonlySet<string>; readonly session: Session; readonly rootSessionId: string; readonly agents: readonly AgentDefinition[]; readonly siteSnapshot: NonNullable<ToolDescriptionInput["siteSnapshot"]>; readonly effectiveSkills: readonly Skill[] | undefined; readonly taskWiring: TaskRunWiring | undefined }): Promise<{ readonly tools: TurnTool[]; readonly skillsReferencedNames: Set<string> | undefined }> {
+    async getTurnTools(definition: AgentDefinition, options: { readonly toolNames: ReadonlySet<string>; readonly session: Session; readonly rootSessionId: string; readonly agents: readonly AgentDefinition[]; readonly siteSnapshot: NonNullable<ToolDescriptionInput["siteSnapshot"]>; readonly effectiveSkills: readonly Skill[] | undefined; readonly taskContext: TaskRunContext | undefined }): Promise<{ readonly tools: TurnTool[]; readonly skillsReferencedNames: Set<string> | undefined }> {
         const descriptionInput: ToolDescriptionInput = {
             projectId: options.session.projectId,
             selfAgentName: definition.name,
@@ -173,7 +173,7 @@ export class AgentManager extends BaseManager {
                 session: options.session,
                 allowedPaths,
                 ...(declared.name === SKILL_TOOL_NAME && skillsReferencedNames != null ? { skills: { referencedNames: skillsReferencedNames } } : {}),
-                ...(declared.name === "task" && options.taskWiring != null ? { subagent: { parentSessionId: options.session.id, ...options.taskWiring } } : {}),
+                ...(declared.name === "task" && options.taskContext != null ? { subagent: { parentSessionId: options.session.id, ...options.taskContext } } : {}),
             };
             tools.push({ name: declared.name, description, inputSchema: declared.inputSchema, ...(declared.outputSchema != null ? { outputSchema: declared.outputSchema } : {}), run: (input: unknown) => tool.run(input, ctx) });
         }

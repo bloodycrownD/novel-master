@@ -8,51 +8,30 @@
  */
 
 import type { Session } from "@/api/model/session/session.js";
-import type { MessageAttachment } from "@/api/model/message/message-attachment.schema.js";
-import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import type { AppError } from "@/api/common/errors/app-error.js";
-import type { Result } from "@/api/common/errors/result.js";
 
-/** `runChildAgent` 接收的运行选项。 */
-export interface RunChildAgentOptions {
-    readonly savedModelId: string;
-    readonly maxSteps?: number;
-    /** task 工具入参的 prompt 正文；run 前写进子 session 作为第一条 user 消息（UI 可见、LLM 能看到任务描述）。 */
-    readonly prompt?: string;
-    /** task 工具入参 `fileAttachment` 物化出的附件，随子 session 首条 user 消息落库（与主会话 `@path` 附件同链路）。 */
-    readonly attachments?: readonly MessageAttachment[];
-}
 
 /**
  * 每回合的运行信息：所有工具共用。
  * - `session`：本 run 落在哪个项目 / 会话（子代理时 projectId 是父工作区归属、sessionId 是子会话）。
- * 工具准入名单不在这里：持有名单的是 agent-runner，它在派发前校验。
+ * 工具准入名单不在这里：持有名单的是 AgentTurnManager，它在派发前校验。
  */
 export interface ToolRunScope {
     readonly session: Session;
 }
 
-/** task 工具的执行接线：由服务层（运行前奏）提供、经运行器递给组装点；子运行手里没有 task，不需要它。 */
-export interface TaskRunWiring {
-    /** 目标子会话当前是否有 in-flight run（软闸，给出可读引导文案）；abort 登记表是回合服务的私有状态，所以由装配点绑好。 */
-    readonly isSessionRunActive: (sessionId: string) => boolean;
-    /** 派生 AbortController 并跑完子 agent；已知失败沿 Result 回传，返回值不含正文（task 自己取末条 assistant text）。 */
-    readonly runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions) => InFlightRequest<AgentRunResult>;
-    /** 解析子 agent 模型：子 pin → 父 savedModelId → 报错（不走 workspace fallback）。 */
-    readonly resolveChildModelId: (def: AgentDefinition) => Result<string, AppError>;
-    /** 当前 agent 的递归深度：主 agent depth=0，子 depth=1，孙 depth=2。 */
-    readonly depth: number;
+/** task 工具的运行期数据：主运行的装配点给、经组装点递给组装点；子运行手里没有 task，不需要它。仓储与派生入口工具自己从容器取。 */
+export interface TaskRunContext {
+    /** 父运行已解析的已保存模型 id：子 pin 优先，没有才回落到它，再没有就报错（不回落到工作区当前模型）。 */
+    readonly savedModelId: string;
 }
 
-/** `task` 工具独有的子代理上下文：执行接线 + 直接父会话；主运行装配点注入（孙 agent 时 task 已被名单筛选 deny）。 */
-export type BuiltinToolSubagentContext = TaskRunWiring & {
+/** `task` 工具独有的子代理上下文：运行期数据 + 直接父会话；主运行装配点注入（子 agent 时 task 已被名单禁掉）。 */
+export type BuiltinToolSubagentContext = TaskRunContext & {
     /** 直接父会话 id：主装配点填 `session.id`；建子会话与续用归属校验都用它。 */
     readonly parentSessionId: string;
 };
 
-/** `skill` 工具读取的技能闭包；装配点（runAgentTurn / runChildAgent）注入。 */
+/** `skill` 工具读取的技能闭包；主运行的装配点注入。 */
 export interface BuiltinToolSkillsContext {
     /** 本请求提示词可见窗口里已 `$` 引用的技能名集合；load 命中时返回短提示，避免同一技能全文注入两遍。 */
     readonly referencedNames?: Set<string>;

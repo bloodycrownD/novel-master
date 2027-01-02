@@ -98,7 +98,7 @@ export class PromptPreviewManager {
     async buildRealTurns(session: Session): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
         // ① 会话提示词输入组装（预览没有中止点，产物一定非空）。
         // 预览从不按停，build 只会交回完成分支；交回了别的分支说明拼装侧违约。
-        const outcome = await this.promptInput.build(session.id).result;
+        const outcome = await this.promptInput.build(session).result;
         // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
         if (outcome.kind !== "completed") {
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));

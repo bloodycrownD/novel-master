@@ -55,7 +55,7 @@ export class PromptUsageManager {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
             }
             // 拼装是这份读数里唯一有检查点的活：握住它，按停时按下它的 abort()，等它落定后本侧已停就不交它的结果。
-            const building = this.promptInput.build(sessionId);
+            const building = this.promptInput.build(found.value);
             if (stopped) {
                 building.abort();
             } else {

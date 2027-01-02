@@ -100,8 +100,101 @@ assistant:
 - 验证（含基线对比）：core 类型检查零错误、构建成功、`nm-style check --changed` PASS，branch 32、tmp-rule 34，mobile 类型错误 437 与基线持平。`run-compaction` 7/7（中途人家把辅助函数里的 `ctx` 写出作用域弄红过一次，已修）；`constructor-form` 4/4；`llm-result-extra` 17/19、`subsession` 2/8（删了 3 条原本通过的死语义用例，6 条红的与基线相同）、`domain-layer-direction` 24/25、`token-ratio` 0/6——后四个的红都是基线既有（其他测试文件还在导入已删的 abort-scope / serialization-decode / register-builtin-tools；夹具 `agent not found: extra-agent`），与人家的改动无关。改动未提交，累计 109 个文件（删除 23）。
 - 过程教训：批量脚本先按「从后往前删」的循环跑过一遍，再用同一份行号去校验前面的块，打印出来的是挪位后的内容，被它骗了两次——校验和修改要分两遍，校验要在任何删除之前做。
 
+⑱ 负责人拍板「先提交吧」：本次会话的全部改动（①–⑰）以一个提交落下——`9893e2b2f refactor(agent): 终态改为单一发出方并删掉会话多态、ChatAgentSession；前奏失败全走 Either`，109 个文件、+640 / −7574，分支 `novel-master-version2-update`，未推送。提交说明按「运行生命周期 / 会话多态 / 其他清理 / 测试与登记」四段列了要点。
+
+⑲ 负责人点评 `runner.run`「有点抽象，各种闭包，先内联到 turn manager，方便简化和 CR」。做法与结果：
+- `DefaultAgentRunner`（954 行）整体并进 `AgentTurnManager`：`run` 改 private；`runLoop` 按 hygiene 的 INLINE_CANDIDATE 判定直接内联进 `run` 里的 `Promise.resolve().then(async () => {…})`（662 行）；模块级常量（重试参数、`VISIBLE_STREAM_EVENT_TYPES`）、`RunStop` / `AgentRunOptions` / `AgentRunHandle` 类型、静态类 `AgentRunner.wrapStreamForBus` 搬到 `agent-turn.manager.ts` 顶部；取值属性并入（`eventBus` / `messageManager` 已有，运行器的 `preferences` 与 turn 的 `persistentPreferences` 是同一行，统一用后者）；两份 import 用脚本按模块合并成单行。日志通道统一为 `agent.turn`（原 `agent.runner`）。
+- `agent-runner.manager.ts` 删除；登记表 `agentRunner` 行（`core-rows.ts` 工厂、`core-set.port.ts` 字段）删除；`api/service/agent/port/agent-runner.port.ts`（`AgentRunnerPort`，零消费者、注释还停在早已不存在的 `new DefaultAgentRunner(...)` 装配点）删除。`agent-turn.manager.ts` 从 432 行变 1321 行。
+- 基线：三份按路径记键的门禁基线（tmp-rule / branch / throw-audit）只搬了 5 条键（旧路径 → 新路径，理由原样保留）。**不要用 `--write-baseline` 整体重写**：试过一次，它会把全仓现存未登记项（含与本次无关的）一起烤进基线、同时销掉早已消失文件的旧账，等于替负责人销账；已还原改手工搬键。一个坑：工具给箭头函数起名按「赋给哪个变量」，`result` 那个承诺的名字决定发布点的符号名（`#runLoop` → `#run` → `#result`）。
+- 工具误报一则：hygiene 把「直接挂在对象字面量里的函数」当成导出命名空间的成员（`hygiene.ts:744`）。`run` 原本 `return { result: Promise.resolve().then(async () => {…}), abort }`，循环里三个闭包因此被判 `DEAD`；把 `result` 提到字面量外面（`const result = …; return { result, abort }`）后判定恢复，且写法更顺。
+- 验证：core 类型检查零错误、构建成功、`nm-style check --changed` PASS，branch 32 / tmp-rule 34 / throw-audit PASS 与此前持平，mobile 类型错误 437 不变。测试逐文件与基线一致：`agent-runner-stream-bus` 6/6（import 改指 agent-turn）、`cli-run-agent-turn-parity` 2/3、`run-agent-turn-project-agent` 0/2、`constructor-form` 4/4、`domain-layer-direction` 24/25、`workplace-block-capture-allowlist` 1/2（清单里的路径改指 agent-turn）、`run-compaction` 7/7。
+- 遗留与下一步：① 两个服务层测试（parity / project-agent）仍靠 `registerInternalRow("agentRunner", 桩)` 隔开循环，这个缝随行一起没了，`CoreSet["agentRunner"]` 在测试类型检查里已不存在——它们在基线上就是半红 / 全红，是否重建接缝或删除待负责人定；② 内联只是第一步，负责人要的「简化 + CR」还没做：`run` 现在是一个约 700 行的方法，里面的闭包（`failBeforeStart` / `handleAbort` / `finishRunFailure` / 流式行 `settle` / 重试与观测）和 `finishRunFailure` 发终态的分支都值得逐段过；③ `apps/mobile/.../session-stream-unit-manager.port.ts:200` 的注释还提到 `AgentRunOptions`（只是注释）。改动未提交，13 个文件（删除 2）。
+
 user:
 未知也有 UNKNOWN 码，为什么还要 throw？那只能说明当初没做好。electron 端已经移除了，「IPC 入口壳兜住」不成立。abort 就是终止 handler，一个 promise 崩了就得把其他的一起终止，catch 完走 abort 处理不就行了？
 
 assistant:
 核实结果，负责人三条基本成立。① `AppErrorOps.fromUnknown` 早就有（任意抛出值包成 `INFRA_UNEXPECTED_ERROR`），core 里十多处都在用它把未知异常转成 `Result.err`；运行器 `:323` 与外层 `:332` 的 `throw e` 是少数残留，依据是当初为桌面 IPC 与 CLI 设计的转码矩阵「未知 throw」行。② `apps/` 下现在只剩 `mobile`，desktop 已删，注释里的「由 IPC 入口壳收口」指向的东西不存在了；这轮没有定位到移动端发送链路上现在是谁在接这个 reject，改之前要补查（可能是未处理 rejection）。③ 这里的 `abort()` 是协作式停止请求（置 stopped、转发给内层在途请求、唤醒等待），不是清理例程；循环已经在 catch 里退出了再调 abort 没有任何作用，而且把崩溃记成 cancelled 会让界面不报错。但负责人的本意——取消、崩溃、正常结束共用同一个终止例程、由它恰好发一条终态——是对的，运行器内部其实已经是这个形状，唯一的毛病是外层也发终态。失败时子运行不需要额外终止：它们在循环里是被内联 await 的，父运行失败时没有子运行还在跑；流式行停止与 KKV 失效在 `finishRunFailure` 里。结论：哨兵可删、残留 throw 可改成 `Result.err(AppErrorOps.fromUnknown(e))`，方向是让终态只有一个发出方。仍未改代码。
+
+user:
+运行器的 run 方法太抽象、全是闭包，先内联到 turn manager 里方便简化和 CR；之后参数包也没必要了，都在一个类里，先简化一遍。
+
+assistant:
+两步都做了（未提交）。
+
+1. 内联：`DefaultAgentRunner` 的 `run` / `runLoop`、模块级常量与类型、静态类 `AgentRunner.wrapStreamForBus` 全部并进 `AgentTurnManager`（`agent-turn.manager.ts`）；`runLoop` 按门禁判定直接并进 `run` 的承诺正文。删 `agent-runner.manager.ts`、登记表 `agentRunner` 行、零消费者的 `agent-runner.port.ts`。日志通道合成 `agent.turn`，`preferences` 与 `persistentPreferences` 合一。
+2. 简化 `AgentRunOptions`：三个死开关（`includeCompactionOrchestrator` / `publishRunLifecycle` / `onStream`，两个调用点都传 true 或不传）删除，跟着拆掉 7 层 `publishRunLifecycle` 的 if 壳和 1 层 `compactionConditions != null` 的壳；接口只剩 definition / sessionId / projectId / savedModelId / stream / taskWiring? / maxSteps?。主会话调用点删掉守着「异步读权重」的第二个按停检查（那段异步早已不存在），子会话入参瘦身。
+
+验证：core 类型检查零错误、构建成功、nm-style PASS、branch 32、tmp-rule 34、throw-audit PASS、mobile 类型错误 437 持平；`agent-runner-stream-bus` 6/6、`run-compaction` 7/7、`constructor-form` 4/4，均与基线一致。
+
+教训（都写进了操作方式）：
+- **未提交的改动面前不要写 `git checkout -- <file>`**：人家为了「确保干净起点」顺手一句，把未提交的 1321 行合并成果还原回了 432 行，只能从提交取回运行器文件重跑合并脚本重建。还原类命令只在对「自己本轮造出来的临时状态」时用。
+- 门禁基线按文件路径记键：整体重写会把全仓现存未登记项（含与本次无关的）烤进基线、销掉旧账，不能这么做；只手工搬「旧路径 → 新路径」的键，理由原样保留。
+- 本包测试不用 vitest（没有别名配置，会报 Cannot find package），要用 `node scripts/run-tests.mjs <文件或 --dir>`。
+- 批量改写脚本：先落盘再接下一步，别靠内存里的中间结果；写完立刻类型检查，脚本常犯的是「拆壳少删一行右括号」「替换时多算一层缩进」「插入新行忘删旧行」。
+
+下一步：`run` 现在是七百来行的方法，`failBeforeStart` / `handleAbort` / `finishRunFailure` / 流式行收口 / 重试与观测是后续逐段简化的对象；两个靠假 `agentRunner` 行隔开循环的服务层测试（`cli-run-agent-turn-parity`、`run-agent-turn-project-agent`）接缝已消失，删或重建待负责人定。
+
+user:
+`taskWiring` 里那三个闭包有屁用？又不是拿不到这个 repo / manager。
+
+assistant:
+确实没用，删了（未提交）。消费方 `SubagentTool` 继承 `BaseManager`、自带 `container`，而 `agentTurnManager` 本身就是登记表里的一行（`core-set.port.ts`），所以三个闭包包着的全是工具自己拿得到的东西：
+
+- `isSessionRunActive` → 工具里直接 `this.sessionRunRepository.queryRunById(id) != null`（新增取值属性）；
+- `runChildAgent` → `this.agentTurnManager.runChildAgent({def, agentId, childSessionId, opts})`（新增取值属性，调用时才取，构造期不成环）；
+- `resolveChildModelId` → 搬进工具后只剩一个调用点，按门禁内联：`def.model ?? subagent.savedModelId`，为空报 `AGENT_MODEL_NOT_SET`（错误 key 走 descriptor）；
+- `depth` 恒为 0（子运行名单摘了 task，从不传上下文；常量注释自己写着「已被 registry 层 deny，双保险」），连同递归上限检查一起删。
+
+`TaskRunWiring`（闭包包）改成纯数据 `TaskRunContext { savedModelId }`，沿途字段名 `taskWiring` → `taskContext`（agent-turn / agent.manager / prompt-input / tool-context）。只有父运行的 `savedModelId` 是工具算不出来、必须当数据传的。branch 门禁基线做了一条键的对换（旧递归上限检查 → 新模型为空检查）。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 34、mobile 437；run-compaction 7/7、agent-runner-stream-bus 6/6、constructor-form 4/4、domain-layer-direction 24/25（与基线一致）。`test/tool` 下六个 subagent 测试在基线上就是死的（文件级加载失败），没有跟改。
+
+教训：批量脚本的校验条件要先把现场逐行打出来再写，别凭记忆数行——这一轮连续七八次被「空行位置 / 行数」拦下（好在都是校验拦下、没写坏文件）。`sed` 改脚本自身时替换串里别带 `|`，用 node 打补丁更稳。
+
+user:
+`runInput` 干嘛不把完整 session 传过去？非得取出来给，然后缺的信息又重新查。
+
+assistant:
+改成传整个对象了（未提交）。查实的问题：`run` 只收 sessionId / projectId，每一步调 `promptInput.build(sessionId)` 时它按 id 把会话行重查一遍、再按 agentId 把定义重新解析一遍——两样前奏里都有现成的。
+
+- `AgentRunOptions` 的 `sessionId` / `projectId` 换成 `session: Session`，主 / 子两个调用点直接传手里的会话对象；`run` 内部只做 `const { id: sessionId, projectId } = session` 的本地别名。
+- `build(session, agentStepIndex?, options?: { taskContext?, definition? })`：不再查会话行，`sessionRepository` 取值属性删除。定义是可选入参：运行侧每步把前奏解析好的快照传进来；读侧三处（预览 / 提示词用量 / 会话用量）不传，`build` 按会话 agentId 解析一次，没配智能体按 `CHAT_NOT_FOUND`（未配置）报错。选可选入参而不是必填，是因为三个读侧管理器都没有 agentManager 依赖，必填会把「没配智能体就报错」抄三遍。
+- `Result.ok / Result.err` 各只收一个类型参数，别照 `Result<T, E>` 的顺序写两个。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 34、mobile 437；run-compaction 7/7、agent-runner-stream-bus 6/6、constructor-form 4/4、domain-layer-direction 24/25（基线一致）。
+
+user:
+`RunChildAgentOptions` 乃至 `runChildAgent` 基本都冗余：先建好子会话（父会话、agent、模型都设好）再直接 `submitRun` 没有任何区别吧？
+
+assistant:
+评估结论：结构上成立，可以删，但有两处真实差异要先拍板（本轮未动 runChildAgent）。
+
+逐项对比过：`runChildAgent` = 查子会话 → 两道按停检查 → 把 agentId / modelId 绑到会话行 → 落一条带附件的 user 消息 → 读「子代理流式」偏好 → `run`。其中按停检查 `submitRun` 有同款更全的；空输入规则、附件落库、`maxSteps` 两条路一样；父子级联按停不在它身上，是 task 工具自己握着子请求、被按停时转发 `abort()`。
+
+真实差异：
+1. **检查点**：`submitRun` 会给 user 消息拍基线快照，而 `capture` 按 `sessionWorkplace(projectId, sessionId)` 取根——子会话用的是父会话的工作区，拍到的是一个它根本不用的子会话键根，没意义。改走 `submitRun` 应加一条「子会话（parentSessionId != null）不拍」。
+2. **流式开关**：子运行读的是独立偏好 `getSubagentStreamEnabled`，`submitRun` 读的是主开关 `getLlmStreamEnabled`。要么放弃这个独立偏好，要么给 `submitRun` 加一个流式来源的入参。
+3. 绑定动作（agentId、modelId = 子 pin → 父 savedModelId）要从 `runChildAgent` 挪到 task 工具建子会话 / 续用子会话那一步——续用时现在每次重绑以跟随父模型，挪过去要保留。
+
+顺手修的：主会话路径里「检查点②」与「检查点①」之间已没有任何 await（校验和接线都删了），永远命中不了，连同重复段删除。
+
+user:
+删。而且删了之后 `private run(options: AgentRunOptions)` 可以直接内联，都不需要传参数了，更方便审查。
+
+assistant:
+两步都做了（未提交，累计 22 个文件，`agent-turn.manager.ts` 降到 1061 行）。
+
+第一步，删 `runChildAgent`：
+- `runChildAgent` 方法、`RunChildAgentArgs`、`RunChildAgentOptions`（后者定义在 tool-context.ts）全删。
+- task 工具改成：`sessionRepository.updateById(childSessionId, { agentId, modelId: childModelId, updatedAtMs })` 绑定会话行（新建和续用都走这一处，续用据此跟随父运行当前模型）→ `hold(agentTurnManager.submitRun(childSessionId, new UserInput(prompt, attachments)))`。
+- `submitRun`（runTurn）补两条：子会话（`parentSessionId != null`）不拍基线检查点（capture 按子会话 id 取根，拍到的是它不用的根）；流式开关按「子会话读 `getSubagentStreamEnabled`、主会话读 `getLlmStreamEnabled`」一行三元选择——独立偏好在手机端有真实开关（ChatConfigScreen），没有删，功能不变。
+
+第二步，内联 `run`：
+- 停止状态（`stopped / inner / wake` 与 `RunStop`）和 `abort` 监听落在 `runTurn` 里，紧跟前奏的最后一道按停检查；正文作为**不带参数的异步箭头函数体**落在调用点，`Result → Outcome` 的三行映射紧跟其后。`AgentRunOptions`、`AgentRunHandle` 删除。
+- 正文里两处旧入参引用改掉：`maxSteps` 直接取 `definition.runtime?.maxSteps ?? 默认`；`promptInput.build` 的 `taskContext` 按 `session.parentSessionId == null` 给（主会话才有 task 工具）。
+- 正文仍交回 `Result`、有十几处 `return finishRunFailure(...)`——改成直接交回 Outcome 是下一轮正文简化的活，这次保持行为原样。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 34、throw-audit PASS、mobile 437；run-compaction 7/7、agent-runner-stream-bus 6/6、constructor-form 4/4、domain-layer-direction 24/25（基线一致）。全仓 `runChildAgent / RunChildAgent* / AgentRunOptions / AgentRunHandle` 零残留（含三处注释）。
+
+行为上的小变化（如实）：以前 task 的 prompt 是纯空白时子运行会带着空历史照跑，现在走 `submitRun` 的空输入规则会报 `AGENT_MESSAGE_EMPTY`（schema 已 `minLength: 1`，只有纯空白能漏到这里）。

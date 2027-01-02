@@ -126,7 +126,6 @@ import type { OAuthClientPort } from "@/internal/infra/oauth/port/oauth-client.p
 import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
-import type { DefaultAgentRunner } from "@/internal/domain/manager/agent/agent-runner.manager.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
 import type { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import type { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
@@ -406,8 +405,6 @@ export interface CoreContainerRows {
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——
-    /** Agent 运行器（agent-runner.manager 的 DefaultAgentRunner；每 run 数据 session / taskWiring / includeCompactionOrchestrator 收进 run 的参数 AgentRunOptions）。 */
-    readonly agentRunner: DefaultAgentRunner;
     /** 工具登记表管理器（tool-registry.manager 的 ToolRegistry；全局唯一那张表——名字 → 工具实体——住它的取值属性，注册 / 注销 / 按名查 / 列出是对表的方法）。 */
     readonly toolRegistry: ToolRegistry;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字在本轮工具实体数组里取实体执行）。 */
@@ -433,7 +430,7 @@ export interface CoreContainerRows {
     readonly fsCommandManager: FsCommandManager;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */
     readonly attachmentHydrator: AttachmentHydrator;
-    /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-runner / manual-compaction / compactionRunDefault 行经本行取）。 */
+    /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-turn / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 modelsAbortRegistry 口径）——
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */

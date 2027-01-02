@@ -1,7 +1,7 @@
 /**
  * 提示词输入：一步请求发给模型的全部输入（system + messages + tools）和本轮可执行的工具实体从这里出，只有一个入口 {@link PromptInputManager.build}。
  * 会话行、agent、可见消息、工作区归属、工具名单、技能、工具实体全部按「会话 → agent → 工具」自己解析；
- * agent-runner 每步只多给本步的步序号和 task 接线。读口（预览 / 占用读数）连步序号都不给。
+ * 一轮运行每步多给本步的步序号和定义快照（主会话再给 task 的运行期数据）。读口（预览 / 占用读数）连步序号都不给。
  * 本类按会话把取值函数造出来——常驻工作区前缀、水合消息、文件树、时间、工具实体——拼装交给 PromptInputBuilder。
  *
  * @module domain/manager/chat/prompt-input
@@ -21,7 +21,9 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 import type { PromptInputSource } from "@/internal/domain/component/prompt/prompt-input.builder.js";
-import type { TaskRunWiring } from "@/internal/domain/model/tool/tool-context.js";
+import type { TaskRunContext } from "@/internal/domain/model/tool/tool-context.js";
+import type {Session} from "@/api/model/session/session.js";
+import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 
 /** 回合快照，按会话 id 记（同一会话同时最多一个 run）：取值函数包里整回合不变的那几个；下次运行的第 0 步覆盖。 */
 type TurnSnapshot = Pick<PromptInputSource, "getTools" | "getNow" | "getFiletree"> & {
@@ -33,8 +35,6 @@ type TurnSnapshot = Pick<PromptInputSource, "getTools" | "getNow" | "getFiletree
 export class PromptInputManager extends BaseManager {
     protected readonly row = "promptInputManager";
 
-    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get sessionRepository() { return this.container.get("sessionRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get messageRepository() { return this.container.get("messageRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -59,11 +59,11 @@ export class PromptInputManager extends BaseManager {
      * 一步请求的模型输入。同步交出在途请求：已知失败是 `Result.err`；调用方 `abort()` 把本侧置为已停、
      * 按下正握着的内层请求，正在跑的取值函数在各自的检查点停下、本侧结果随之落中断分支。
      *
-     * @param agentStepIndex 本步在回合里的序号（决定 once 类动态块是否渲染）。运行器每步给，读口不给。
+     * @param agentStepIndex 本步在回合里的序号（决定 once 类动态块是否渲染）。运行侧每步给，读口不给。
      *   给了即运行侧：工具定义、技能、时间与 `$filetree` 按会话记成回合快照——第 0 步换新的一份（一次运行 = 用户发了一次），
      *   后续步复用（每步请求是上一步的纯追加，provider 前缀缓存才命中）。不给即读口：每次现取，不碰运行中的快照。
      */
-    build(sessionId: string, agentStepIndex?: number, options?: { readonly taskWiring?: TaskRunWiring }): InFlightRequest<Result<SessionPromptInputBundle, AppError>> {
+    build(session: Session, agentStepIndex?: number, options?: { readonly taskContext?: TaskRunContext; readonly definition?: AgentDefinition }): InFlightRequest<Result<SessionPromptInputBundle, AppError>> {
         let stopped = false;
         let inner: InFlightRequest<unknown> | null = null;
         // 先交句柄再起工：调用方拿到句柄前按下，结果落中断、不读任何东西。
@@ -72,21 +72,24 @@ export class PromptInputManager extends BaseManager {
             if (stopped) {
                 return new Cancelled("user-stop");
             }
-            const row = await this.sessionRepository.queryById(sessionId, { deleted: false });
-            if (!row.ok) {
-                return Result.err(row.error);
+            const { id: sessionId, projectId } = session;
+            // 运行侧每步都给前奏解析好的定义快照；读侧不给，按会话上的 agentId 解析一次，没配智能体按未配置报错。
+            let definition = options?.definition;
+            if (definition == null) {
+                let resolved: Result<AgentDefinition, AppError>;
+                if (session.agentId == null) {
+                    resolved = Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not configured: ${session.id}`, kind: "session", id: session.id }));
+                } else {
+                    resolved = await this.agentManager.queryMergedById(projectId, session.agentId);
+                }
+                if (!resolved.ok) {
+                    return Result.err(resolved.error);
+                }
+                definition = resolved.value;
             }
-            if (row.value == null || row.value.agentId == null) {
-                return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${sessionId}`, kind: "session", id: sessionId }));
-            }
-            const { projectId } = row.value;
-            const found = await this.agentManager.queryMergedById(projectId, row.value.agentId);
-            if (!found.ok) {
-                return Result.err(found.error);
-            }
-            const { prompts: layout } = found.value;
+            const { prompts: layout } = definition;
             // 只有两层：主会话的工作区是自己；子会话归父会话的工作区。子智能体手里没有 task，不会再往下派生。
-            const { parentSessionId } = row.value;
+            const { parentSessionId } = session;
             const rootSessionId = parentSessionId ?? sessionId;
             const workplaceRootPath = VfsRoots.sessionWorkplace(projectId, rootSessionId);
             const allowedPaths = VfsRoots.sessionAllowedPaths(projectId, rootSessionId);
@@ -103,7 +106,7 @@ export class PromptInputManager extends BaseManager {
                 if (!agents.ok) {
                     return Result.err(agents.error);
                 }
-                const { toolNames, siteSnapshot } = await this.agentManager.getToolNames(found.value, { isChild: parentSessionId != null });
+                const { toolNames, siteSnapshot } = await this.agentManager.getToolNames(definition, { isChild: parentSessionId != null });
                 let effectiveSkills: readonly Skill[] | undefined;
                 if (toolNames.has(SKILL_TOOL_NAME)) {
                     const effective = await this.skillManager.queryValidSkillByProjectId(projectId);
@@ -112,7 +115,7 @@ export class PromptInputManager extends BaseManager {
                     }
                     effectiveSkills = effective.value;
                 }
-                const { tools, skillsReferencedNames } = await this.agentManager.getTurnTools(found.value, { toolNames, session: row.value, rootSessionId, siteSnapshot, effectiveSkills, agents: agents.value.filter((agent) => agent.valid && agent.definition != null).map((agent) => agent.definition!), taskWiring: options?.taskWiring });
+                const { tools, skillsReferencedNames } = await this.agentManager.getTurnTools(definition, { toolNames, session, rootSessionId, siteSnapshot, effectiveSkills, agents: agents.value.filter((agent) => agent.valid && agent.definition != null).map((agent) => agent.definition!), taskContext: options?.taskContext });
                 let now: Date | undefined;
                 let filetree: InFlightRequest<Result<string, AppError>> | undefined;
                 turn = {
