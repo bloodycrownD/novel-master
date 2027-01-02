@@ -357,3 +357,197 @@ assistant:
 2. **新款 Claude 和 Gemini 3+ 的「off」关不掉思考**：off 只是不带配置、用模型默认档。此时 `ThinkingContextFilter` 会把历史 thinking 块全剥掉（规则 1，其注释依据的是「body.thinking 缺失时保留 thinking 块会 400」的旧规则）。在带工具的多轮循环里这样是否安全人家没有查到明确依据，值得单独核一次。
 3. OpenAI 的型号名按 Azure 文档的写法匹配（`gpt-5.6`、`gpt-6-sol|luna`、`gpt-6.1-terra`）；OpenAI 自家接口若用别名可能匹配不上，按原档位发、由服务商报错。
 4. OpenAI 协议还被大量第三方兼容端点共用（DeepSeek、GLM 等），给非推理模型发 `reasoning_effort` 的既有行为没动。
+
+用户：① 窗口为空「不触发」那一行直接改；② `handleAbort` 这个闭包是干嘛的，一个变量赋值为什么要搞成闭包。
+
+assistant:
+两件都改了（未提交，3 个文件）。
+
+- **`handleAbort` 铺平**：它是早先「统一取消收尾」抽出来的壳——注释说它曾负责保留已写入的半截回复，那些职责后来都挪走了，只剩一句 `stopReason = "cancelled"`，`_branch` 参数没人读。11 处 `await handleAbort("标签")` 全部改成直接 `stopReason = "cancelled";`，定义块、`keep-closure` 豁免和三处提到它的注释一并处理。`agent-turn.manager.ts` 降到 954 行。
+- **窗口为空不触发**：`CompactionConditionEvaluator` 的 token 占比判断前加 `if (contextWindow == null) return Result.ok(false);`。改动前（以及原来的触发器）在这个情况下阈值算成 0、等于必定触发——旧测试 T-CT2 的期望相反，这次按旧测试的期望定了。评估器测试补一条，10/10。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过；constructor-form 4/4、分层 24/1；run-compaction 7/7、agent-runner-stream-bus 6/6。
+
+教训（又一条）：Git Bash 下 `node -e '…'` 的参数里带中文 / 长破折号时可能被改码，含中文的匹配串放进 `.cjs` 脚本文件再跑（Write 工具写文件是 UTF-8，稳）。本轮因此空跑了两次。
+
+用户：`finishRunFailure` 这个闭包又是干嘛的？怎么写得这么麻烦？
+
+assistant:
+它是主循环中途的统一出口：12 处失败点都 `return finishRunFailure(错误)`，入口先做取消优先路由（`signal.aborted || AbortError` → 按 cancelled 落出发 FINISHED，否则发 FAILED 交回 Failed）。这条判定必须留在单一入口——失败和按停常同时发生，各调用点自判会漏。
+
+麻烦之处在皮不在骨：名字撒谎（一半职责是取消）、流式行冲刷两分支各写一遍、取消分支抄了一遍循环正常落出的四行、注释大半是提取历史。整理：改名 `quitLoop`，冲刷提到分支前，注释压成三行说「现在为什么这样」。30 行 → 20 行，行为一字不动，`agent-turn.manager.ts` 944 行。
+
+tmp-rule 门禁的 manager-publish 基线键 `finishRunFailure` → `quitLoop` 对换（`scripts/tmp-rule-baseline.json`）。
+
+仍留着的一处不对称：取消分支返回 `Completed({ stop: "cancelled" })`，与循环正常落出相同，与前奏外层的 `new Cancelled(...)` 不同——调用点在嵌套 catch 里 `break` 不出去，所以暂时保留，没动。
+
+脚本教训第二次：中文锚点 `includes("已知失败的统一收尾")` 在文件里明明有却匹配不上（疑似 Write 工具写入的 .cjs 与源文件在某处编码细节不同）。定位改用结构锚点（定义上方连续 `//` 行数 = 8）。
+
+用户：① `bus.publish(EVENT_AGENT_RUN_FAILED, {…})` 没换行；② `stopStreamingRowOnStop` 是干嘛的、哪定义的；③ 闭包是不是把终止和错误混在一起；④ `e.name === "AbortError"` 是老写法吗，为什么和 `signal.aborted` 并行。
+
+assistant:
+① 是我收块时挤成一行超了行宽，改回多行。
+② 它不是独立函数，是 `runTurn` 的局部 `let`（可空闭包）：每个模型步开流时赋成 `() => streamRow.settle(true)`，`streamRow` 是 `AgentStreamRowCoalescer`（首个内容增量到达时插 assistant 行，后续增量合并写同一行）。`settle(true)` = 停刷新定时器、等插行与在途写落地、把最新内容也写进去。中途停/失败时调它，已吐出的半截内容才不丢；没在流式中时为 null。
+③ 是，而且三处（quitLoop 入口、内层 catch、外层 catch）各写一遍「取消判定 + 冲刷 + 标记 cancelled」。内层 `break` 与外层落空后都会走到循环后的 FINISHED 发布 + `Completed`，与 quitLoop 取消分支逐项等价——两处 catch 缩成 `return quitLoop(e)`，取消优先路由只剩一处。文件 944 → 935 行。
+④ 手搓是重复：项目有 `RequestAbort.isAbortLikeError`（不碰全局 DOMException，RN/Hermes 上没有）。换成它。并行的原因：`signal.aborted` 是我们自己的真源；`AbortError` 是平台线格式，fetch / SDK / 原生 SSE 被动 abort 时以异常形态冒上来。现有管线里原生 SSE 只在运行信号 abort 时抛 `NativeSseAbortError`，超时是 `NativeSseTransportError("timeout")`——所以 `AbortError` 实际是 `signal.aborted` 的影子，留着是兜底。`RequestAbort.isAborted(e, signal)` 是二者合一的判断件，但多一条「PROVIDER_HTTP_ERROR 消息含 abort」的启发式，会放宽判定，没用它。
+
+验证：类型零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 过；run-compaction 7/7、stream-bus 6/6、constructor-form 4/4、分层 24/1。
+
+用户：`bus.publish(EVENT_AGENT_RUN_FAILED, {…})` 为啥不压成一行、怎么又展开了。
+
+assistant:
+我理解反了：上一轮的「没换行」其实是在嫌展开。仓库没有格式化配置、没有硬行宽（该文件最长行 318），140 字符的单行完全合规。三处终态发布（quitLoop 两处 + 循环正常落出一处）全部压成单行，`agent-turn.manager.ts` 925 行。规矩：对象参数短就单行，别机械展开。
+
+用户：`new AgentStreamRowCoalescer(this.messageManager, …)` 把 manager 当入参、干嘛不直接用 manager？这个类有什么必要？
+
+assistant:
+判断：类有必要（首个增量插行、之后 500ms 节流写同一行、单写在途，是真实的时序状态机，塞回 agent-turn 只会更糟），但接法脏：假接口 `AgentStreamRowMessages`、四个构造参数、`onRowBegun` 回调、收尾一半在调用方。用户说「改」。
+
+改法（已落地，未提交）：
+- 新管理器 `internal/domain/manager/agent/agent-stream-row.manager.ts`（`AgentStreamRowManager`，零参托管，`CoreContainer.get("messageManager")` 直取），登记进 `core-rows.ts` / `core-set.port.ts`（行名 `agentStreamRowManager`）。
+- 每步可变状态收成纯数据 `AgentStreamRowState`（`internal/domain/model/agent/agent-stream-row-state.ts`，仿 `TaskRunContext` 落 model），方法 `open / push / settle / complete` 之间传递。
+- `complete(state, changes)`：收住节流写后把流式行改成最终内容，返回落库那条消息；没建过行或行已不在返回 null，调用方整条 append。原来 agent-turn 里「settle(false) → 自己 updateByParams → 自己用 streamRow.message 拼消息」搬了进去；空回复占位那条也走它。
+- `settle` 幂等（`closing` 后不再动作），所以 agent-turn 里外层只需 `let streamingRow: AgentStreamRowState | null`，`quitLoop` 与「请求被中断没抛异常」两处 `settle(streamingRow, true)`；闭包钩子 `stopStreamingRowOnStop`（声明 + 赋值 + 5 处「调用 + 置空」）与 `onRowBegun` 回调全删。回调原惟一有效作用（有行即算已落 assistant）改由空回复分支里 `if (streamRow.rowId != null) assistantAppendedInRun = true` 承担。
+- 门禁两处顺手合规定型：`beginRow` 单调用点内联进 `push`（async IIFE）；`settle` / `complete` 的提前 return 改肯定条件（branch 门禁 32 不涨）。
+- 旧组件文件 `git rm`；`repo-as-parameter.test.ts` 规则二账本里它的欠账条目删除；`dup-signatures-baseline.json` 六个旧键五个对换到新文件、一个（`onRowBegun()` 调用）无对应删除。
+
+验证：core 类型零、构建成功、`nm-style check --changed` PASS、branch 32、tmp-rule 33、throw-audit 过；架构测试三个红均为基线旧红（prompt-input.builder 规则二、presentation 快照、测试树断 import），与本次文件无关；stream-bus 6/6、run-compaction 7/7、评估器 10/10、api-key 9/9、构造形态 4/4、服务层边界 9/0。agent-turn 918 → 909 行。
+
+用户：`AgentStreamRowState` 字段这么多都用的上？给谁用的？持久化吗？
+
+assistant:
+不持久化，一步生成期间的内存状态；只有管理器自己的方法读写，agent-turn 只读过一次 rowId。字段逐个核过都有用。但我把原类拆成「状态对象 + 方法收 state」是走反了：调用方抱着整个状态对象转手。改成管理器 `open()` 直接返回带闭包的 `AgentStreamRow`（`rowId / push / settle / complete`），十五个字段变成闭包局部；`model/agent/agent-stream-row-state.ts` 删除。我引用 nm-code-style §9.4 信号①当依据，被用户质问出处——我确实没说出处、且套得比原文宽（原文说的是模块级自由函数 createXxxState + fn(state)，我的是类方法）。
+
+用户拍板：**nm 的那一条过期了，不要按它来；把 skill 里那一段删掉。** 已删 `.agents/skills/nm-code-style/SKILL.md` §9.4 信号①（createXxxState + fn(state)）与交付前检查里对它的提及。闭包版的取舍理由此后只算「谁用谁拿着」的常识判断，不再引规范。
+
+收尾：`scheduleFlush` 被风格检查报单引用要内联，实际它会调自己（在途写结束后有新增量要再排一次），工具的 keep-local 只认 >20 行的函数，这个 17 行，标了无效，已撤掉标记；这条当工具误判（没算自调用）留着，不为它拧代码。
+
+用户：改成管理器版的，都让你删 skill 了还保留闭包干嘛。
+
+assistant:
+对，闭包版的惟一依据就是删掉的那条。退回管理器版：状态是纯数据 `AgentStreamRowState`（`model/agent/agent-stream-row-state.ts`，15 个字段，逐个核过都有用、不持久化、只有管理器的方法读写），`push / settle / complete / open` 都是 `AgentStreamRowManager` 的方法、收 state 传。agent-turn 调用点改回经 `this.agentStreamRowManager`。闭包版不保留。
+
+验证：类型零、构建成功、nm-style --changed PASS（方法版没有 scheduleFlush 那条误报）、branch 32、tmp-rule 33、throw-audit 过；stream-bus 6/6、run-compaction 7/7；两个架构红是基线旧红。管理器 149 行，状态 28 行，agent-turn 909 行。
+
+用户连环质问流式行：写库与刷屏不同步丢不丢消息；「不能高速写库」谁说的、测过吗；flush 原生是否自带；累积重复要干净不要成本；协议层拼接是否本身就是节流；为什么不和 UI 统一 32ms。
+
+assistant:
+认下三处说过头：① 「互不等待所以不丢」——界面路径不丢，但数据库在两次刷写之间有窗口，硬杀会丢；② 「高速写库刷爆」没测过就沿用注释；③ 把 2939ms 摆成了关键路径，其实是摊在整次回复里的后台刷盘时间（单写在途 + 在途期间攒着，不堵流）。
+
+实测（桌面 better-sqlite3，文件库 WAL，6000 字回复每片段整段重写 2000 次）：synchronous=NORMAL 175ms，FULL 2939ms（1.47ms/次，几乎全是提交刷盘）。项目启动只设 journal_mode=WAL，未设 synchronous → 默认 FULL。append-only 省的是重写正文（占比小），省不掉提交次数。驱动层只有事务性 `TdbcConnection.batch`，没有定时合并提交；用户说的「原生 flush」待其指认。
+
+协议层 `*-reply.coalescer.ts`：一个 SSE 事件一个增量事件，不合并不定时；toResult 的 join 是流结束后的格式转换，不是节流。节流只有两处：手机端 32ms 合并（对渲染）、落库定时器（对库），下游不同不重复；重复的是 text/thinking 攒两份（协议跟踪器 + 流式行），清理方案（协议无关累积器一份，两边都读它）待用户点头。
+
+用户拍板：落库间隔与 UI 统一。`FLUSH_INTERVAL_MS` 500 → 32（桌面估算：31 次/秒、每秒约 46ms 后台刷盘，硬杀丢失窗口半秒 → 32ms）。tsc 零、构建成功、stream-bus 6/6。
+
+用户拍板：UI 与后台节流同频就复用——核心包做惟一流式出口、按拍把节流后的事件发上总线，app 直接用；手机端 64ms 刷新缓冲也删；「文本攒两份」与「节流重复」一起处理。
+
+assistant（已落地，未提交）：
+- 核心包 `AgentStreamRowManager` 成为一步流式回复的惟一出口：`push` 攒增量；每 32ms 一拍 `flushPending`（文本 / 思考各至多一条总线事件，带 sessionId/runId）+ 写库；换种类先把它前面那种发出去（两种内容不交错）；工具调用等其余事件发出前运行循环先 `flushPending`，顺序不乱；`settle` / `complete` 先把剩余增量发完。`wrapStreamForBus` 只剩工具调用与用量两类事件。
+- 文本只攒一份：协议层跟踪器是惟一累积者。OpenAI / Gemini 跟踪器的 `textParts / thinkingParts` 数组改成 `text / thinking` 字符串；Anthropic 跟踪器块结构不动、另记两串全文。`TextDeltaStreamEvent / ThinkingDeltaStreamEvent` 多一个 `snapshot` 字段（到目前为止的全文）。流式行不再自己拼全文，`state.text / thinking` 只是快照引用；`pendingText / pendingThinking` 是待发的一拍增量。
+- 手机端 `session-stream-unit.ts`：32ms ingress 队列与 64ms apply 缓冲删除，事件到达即 `applyStreamSegments`；`lib/logic/chat/stream-apply-buffer.ts`、`lib/model/chat/stream-apply-buffer.ts` 与其测试删除。网页视图侧的 rAF 合流是渲染层的事，保留。
+- 测试：`agent-runner-stream-bus` 改成只测工具调用与用量（5/5，原 T-SC8 顺序测试迁到流式行）；新增 `agent-stream-row.test.ts` 4 条（一拍一条、换种类先发、工具调用前冲净 + 收尾只发一次、写库取快照）。
+- 基线键：tmp-rule `agent-turn#scheduleStreamPublish` 保留（工具调用 / 用量发布仍在），新增 `agent-stream-row#flushPending`。
+
+验证：core 类型零、构建成功、nm-style --changed PASS、branch 32、tmp-rule 33、throw-audit 过；协议层 32 个测试文件全绿；手机端类型零错误、eslint 0 error；流式单元 pipeline / messages 测试全绿。基线旧红核对过（stash 对比）：annotate-drafts-send 3/9、doom-loop 5/7、llm-result-extra 17/2、model-request-tools-stream 0/1、手机端 6 个（accum-perf 缺方法、静态守卫目录清单 / 越界）均与 HEAD 一致。
+
+未做：真机上经原生桥的刷盘 / 发事件开销没测。
+
+用户：`AgentStreamRowState` 改成 class、支持构造函数；不要假构造函数——入参不能是简单对象。
+
+assistant:
+改成只有构造的类（nm-tmp-rule §3.3 的形态）：四个位置参数 `constructor(sessionId, projectId, runId, protocol)`，其余字段用初始值声明。`AgentStreamRowManager.open(session 对象, protocol)` 成了收对象袋的单行转手壳，删除；运行循环直接 `new AgentStreamRowState(sessionId, projectId, runId, protocol)`。流式行测试随改。tsc 零、构建成功、nm-style PASS、branch 32、tmp-rule 33；agent-stream-row 4/4。
+user:
+贴出 AgentStreamRowState 全部字段，再问一遍「这个状态到底给谁用、状态机拿这些字段干嘛」；`push(state, kind: "text" | "thinking", delta, snapshot)` 这个模型设计不好——流式的本质是 `ContentBlock`（TextBlock / ThinkingBlock / RedactedThinkingBlock / ToolUseBlock）的流式，agent 只是外壳；与其说是 state，不如说是对不同模型 SSE 的统一内部封装（nm-sse 那种）。流式应该对着 ContentBlock 设计，问人家怎么看。看完方案回「做」。
+
+assistant:
+同意，并指出现状把「一串正在生长的 ContentBlock」压扁成了两根字符串：`kind` 联合类型是手抄的块类型，块边界、先后、数量全丢；库里的预览永远是「思考一块 + 正文一块」，和这一步结束后写进去的最终内容不同构；协议层攒带结构的块、流式行攒压扁的串，结构上的两份还在。
+
+落地（未提交）：
+- 事件模型（`api/model/llm/index.ts`）：`TextDeltaStreamEvent(index, text, snapshot)` / `ThinkingDeltaStreamEvent(index, text, snapshot)` 各加块索引，`snapshot` 改为**块内**快照；新增 `BlockEndStreamEvent(index, block)`（CHAT:BLOCK_END，定型块：带签名的思考块、加密思考块、工具调用块），删掉 `ToolUseStreamEvent` 与 `ChatToolUseData` 事件变体；`LlmBlockStreamEvent` = 这三种。没有单独的 BlockStart——某索引的第一个增量即开始。
+- 块索引 = 它在最终 blocks 里的位置。Anthropic 按真实块序（活动块刷新时 `state.blocks.length - 1`，增量用 `state.blocks.length`）；OpenAI / Gemini 是扁协议：思考固定 0、正文固定 1、第 n 个工具调用 2+n，缺的位置空着。
+- 三家适配器：增量事件带索引与块内快照；块定型时把**同一个块实例**交给流（Anthropic `flushActiveBlock` 改成先算 block 再 append 再发；OpenAI / Gemini 仓储正常收尾给思考 / 正文块补发定型事件，工具调用在就绪时发）。`StreamPartialBlocksBuilder.build` 按同一套索引发定型事件；Anthropic 中止路径调用它时不再传 onStream（工具调用在块刷新时已交过，重建的扁块索引与真实块位不一致）。`AnthropicReplyCoalescer.toResult` 去掉 onStream 参数。
+- 流式行（`AgentStreamRowState`）：`text / thinking / pendingText / pendingThinking` 换成 `blocks: Map<number, ContentBlock>` + `pending: Map<number, string>` + `lastIndex`；`push(state, event: LlmBlockStreamEvent)`，换块先把前一块的增量发出去；写库内容 = 按索引排好的非空块（空判据与协议层一致：只有签名的思考块算有内容）。
+- 协议标记统一：新增 `component/llm/block-protocol.mapper.ts`（`BlockProtocolMapper.tag(blocks, protocol)`），agent-turn 的最终块和流式行预览的块都经它打标记，两边形状一致。
+- agent-turn：块事件进流式行；BLOCK_END 先 flushPending 再交给总线包装；`wrapStreamForBus` 从定型事件里取 tool_use 块发 `EVENT_AGENT_STREAM_TOOL_USE`（只带 id / name / input，签名不上总线）。对手机端的总线事件契约不变，手机端零改动。
+
+验证：core tsc 零错误、构建成功、nm-style --changed PASS、branch 32、tmp-rule 33、throw-audit 过、namespace 过；手机端 tsc 0 错误。流式行测试 6/6（新增：定型块替换快照、真实块序进库、扁协议空位不留块）、stream-bus 5/5、run-compaction 7/7。协议层 207/2、provider 82/9、run-agent-turn 系列 10/39——都用「暂存改动、干净提交上重跑」比过，逐条一致，均为基线自带（llm-result-extra 的 agent 未登记、设置文件 thinkingLevel 用例、早死的 run-agent-turn 用例）。架构守卫 102/3，三个红与此前基线相同。
+
+门禁踩坑两处、已合规：流式行 content() 里的链式三元改成 if；OpenAI 收尾里 if/else 压成的长三元被 branch 门禁拦下，改回 let + if/else。
+
+用户本轮之前的两条拍板（同会话、已在工作区）：① `nm-code-style` 9.4 信号①（createXxxState + fn(state, …) = 闭包手写穿参）过期，已从 skill 删除，以后不按它来；② 流式行保持**管理器版**（状态是纯数据类、push / settle / complete 是管理器方法），不保留闭包版。
+
+没做：手机端投影仍按正文 / 思考两个分区累积（按块投影是第二步）；真机经原生桥的刷盘 / 发事件开销没测。
+user:
+两问：① `pending = new Map<number, string>()`——为什么不攒专用的事件而用 string？② `AgentStreamRowState` 里 `sessionId / projectId / runId / protocol`（以及 `row`）不是状态，是 session 运行环境参数，应该拆出来，manager 用的时候同时传两个参数，怎么看？看完方案回「做」。
+
+assistant:
+两件都做了（未提交）：
+- 新增 `model/agent/agent-stream-context.ts`：`AgentStreamContext { sessionId, projectId, runId, protocol }`。`AgentStreamRowManager` 四个公开方法和三个私有方法一律 `(context, state, …)`。运行循环里 `protocol` 是每步才有的局部量，而外层 `quitLoop` 要收尾，所以外层用 `streaming = { context, state }` 一起记；循环内直接用局部 `streamContext`。
+- `AgentStreamRowState` 只留运行中会变的十个字段：`blocks`、`pending`、`row`、`beginPromise`、`beginFailed`、`flushTimer`、`flushInFlight`、`dirty`、`closing`、`lastFlushAtMs`。`rowId` 删（和 `row` 同一时刻赋值，就是 `row.id`）；`lastIndex` 删（看 `pending` 末尾事件的索引即可）；构造函数没有入参了，直接 `new AgentStreamRowState()`。
+- `pending` 改成 `Array<TextDeltaStreamEvent | ThinkingDeltaStreamEvent>`：协议层来什么攒什么，`flushPending` 用 `splice(0)` 取走、按首个事件的类型选总线事件、文本 join；不再从 `blocks` 查表反推类型。不变量：换块时先冲，所以同一时刻 pending 里只有同一个块的事件。
+
+验证：core tsc 零错误、构建成功、nm-style --changed PASS、branch 32、tmp-rule 33、throw-audit 过；手机端 tsc 0 错误。流式行 6/6 + stream-bus 5/5 + run-compaction 7/7 = 18/18；协议层 207/2（基线同两条）。
+user:
+连续追问 state 里的 `row: NovelMasterChatMessage | null` 与 `closing`：这两个不是累加状态；结束该由 manager 判断、方法直接返回消息，不该回填状态。逐条驳人家的用法清单：push / writeLatest / settle 要的只是行 id；complete 是「生成」消息不是「使用」消息；`updateByParams` 的返回不用改，更新成功后自己拼就行。回「高」（= 搞）。
+
+assistant:
+改了（未提交）：`AgentStreamRowState` 不再存消息对象，换成插行得到的四个事实 `rowId: string | null`、`rowSeq`、`rowModelName`、`rowCreatedAtMs`。push / writeLatest / settle 只看 `rowId`；`complete` 更新成功后当场拼消息返回（id = rowId，sessionId 取 context，seq / 模型名 / 创建时间取三个事实，usage 取 changes），`updateByParams` 不动、不按 id 回读。`closing` 保留——它是「这一步收过尾」的事实，settle 可能被调两次。运行循环里两处 `streamRow.row` 改读 `rowId`。
+
+查证到的事实：complete 交回的消息，运行循环只读 `id`，再整条交给 `usageRecords.record(message, source)`；账本读 role / usage，并连同 id / sessionId / seq / modelName / createdAtMs 写用量记录（注释明确「不按 id 回读」）。所以更新那一刻缺的只有 seq / 模型名 / 创建时间三个值，是插行时才定下来的。
+
+门禁踩坑：complete 里改成「rowId == null 就提前 return」被 branch 门禁记为 guard 站点（33），改回肯定条件嵌套，回到 32。
+
+验证：core tsc 零错误、构建成功、nm-style --changed PASS、branch 32、tmp-rule 33；流式行 6/6 + stream-bus 5/5 + run-compaction 7/7。
+
+没采纳的更大方案（已向用户说明，用户没选）：每步一个实例（`open(context)` 返回带私有状态的 AgentStreamRow）。
+user:
+贴出 `quitLoop` 闭包：抽成 private 方法；手机端不是还没改吗，派个子代理去改（随后明确要异步 agent）。
+
+assistant:
+核心包（已落地、未提交）：
+- `quitLoop` 闭包抽成 `AgentTurnManager.quitRun(scope, signal, e)`。它捕获的 `streaming / vfsMutatedInRun / last` 在循环里会变，收成一个就地更新的 `AgentRunQuitScope { sessionId, projectId, runId, streaming, vfsMutated, last }`（文件内 interface，不导出），循环里直接改它的字段；`signal` 作参数。闭包里那句 `stopReason = "cancelled"` 只服务于它自己紧接的发布（赋完即 return），所以方法里直接写 "cancelled"，不往外带。12 处 `return quitLoop(e)` → `return this.quitRun(quitScope, signal, e)`。
+- 基线键对换：tmp-rule `agent-turn.manager.ts#quitLoop` → `#quitRun`（manager-publish 站点随方法搬迁），仍是 33。
+- 总线流事件补 `blockIndex: number`：`AgentStreamTextDeltaPayload / AgentStreamThinkingDeltaPayload / AgentStreamToolUsePayload`。流式行 `flushPending` 取 `events[0].index`；`wrapStreamForBus` 从定型事件取 `ev.index`。手机端只读载荷，核心包改完手机端 tsc 仍 0 错误。
+- 验证：core tsc 零错误、构建成功、nm-style --changed PASS、branch 32、tmp-rule 33、throw-audit 过；流式行 + stream-bus + run-compaction 18/18。
+
+手机端按块投影：已派后台子代理（只改 apps/mobile，把 `session-stream-unit.ts` 的正文 / 思考两个分区改成按 blockIndex 归位的有序块列表，连带下游投影与测试），等它回来抽查。
+
+用户同轮还提的设计意见（未执行，等人拍板）：state 里 rowId 四事实 + 簿记字段「不是累加、应单独成对象、和 sessionId 一类」。人家答复：分界线是「模型说了什么」vs「管理器为它做了什么」，其中 flushTimer / flushInFlight / dirty / lastFlushAtMs 每拍都变，不是一次性；要让它们只归管理器可见，纯数据 state 做不到，要么每步实例（推荐），要么管理器内 WeakMap 侧表。
+
+user:
+`quitRun` 别搞通用方法在里面 if 区分，提前 return、直接内联，就像前奏 `if (!providerFound.ok) { bus.publish(FAILED…); return new Failed(…); }` 那样；随后追加：「`stopReason = "cancelled"; break;` 这个提前返回你也没改啊」，以及「直接用 edit 不更快吗？有必要脚本吗」。
+
+assistant:
+- 全部内联（`agent-turn.manager.ts`，未提交）：`quitRun` 方法、`AgentRunQuitScope` 类型删除，回到普通局部量 `last / vfsMutatedInRun / streaming`。10 处 Result 失败点就地写「判停 → 否则发 FAILED + return new Failed(x.error)」；内层 catch、外层 catch 就地冲刷流式行 + 判停 + 发事件 + 交回。
+- 取消出口也全部改成就地提前返回：19 处「`stopReason = "cancelled"; break;`」改成发 FINISHED(stop:"cancelled") + `return new Completed({ stop: "cancelled", last })`。`stopReason` 只剩第 699 行那个不退出的置位（按停后仍把行收完再正常落出）和 completed / max_steps 两处自然结束的 break。
+- 基线键：`tmp-rule-baseline.json` 删掉死键 `agent-turn.manager.ts#quitRun`。
+- 教训（用户点名）：同形状多处改动用编辑工具的全量替换（按缩进分批），别写 node 脚本——这轮脚本连错三次（捕获对象却写 `.message`、首行丢缩进、锚点缩进数错），都被写入前的校验拦住；用户也嫌绕。
+- 门禁读数更正：`check:branch` / `check:tmp-rule` 的输出是「新增 N 处」= 未登记基线的发现数，**退出码一直是 1**，HEAD 上本来就是 branch 32 / tmp-rule 33。之前每轮把它读成「和基线一致、通过」是错的。正确口径：与干净 HEAD 比，新增为 0 才算没带出问题。本轮用 `git worktree add --detach <tmp> HEAD` 跑对照：核心包文件零新增；工作区多出的 2 处 branch 在 `apps/mobile/.../session-stream-unit.ts`，属于后台子代理正在进行的改动。nm-style 的 4 条 INLINE_CANDIDATE 同样全在手机端。
+- 验证：core tsc 零错误、构建成功，流式行 + stream-bus + run-compaction 18/18。
+- 手机端按块投影的子代理仍在后台跑。
+
+user:
+内联后的失败点里「失败后再判停」有必要吗？错误就是错误，不能改成终止吧。→「删」。
+
+assistant:
+- 用户拍板：Result 失败点不认停止信号，失败就是失败，不做「失败恰逢按停算取消」。9 处（visibleRead / built.value / evaluated / hiddenDepth / completed / appended / usageRecorded / doomLoopResult / appendedResults）删掉失败分支里的 `if (signal.aborted)` 守卫，只剩「发 FAILED + return new Failed」两行。
+- 判停保留在认停止信号的路径：`requested.kind === "failed"`、内层 catch、外层 catch（请求被掐断以异常形态冒出来，不判停会把正常按停报成出错）。
+- 验证：core tsc 零错误、构建成功、流式相关 18/18；核心包文件在 branch / tmp-rule 门禁上相对 HEAD 无新增未登记项。
+
+user:
+`promptInput.build(session, step, { definition, ...(session.parentSessionId == null ? { taskContext: { savedModelId } } : {}) })`：工具让循环直接查、当参数给 builder；模型对象整个传而不是只传 id；`parentSessionId == null` 判断没必要，build 里有 session 自己能判。
+
+assistant:
+- 第三条成立并已改：`getToolNames` 在 `isChild` 时 `allowed.delete("task")`，子会话名单里没有 task，`taskContext` 带上去也用不到，调用方的判断纯多余。现在是 `{ definition, taskContext: { savedModelId } }`。core tsc 零错误、构建成功、run-compaction 7/7 + 流式行 6/6。
+- 第二条不建议：`taskContext` 的惟一读者是 task 工具，`def.model ?? subagent.savedModelId` 只拿 id 给子会话落模型；子运行开始时自己按 id 查行并校验启用。传对象只是把数据放大，没有新用途。
+- 第一条不建议（等人拍板）：工具解析和「回合快照」绑在一起——`build` 第 0 步解析工具 / 技能 / 时间 / 文件树并存进 `this.turns`，后续步复用（纯追加，命中前缀缓存）；另有三个读口（prompt-preview、prompt-usage、session-usage）也走 `build` 且没有循环替它们查工具。把解析搬去循环要么读口再留一份、要么快照机制跟着搬，是搬家不是简化。
+
+user:
+① 「你不服给理由」→ ② 指出 `build` 是提示词，和子会话没关系；工具该有自己的管理器，按 agent + session 查出可用工具；「你是不是把提示词和工具调用搞一起去了」；③ `req.onStream?.(new EndStreamEvent(result))`：界面与落库都是循环干的，chat 事件给谁用、回调还干什么。
+
+assistant:
+- 认了：`PromptInputManager.build` 一个方法干了两件事（解析工具 + 拼提示词），task 的运行期数据 `taskContext` 因此从 `build` 门口进来。目标形状（已给用户、等点头）：新建 `TurnToolManager.resolve(session, { definition? })` → `{ tools, skillsReferencedNames }`，把 `AgentManager.getToolNames / getTurnTools` 搬进去；`taskContext` 删除（task 工具自己 `modelManager.queryBySession(ctx.session)`）；`build(session, step, { definition?, tools? })` 只拼提示词，快照只剩时间 / 文件树；循环第 0 步解析一次、每步传入；三个读口先 resolve 再 build。
+- `onStream` 的事实：它的消费者只有运行循环（增量 → 流式行；定型块 / 用量 → 总线；`CHAT:END` → `stepResult`）。正常结束时仓库既发 `CHAT:END` 又交回同一个结果，事件那份是冗余的；它惟一不可替代的用途是**被取消时**：Outcome 是 Cancelled、没有值，半截结果只能靠事件带出来（`stepResult ?? value`）。
+- 手机端子代理（按块投影）完成并抽查：mobile tsc 0 错误、eslint 0 error；纯函数 / 投影测试 23 过，1 败是基线的 `settleAsInterrupted`；另两套件在加载期就败于 `test-utils/core-shim.ts` 引用已删的 core dist（基线自带）。抽查发现 branch 门禁比 HEAD 多 4 处（都在子代理改的文件）：`stream-apply-buffer.ts` 长三元改 if；`ingestDelta`、`materializePartialBlocks` 两处守卫翻成长内容进 if；`ingestToolUse` 十条件守卫打 keep-branch。修完 branch 32 / tmp-rule 33，与 HEAD 相同。
+- 子代理留下的三个待拍板：① 基线测试里被删 API（markHydrated / settleAsInterrupted 等）要不要单独一轮迁；② 网页视图仍聚合为三分区，是否要按块序渲染；③ 块字段命名（thinking 沿用 text、tool_use 平铺字段）。
