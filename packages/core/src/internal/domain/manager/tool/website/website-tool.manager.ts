@@ -14,7 +14,7 @@ import { Encoding } from "@/api/common/util/encoding.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { TOOL_OUTPUT_MAX_BYTES } from "@/internal/domain/model/tool/tool-output-limits.js";
-import type { Tool, ToolDefinition, ToolDescriptionInput } from "@/internal/domain/model/tool/tool.js";
+import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
 import type { WebsiteToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { WEBSITE_TOOL_NAME } from "@/api/model/website/website-site.js";
@@ -42,14 +42,14 @@ export class WebsiteTool extends BaseManager implements Tool<WebsiteToolInput, W
     private get overflowSink() { return this.container.get("overflowSink"); }
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get websiteService() { return this.container.get("websiteService"); }
+    private get websiteManager() { return this.container.get("websiteManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get websiteRequestManager() { return this.container.get("websiteRequestManager"); }
 
     readonly definition: ToolDefinition = {
         name: WEBSITE_TOOL_NAME,
-        description: (input: ToolDescriptionInput) => {
-            const siteList = input.siteSnapshot ?? [];
+        description: async () => {
+            const siteList = await this.queryRunnableSites();
             let siteSection = "当前没有可用的已启用站点；如需联网请求，请到 设置 → 网站配置 启用或配置站点。";
             if (siteList.length > 0) {
                 siteSection = siteList.map((site) => `- ${site.id}（${site.displayName}）：${site.paramHint}`).join("\n");
@@ -85,6 +85,15 @@ export class WebsiteTool extends BaseManager implements Tool<WebsiteToolInput, W
         },
     };
 
+    /** 这个会话能用的站点：已启用且可运行的，取描述里要列的三项；读失败按没有站点处理。 */
+    private async queryRunnableSites(): Promise<{ readonly id: string; readonly displayName: string; readonly paramHint: string }[]> {
+        const listed = await this.websiteManager.queryByParams({ enabled: true });
+        if (!listed.ok) {
+            return [];
+        }
+        return listed.value.filter((site) => site.runnable).map((site) => ({ id: site.id, displayName: site.displayName, paramHint: site.request.paramHint }));
+    }
+
     run(input: WebsiteToolInput, ctx: WebsiteToolContext) {
         // 本工具自己的在途请求：abort() 按下控制器，在途的请求带着这个信号停下。
         const controller = new AbortController();
@@ -93,7 +102,7 @@ export class WebsiteTool extends BaseManager implements Tool<WebsiteToolInput, W
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
     private async executeWebsite(input: WebsiteToolInput, ctx: WebsiteToolContext, signal: AbortSignal): Promise<Result<WebsiteToolOutput, AppError>> {
-        const found = await this.websiteService.queryById(input.site);
+        const found = await this.websiteManager.queryById(input.site);
         const foundSite = found.ensure((site) => site != null, new AppError("TOOL_WEBSITE_INVALID_ARGUMENT", { descriptor: { key: "error.tool.website_site_not_found", params: { site: input.site } } }));
         if (!foundSite.ok) {
             return Result.err(foundSite.error);

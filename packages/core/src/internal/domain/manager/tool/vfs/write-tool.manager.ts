@@ -11,9 +11,9 @@ import { Path } from "@/api/common/util/path.js";
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
-export class WriteTool extends BaseManager implements Tool<{ path: string; content: string }, Record<string, never>, VfsToolContext> {
+export class WriteTool extends BaseManager implements Tool<{ path: string; content: string }, Record<string, never>, ToolRunScope> {
     protected readonly row = "writeTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -21,7 +21,7 @@ export class WriteTool extends BaseManager implements Tool<{ path: string; conte
 
     readonly definition: ToolDefinition = {
         name: "write",
-        description: `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
+        description: async () => `写入或整文件覆盖指定路径的内容。会创建不存在的文件。path 使用树内完整绝对路径。
 
 
 或全文重写：path + content
@@ -42,12 +42,12 @@ it 区别：write 替换整个文件；小改动、局部替换请用 edit。与
         outputSchema: { type: "object", properties: {} },
     };
 
-    run(input: { path: string; content: string }, ctx: VfsToolContext) {
+    run(input: { path: string; content: string }, ctx: ToolRunScope) {
         return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async execute(input: { path: string; content: string }, ctx: VfsToolContext): Promise<Result<Record<string, never>, AppError>> {
+    private async execute(input: { path: string; content: string }, ctx: ToolRunScope): Promise<Result<Record<string, never>, AppError>> {
         // write 固定 last-write-wins：不带版本校验，写入内容直接成为最新版本。
         const resolved = Path.normalize(input.path.trim());
         if (!resolved.ok) {

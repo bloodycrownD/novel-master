@@ -5,7 +5,7 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import type { McpEnabledTool } from "../../src/api/model/mcp/mcp-tool-definition.js";
 import { BUILTIN_TOOL_NAMES, MCP_GROUP_TOOL_NAME } from "../../src/internal/domain/model/tool/tool.js";
-import type { ToolDescriptionInput } from "../../src/internal/domain/model/tool/tool.js";
+import { Session } from "../../src/api/model/session/session.js";
 import type { ParallelToolOutcome } from "../../src/internal/domain/manager/tool/core/tool-runner.manager.js";
 import type { AppError } from "../../src/api/common/errors/app-error.js";
 
@@ -36,11 +36,11 @@ describe("内置工具表", () => {
         assert.equal(core.get("toolRegistry").get(MCP_GROUP_TOOL_NAME), undefined);
     });
 
-    it("每个在册工具的声明面都有名字、描述和入参定义，描述是字符串或可按输入求值", TIMEOUT, () => {
+    it("每个在册工具的声明面都有名字、描述和入参定义，描述按会话求值", TIMEOUT, async () => {
         const core = freshCore(getNovelMasterTestContext().conn);
-        const descriptionInput: ToolDescriptionInput = { projectId: "p", selfAgentName: "test" };
+        const session = new Session("p", null, null, null, null);
         for (const tool of core.get("toolRegistry").getByNames(core.get("toolRegistry").list())) {
-            const description = typeof tool.definition.description === "string" ? tool.definition.description : tool.definition.description(descriptionInput);
+            const description = await tool.definition.description(session);
             assert.ok(description.length > 0, tool.definition.name);
             assert.equal(tool.definition.inputSchema.type, "object", tool.definition.name);
         }
@@ -54,7 +54,7 @@ describe("内置工具表", () => {
         const core = freshCore(ctx.conn);
         const runner = core.get("toolRunner");
         const toolCtx = { session: { projectId: project.id, sessionId: session.id } };
-        // 工具实体 = 登记表里的声明 + 绑好上下文的 run（生产上由 AgentManager.getTurnTools 造，这里只造 write / read 两个）。
+        // 工具实体 = 登记表里的声明 + 绑好上下文的 run（生产上由 TurnToolManager.resolve 造，这里只造 write / read 两个）。
         const tools = core.get("toolRegistry").getByNames(["write", "read"]).map((tool) => ({ name: tool.definition.name, description: "", inputSchema: tool.definition.inputSchema, run: (input: unknown) => tool.run(input, toolCtx) }));
         const run = async (name: string, input: unknown): Promise<ParallelToolOutcome> => (await settledValue<ParallelToolOutcome[]>(runner.runParallel([{ name, input }], tools)))[0]!;
 
@@ -74,33 +74,36 @@ describe("内置工具表", () => {
 });
 
 describe("McpToolAdapter.register", () => {
-    it("把启用的条目登记成工具，声明面的名字、描述、入参定义来自条目", TIMEOUT, () => {
+    it("把启用的条目登记成工具，声明面的名字、描述、入参定义来自条目", TIMEOUT, async () => {
         const core = freshCore(getNovelMasterTestContext().conn);
+        const session = new Session("p", null, null, null, null);
         const registered = core.get("mcpToolAdapter").register([enabled("srv-1", "mcp__srv1__query", "query")]);
 
         assert.deepEqual(registered, ["mcp__srv1__query"]);
         const tool = core.get("toolRegistry").get("mcp__srv1__query");
         assert.ok(tool != null);
-        assert.equal(tool.definition.description, "[MCP:srv-1] query");
+        assert.equal(await tool.definition.description(session), "[MCP:srv-1] query");
         assert.deepEqual(tool.definition.inputSchema, { type: "object", properties: {} });
     });
 
-    it("同名条目只登记第一个，返回的本批名字里没有重复", TIMEOUT, () => {
+    it("同名条目后者覆盖前者，返回的本批名字去重", TIMEOUT, async () => {
         const core = freshCore(getNovelMasterTestContext().conn);
+        const session = new Session("p", null, null, null, null);
         const registered = core.get("mcpToolAdapter").register([enabled("srv-1", "mcp__srv1__dup", "first"), enabled("srv-2", "mcp__srv1__dup", "second")]);
 
         assert.deepEqual(registered, ["mcp__srv1__dup"]);
-        assert.equal(core.get("toolRegistry").get("mcp__srv1__dup")?.definition.description, "[MCP:srv-1] first");
+        assert.equal(await core.get("toolRegistry").get("mcp__srv1__dup")!.definition.description(session), "[MCP:srv-2] second");
     });
 
-    it("再次登记同名条目会换成新实体，清单位置不变，本批之外的旧条目不动", TIMEOUT, () => {
+    it("再次登记同名条目会换成新实体，清单位置不变，本批之外的旧条目不动", TIMEOUT, async () => {
         const core = freshCore(getNovelMasterTestContext().conn);
+        const session = new Session("p", null, null, null, null);
         core.get("mcpToolAdapter").register([enabled("srv-1", "mcp__srv1__a", "a"), enabled("srv-1", "mcp__srv1__b", "b")]);
 
         core.get("mcpToolAdapter").register([enabled("srv-9", "mcp__srv1__a", "a-again")]);
 
         const names = core.get("toolRegistry").list().filter((name) => name.startsWith("mcp__"));
         assert.deepEqual(names, ["mcp__srv1__a", "mcp__srv1__b"]);
-        assert.equal(core.get("toolRegistry").get("mcp__srv1__a")?.definition.description, "[MCP:srv-9] a-again");
+        assert.equal(await core.get("toolRegistry").get("mcp__srv1__a")!.definition.description(session), "[MCP:srv-9] a-again");
     });
 });

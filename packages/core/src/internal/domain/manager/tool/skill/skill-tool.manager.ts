@@ -12,11 +12,10 @@ import { Result } from "@/api/common/errors/result.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import type { SkillLocationFilter } from "@/api/model/skills/skill.js";
-import { SKILL_TOOL_NAME, type Tool, type ToolDefinition, type ToolDescriptionInput } from "@/internal/domain/model/tool/tool.js";
+import { SKILL_TOOL_NAME, type Tool, type ToolDefinition } from "@/internal/domain/model/tool/tool.js";
 import type { SkillToolContext } from "@/internal/domain/model/tool/tool-context.js";
 import { SkillTruncationCalculator } from "../../../component/tool/skill-truncation.calculator.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
 
 /** `skill` 工具输入：只有技能名。 */
 interface SkillToolInput {
@@ -46,26 +45,27 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
     protected readonly row = "skillTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get skillsService() { return this.container.get("skillsService"); }
-    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get skillManager() { return this.container.get("skillManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get promptInputManager() { return this.container.get("promptInputManager"); }
 
     readonly definition: ToolDefinition = {
         name: SKILL_TOOL_NAME,
-        description: (input: ToolDescriptionInput) => {
-            const usable = (input.effectiveSkills ?? []).filter((s) => s.effective);
+        description: async (session) => {
+            const effective = await this.skillManager.queryValidSkillByProjectId(session.projectId);
+            const usable = effective.ok ? effective.value.filter((s) => s.effective) : [];
+            const cell = (value: string): string => value.replace(/\|/g, "\\|").replace(/\r?\n/g, " ").trim();
             let availableSkills = "（暂无可用技能）";
             if (usable.length > 0) {
-                availableSkills = usable.map((s) => {
+                const rows = usable.map((s) => {
                     const display = s.displayName ?? s.name;
-                    const desc = s.description?.trim() ?? "";
-                    const idSuffix = display !== s.name ? `（${s.name}）` : "";
-                    return `- ${display}${idSuffix}${desc === "" ? "" : `：${desc}`}`;
-                }).join("\n");
+                    return `| ${cell(display !== s.name ? `${s.name}（${display}）` : s.name)} | ${cell(s.description ?? "")} |`;
+                });
+                availableSkills = ["| skill name | skill description |", "| --- | --- |", ...rows].join("\n");
             }
             return `装载技能（Skills）。技能是可复用的提示词包（SKILL.md），本工具只做一件事：按名装载生效副本的 SKILL.md 全文。
 
-    当前可用技能（装配期快照，回合内变更不即时反映）：
+    当前可用技能（按会话所属项目现查，回合内变更下一步才反映）：
     ${availableSkills}
 
     参数：name——技能展示名或身份 name（展示名未命中时按 name 匹配）。
@@ -100,11 +100,6 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
     private async executeSkill(input: SkillToolInput, ctx: SkillToolContext): Promise<Result<SkillToolLoadOutput, AppError>> {
-        const skillsResult = ToolWiring.requireContext(ctx.skills, SKILL_TOOL_NAME, "skill 工具未装配 skills 上下文（当前运行时未注入技能服务）");
-        if (!skillsResult.ok) {
-            return Result.err(skillsResult.error);
-        }
-        const skills = skillsResult.value;
         const effective = await this.skillManager.queryValidSkillByProjectId(ctx.session.projectId);
         if (!effective.ok) {
             return Result.err(effective.error);
@@ -125,7 +120,7 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
         } else {
             location = { domain: "global", name: skillId };
         }
-        const found = await this.skillsService.queryByLocation(location);
+        const found = await this.skillManager.queryByLocation(location);
         if (!found.ok) {
             return Result.err(found.error);
         }
@@ -133,7 +128,7 @@ export class SkillTool extends BaseManager implements Tool<SkillToolInput, Skill
         if (skill == null || skill.source == null) {
             return Result.err(new AppError("SKILL_NOT_FOUND", { descriptor: { key: "error.skill.not_found", params: { skill_name: input.name } }, skillName: input.name }));
         }
-        if (skills.referencedNames?.has(skillId)) {
+        if (this.promptInputManager.queryReferencedSkillNames(ctx.session).has(skillId)) {
             return Result.ok({
                 action: "load",
                 name: skillId,

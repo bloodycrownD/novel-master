@@ -11,7 +11,7 @@ import { ToolOutputLimits, TOOL_OUTPUT_MAX_MATCHES } from "../../../model/tool/t
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 type GlobToolOutput = {
     readonly paths: readonly string[];
@@ -19,7 +19,7 @@ type GlobToolOutput = {
     readonly truncated: boolean;
 };
 
-export class GlobTool extends BaseManager implements Tool<{ pattern: string; options?: { cwd?: string } }, GlobToolOutput, VfsToolContext> {
+export class GlobTool extends BaseManager implements Tool<{ pattern: string; options?: { cwd?: string } }, GlobToolOutput, ToolRunScope> {
     protected readonly row = "globTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -27,7 +27,7 @@ export class GlobTool extends BaseManager implements Tool<{ pattern: string; opt
 
     readonly definition: ToolDefinition = {
         name: "glob",
-        description: `按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。
+        description: async () => `按 glob 模式查找路径列表。只返回路径，不读文件内容，返回的路径均为树内完整绝对路径。
 
 
 ttern：glob 模式，如 \`**/*.ts\`、\`src/**\`
@@ -49,12 +49,12 @@ tions.cwd：可选，限定搜索根目录的完整绝对路径；省略则在�
         },
     };
 
-    run(input: { pattern: string; options?: { cwd?: string } }, ctx: VfsToolContext) {
+    run(input: { pattern: string; options?: { cwd?: string } }, ctx: ToolRunScope) {
         return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async execute(input: { pattern: string; options?: { cwd?: string } }, ctx: VfsToolContext): Promise<Result<GlobToolOutput, AppError>> {
+    private async execute(input: { pattern: string; options?: { cwd?: string } }, ctx: ToolRunScope): Promise<Result<GlobToolOutput, AppError>> {
         let options = input.options;
         if (options?.cwd != null) {
             const scopedCwd = VfsPathScopePolicy.check(options.cwd, "read", ctx.allowedPaths);

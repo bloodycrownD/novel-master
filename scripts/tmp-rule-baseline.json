@@ -766,6 +766,9 @@
     "manager-publish|packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#scheduleStreamPublish": {
       "line": 1063
     },
+    "manager-publish|packages/core/src/internal/domain/manager/skills/skill.manager.ts#exportZip": {
+      "line": 173
+    },
     "manager-publish|packages/core/src/internal/domain/manager/agent/agent-stream-row.manager.ts#flushPending": {
       "line": 1063
     }

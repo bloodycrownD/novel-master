@@ -149,7 +149,7 @@ export class CurlTool extends BaseManager implements Tool<CurlToolInput, CurlToo
 
     readonly definition: ToolDefinition = {
         name: "curl",
-        description: `对 http/https URL 发起 HTTP 请求（对齐 curl 定位），支持自定义方法、请求头与请求体，返回状态码、内容类型与响应正文。适用于获取或提交网页、接口文档与 API 内容。
+        description: async () => `对 http/https URL 发起 HTTP 请求（对齐 curl 定位），支持自定义方法、请求头与请求体，返回状态码、内容类型与响应正文。适用于获取或提交网页、接口文档与 API 内容。
 
     入参：
     - url：目标 URL，仅支持 http/https 协议（file://、ftp://、data: 等会被拒绝）

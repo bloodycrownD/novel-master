@@ -163,7 +163,7 @@ export class FsCommandManager extends BaseManager {
                     entries: formattedEntries,
                     total: entries.length,
                     truncated: capped.truncated,
-                    ...(omitted != null && omitted > 0 ? { omitted } : {}),
+                    omitted: omitted != null && omitted > 0 ? omitted : undefined,
                 });
             }
         }

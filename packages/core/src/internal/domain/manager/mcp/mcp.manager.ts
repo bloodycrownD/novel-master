@@ -16,11 +16,12 @@ import { McpSecretRefs } from "@/api/model/mcp/mcp-secret-refs.js";
 import type { OAuthHost } from "@/internal/domain/manager/oauth/oauth.manager.js";
 import { McpServer, type McpChanges, type McpDeleteParams, type McpQueryParams, type McpRenameOutcome, type McpStoredTool, type McpToolStatus } from "@/api/model/mcp/mcp-server.js";
 import { McpServerDto } from "@/api/model/mcp/mcp-server.dto.js";
-import type { McpEnabledTool, McpToolDefinition } from "@/api/model/mcp/mcp-tool-definition.js";
+import type { McpEnabledTool, McpToolDefinition, Sessioned } from "@/api/model/mcp/mcp-tool-definition.js";
 import { McpConfigValidator } from "@/internal/domain/component/mcp/mcp-config.validator.js";
 import { McpToolSlug } from "@/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { Interrupt } from "@/api/common/errors/outcome.js";
+import { Cancelled, Completed, type Outcome } from "@/api/common/errors/outcome.js";
+import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { McpFailure } from "@/internal/domain/model/mcp/mcp-failure.js";
 
 export class McpManager extends BaseManager {
@@ -28,6 +29,7 @@ export class McpManager extends BaseManager {
 
     private get mcpServerRepository() { return this.container.get("mcpServerRepository"); }
     private get secretManager() { return this.container.get("secretManager"); }
+    private get mcpProtocolRepository() { return this.container.get("mcpProtocolRepository"); }
 
     /** 按条件读服务器行并组装成 DTO：一批读出各行的 bearer 令牌（仅 bearer 鉴权且带 secretRef 的行）与会话编号；密钥读取失败（查询失败或底层异常）按没有令牌 / 没有会话处理，不中断读行。 */
     async queryByParams(params: McpQueryParams = {}): Promise<Result<McpServerDto[], AppError>> {
@@ -219,51 +221,50 @@ export class McpManager extends BaseManager {
 
     /**
      * 调一个工具，顺手维护该服务器的会话编号：带着已存的编号发，服务端回 404 就清掉编号重发一次，
-     * 成功后把这次拿到的编号写回。`signal` 按下时在途请求跟着停；取消 / 被替换两种中断原样交还，由调用方收口。
+     * 成功后把这次拿到的编号写回。按下 abort() 停掉当前这一次协议请求，结果落「已取消」；协议失败仍包在结果的错误侧交还。
      */
-    async callTool(serverId: string, toolName: string, args: unknown, signal: AbortSignal): Promise<Result<unknown, McpFailure> | Interrupt> {
-        const found = await this.queryById(serverId);
-        if (!found.ok) {
-            return Result.err({ kind: "unknown", action: "report", detail: found.error.message });
-        }
-        if (found.value == null) {
-            return Result.err({ kind: "unknown", action: "report", detail: `MCP 服务器不存在: ${serverId}` });
-        }
-        const server = found.value;
-        const initialSession = server.sessionId;
-        // 每次尝试都要把调用方的信号桥到当次请求的 abort 并清理监听；命名局部闭包复用两次重发。
-        const invoke = async (sessionId: string | null) => {
-            const request = this.container.get("mcpProtocolRepository").callTool(sessionId === server.sessionId ? server : { ...server, sessionId }, toolName, args);
-            // nm-style: keep-closure — add/removeEventListener 同引用不变量，需要持引用闭包。
-            const onAbort = (): void => {
-                request.abort();
-            };
-            if (signal.aborted) {
-                request.abort();
-            } else {
-                signal.addEventListener("abort", onAbort, { once: true });
-            }
-            try {
-                return await request.result;
-            } finally {
-                signal.removeEventListener("abort", onAbort);
-            }
+    callTool(serverId: string, toolName: string, args: unknown): InFlightRequest<Result<unknown, McpFailure>> {
+        let current: InFlightRequest<Sessioned<unknown>> | null = null;
+        let aborted = false;
+        return {
+            result: (async (): Promise<Outcome<Result<unknown, McpFailure>>> => {
+                const found = await this.queryById(serverId);
+                if (!found.ok) {
+                    return new Completed(Result.err({ kind: "unknown", action: "report", detail: found.error.message }));
+                }
+                if (found.value == null) {
+                    return new Completed(Result.err({ kind: "unknown", action: "report", detail: `MCP 服务器不存在: ${serverId}` }));
+                }
+                const server = found.value;
+                current = this.mcpProtocolRepository.callTool(server, toolName, args);
+                if (aborted) {
+                    current.abort();
+                }
+                let outcome = await current.result;
+                if (outcome.kind === "failed" && server.sessionId != null && (outcome.error.cause as McpFailure | undefined)?.status === 404) {
+                    await this.clearSession(serverId);
+                    current = this.mcpProtocolRepository.callTool({ ...server, sessionId: null }, toolName, args);
+                    if (aborted) {
+                        current.abort();
+                    }
+                    outcome = await current.result;
+                }
+                if (outcome.kind === "completed") {
+                    if (outcome.value.sessionId != null) {
+                        await this.saveSession(serverId, outcome.value.sessionId);
+                    }
+                    return new Completed(Result.ok(outcome.value.value));
+                }
+                if (outcome.kind === "failed") {
+                    return new Completed(Result.err((outcome.error.cause as McpFailure | undefined) ?? { kind: "unknown", action: "report", detail: outcome.error.message }));
+                }
+                return new Cancelled("user-stop");
+            })(),
+            abort: () => {
+                aborted = true;
+                current?.abort();
+            },
         };
-        let outcome = await invoke(initialSession);
-        if (outcome.kind === "failed" && initialSession != null && (outcome.error.cause as McpFailure | undefined)?.status === 404) {
-            await this.clearSession(serverId);
-            outcome = await invoke(null);
-        }
-        if (outcome.kind === "completed") {
-            if (outcome.value.sessionId != null) {
-                await this.saveSession(serverId, outcome.value.sessionId);
-            }
-            return Result.ok(outcome.value.value);
-        }
-        if (outcome.kind === "failed") {
-            return Result.err((outcome.error.cause as McpFailure | undefined) ?? { kind: "unknown", action: "report", detail: outcome.error.message });
-        }
-        return outcome;
     }
 
     /**

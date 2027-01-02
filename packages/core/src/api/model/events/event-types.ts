@@ -19,8 +19,6 @@ export const EVENT_AGENT_STREAM_TOOL_USE = "agent.stream.tool-use" as const;
 export const EVENT_AGENT_STREAM_USAGE = "agent.stream.usage" as const;
 /** One agent loop step persisted (assistant turn or tool_result user turn). */
 export const EVENT_AGENT_STEP_COMMITTED = "agent.step.committed" as const;
-/** 子 agent 会话创建：task 工具执行中即可点击进入子会话浏览。 */
-export const EVENT_SUBAGENT_CHILD_SESSION_CREATED = "subagent.child-session.created" as const;
 /**
  * 项目、会话的增删复制事件：一个领域一簇，名字是「领域:动作」，和 api/service 下对外的方法一一对应。
  * 由服务层在管理器返回成功之后发布（管理器只返回事实，不碰事件总线）；动作在发布时已经提交。
@@ -145,14 +143,6 @@ export interface AgentStepCommittedPayload {
     readonly vfsMutated?: boolean;
 }
 
-export interface SubagentChildSessionCreatedPayload {
-    readonly parentSessionId: string;
-    readonly projectId: string;
-    readonly childSessionId: string;
-    /** 子会话标题（来自 task 工具入参 description 或 prompt 前 40 字）；供 UI 按 title 匹配 pending tool_use。 */
-    readonly title: string;
-}
-
 export interface ProjectCreatePayload {
     readonly projectId: string;
 }
@@ -181,7 +171,11 @@ export interface SessionRef {
     readonly sessionId: string;
 }
 
-export type SessionCreatePayload = SessionRef;
+/** 会话创建。task 派生的子会话额外带父会话 id 与标题（标题来自 task 入参 description 或 prompt 前 40 字，供 UI 按 title 匹配 pending tool_use）；手动建的不带。 */
+export interface SessionCreatePayload extends SessionRef {
+    readonly parentSessionId?: string;
+    readonly title?: string;
+}
 
 export interface SessionDeletePayload {
     /** 本次标记删除的全部会话（入参那几个加上它们下面的子会话）。 */

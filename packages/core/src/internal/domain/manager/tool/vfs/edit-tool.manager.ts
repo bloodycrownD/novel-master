@@ -10,7 +10,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 interface EditToolInput {
     readonly path: string;
@@ -19,7 +19,7 @@ interface EditToolInput {
     readonly options?: { replaceAll?: boolean };
 }
 
-export class EditTool extends BaseManager implements Tool<EditToolInput, { replacements: number }, VfsToolContext> {
+export class EditTool extends BaseManager implements Tool<EditToolInput, { replacements: number }, ToolRunScope> {
     protected readonly row = "editTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -27,7 +27,7 @@ export class EditTool extends BaseManager implements Tool<EditToolInput, { repla
 
     readonly definition: ToolDefinition = {
         name: "edit",
-        description: `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
+        description: async () => `在单个文件内做精确文本替换（单次或 replaceAll）。适合小范围修改，避免整文件 write。path 使用树内完整绝对路径。
 
 
 替换：oldString 为文件中待替换片段，newString 为替换结果；oldString 须在文件中唯一匹配
@@ -49,12 +49,12 @@ export class EditTool extends BaseManager implements Tool<EditToolInput, { repla
         outputSchema: { type: "object", properties: { replacements: { type: "integer" } }, required: ["replacements"] },
     };
 
-    run(input: EditToolInput, ctx: VfsToolContext) {
+    run(input: EditToolInput, ctx: ToolRunScope) {
         return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async execute(input: EditToolInput, ctx: VfsToolContext): Promise<Result<{ replacements: number }, AppError>> {
+    private async execute(input: EditToolInput, ctx: ToolRunScope): Promise<Result<{ replacements: number }, AppError>> {
         const scoped = VfsPathScopePolicy.check(input.path, "write", ctx.allowedPaths);
         if (!scoped.ok) {
             return Result.err(scoped.error);

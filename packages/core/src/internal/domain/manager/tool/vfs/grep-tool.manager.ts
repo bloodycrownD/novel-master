@@ -11,7 +11,7 @@ import { ToolOutputLimits, TOOL_OUTPUT_MAX_MATCHES } from "../../../model/tool/t
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import type { VfsGrepMatch } from "@/api/model/vfs/vfs-reading.js";
 
 type GrepToolOutput = {
@@ -25,7 +25,7 @@ interface GrepToolInput {
     readonly options?: { pathPrefix?: string; pathGlob?: string; matchMode?: "auto" | "literal" | "regex"; caseInsensitive?: boolean; invert?: boolean; contextLines?: number; oneMatchPerFile?: boolean; };
 }
 
-export class GrepTool extends BaseManager implements Tool<GrepToolInput, GrepToolOutput, VfsToolContext> {
+export class GrepTool extends BaseManager implements Tool<GrepToolInput, GrepToolOutput, ToolRunScope> {
     protected readonly row = "grepTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -33,7 +33,7 @@ export class GrepTool extends BaseManager implements Tool<GrepToolInput, GrepToo
 
     readonly definition: ToolDefinition = {
         name: "grep",
-        description: `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
+        description: async () => `在文件**内容**中搜索，返回 path、行号、列号与 excerpt。
 
 
 ttern：搜索模式；默认 matchMode=auto（先尝试正则，失败则按字面量子串）
@@ -75,12 +75,12 @@ ob 区别：glob 按路径名匹配；grep 读文件内容。结果过多时会�
         },
     };
 
-    run(input: GrepToolInput, ctx: VfsToolContext) {
+    run(input: GrepToolInput, ctx: ToolRunScope) {
         return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async execute(input: GrepToolInput, ctx: VfsToolContext): Promise<Result<GrepToolOutput, AppError>> {
+    private async execute(input: GrepToolInput, ctx: ToolRunScope): Promise<Result<GrepToolOutput, AppError>> {
         let options = input.options;
         if (options?.pathPrefix != null) {
             const scopedPrefix = VfsPathScopePolicy.check(options.pathPrefix, "read", ctx.allowedPaths);

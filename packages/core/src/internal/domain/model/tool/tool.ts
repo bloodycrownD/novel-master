@@ -1,13 +1,13 @@
 /**
  * 工具契约与共享类型：声明（模型看到的那一面）和执行分开；自带工具与外部工具（MCP）同一形状，
- * 入参 / 出参声明都是 JSON Schema。描述要么是固定字符串，要么按装配点算好的「现在有哪些可用」
- * 名单（ToolDescriptionInput）求值；执行的上下文另有类型。另有内置工具名单与两个名字常量。
+ * 入参 / 出参声明都是 JSON Schema。描述统一是函数：给一个会话，工具自己查自己要列的东西（可用技能、站点、
+ * 可派生的 agent），不依赖会话的工具直接返回固定文本；执行的上下文另有类型。另有内置工具名单与两个名字常量。
  */
 
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type { Skill } from "@/api/model/skills/skill.js";
+import type { Session } from "@/api/model/session/session.js";
 import { FILE_TOOL_NAMES } from "@/internal/domain/model/tool/file-tool-names.js";
 
 /** 工具的入参 / 出参声明：JSON Schema 对象（模型看到的参数定义与运行器校验用的是同一份）。 */
@@ -28,26 +28,16 @@ export const MCP_GROUP_TOOL_NAME = "mcp";
  */
 export const BUILTIN_TOOL_NAMES: readonly string[] = [...FILE_TOOL_NAMES, "task", SKILL_TOOL_NAME, "curl", "website", MCP_GROUP_TOOL_NAME];
 
-/** 描述求值的输入：描述里要列「现在有哪些可用」的工具（skill / website / task）从这里取名单，名单由装配点按会话算好；其余工具的描述是常量字符串。 */
-export interface ToolDescriptionInput {
-    readonly projectId: string;
-    /** 当前运行的那个智能体的名字（task 列可派生名单时要排除自己）。 */
-    readonly selfAgentName: string;
-    readonly effectiveSkills?: readonly Skill[];
-    readonly siteSnapshot?: readonly { readonly id: string; readonly displayName: string; readonly paramHint: string }[];
-    readonly callableAgents?: readonly { readonly name: string; readonly description?: string }[];
-}
-
 /**
- * 工具的声明：模型看到的那一面，纯数据、不碰 IO。入参声明同时是运行器的校验依据；
+ * 工具的声明：模型看到的那一面。入参声明同时是运行器的校验依据；
  * 外部工具（如 MCP server 提供的工具）的声明是提供方现成的，原样透给模型。
  */
 export interface ToolDefinition {
     /** Globally unique tool name (e.g. `read`). */
     readonly name: string;
 
-    /** 人类可读描述：固定用法直接写字符串；要列「现在有哪些可用」的名单时写成函数，由装配点按 {@link ToolDescriptionInput} 求值。 */
-    readonly description: string | ((input: ToolDescriptionInput) => string);
+    /** 人类可读描述：按会话求值。要列「现在有哪些可用」的工具在这里自己查，其余工具返回固定文本。 */
+    readonly description: (session: Session) => Promise<string>;
 
     /** 入参声明；运行器调用前按它校验，不通过报 TOOL_INVALID_ARGUMENT。 */
     readonly inputSchema: ToolSchema;
@@ -57,21 +47,17 @@ export interface ToolDefinition {
 }
 
 /**
- * 本轮工具：模型看到的工具声明（描述已按这次运行求好值）加一个 run。运行要的会话信息在造它时就绑进了 run，
- * agent loop 按名字在数组里找到它直接执行；只读方（占用、压缩评估、预览）只读前三个字段。
+ * 本轮工具：模型看到的工具声明加一个 run。运行要的会话信息在造它时就绑进了 run，
+ * agent loop 按名字在数组里找到它直接执行；只读方（占用、压缩评估、预览）只读声明那几个字段。
  */
-export interface TurnTool {
-    readonly name: string;
-    readonly description: string;
-    readonly inputSchema: ToolSchema;
-    readonly outputSchema?: ToolSchema;
-    run(input: unknown): InFlightRequest<Result<unknown, AppError>>;
+export class TurnTool {
+    constructor(readonly name: string, readonly description: (session: Session) => Promise<string>, readonly inputSchema: ToolSchema, readonly outputSchema: ToolSchema | undefined, readonly run: (input: unknown) => InFlightRequest<Result<unknown, AppError>>) {}
 }
 
 /**
  * 工具：声明 + 执行，与具体 LLM 工具调用格式无关。
  */
-export interface Tool<Input = unknown, Output = unknown, Ctx = unknown> {
+export interface Tool<Input, Output, Ctx> {
     readonly definition: ToolDefinition;
 
     /**

@@ -11,8 +11,8 @@ import { ensureCoreContainerBound, registerInternalRow } from "./fresh-core.js";
  * 的测试（tool 组）也能取件；要取其它行（mcpManager 等）的测试仍须 freshCore 或自登记假件。
  */
 export function mountToolRegistry(): ToolRegistry {
-    const registry = new ToolRegistry();
     ensureCoreContainerBound();
+    const registry = new ToolRegistry(ToolRegistry.builtins());
     registerInternalRow("toolRegistry", registry);
     return registry;
 }

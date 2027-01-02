@@ -11,7 +11,7 @@ import { ToolOutputLimits, TOOL_OUTPUT_MAX_LINES } from "../../../model/tool/too
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 type ReadToolOutput = {
     readonly path: string;
@@ -28,7 +28,7 @@ type ReadToolOutput = {
     readonly nextOffset?: number;
 };
 
-export class ReadTool extends BaseManager implements Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, VfsToolContext> {
+export class ReadTool extends BaseManager implements Tool<{ path: string; offset?: number; limit?: number }, ReadToolOutput, ToolRunScope> {
     protected readonly row = "readTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -36,7 +36,7 @@ export class ReadTool extends BaseManager implements Tool<{ path: string; offset
 
     readonly definition: ToolDefinition = {
         name: "read",
-        description: `读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。
+        description: async () => `读取单个文件的文本内容。只读，不修改文件。path 使用树内完整绝对路径。
 
 
 读取：提供 path；默认从第 1 行起返回一段内容
@@ -73,12 +73,12 @@ ite 区别：write 整文件覆盖；与 edit 区别：edit 做局部替换。�
         },
     };
 
-    run(input: { path: string; offset?: number; limit?: number }, ctx: VfsToolContext) {
+    run(input: { path: string; offset?: number; limit?: number }, ctx: ToolRunScope) {
         return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async execute(input: { path: string; offset?: number; limit?: number }, ctx: VfsToolContext): Promise<Result<ReadToolOutput, AppError>> {
+    private async execute(input: { path: string; offset?: number; limit?: number }, ctx: ToolRunScope): Promise<Result<ReadToolOutput, AppError>> {
         const offset = input.offset ?? 1;
         const limit = input.limit ?? TOOL_OUTPUT_MAX_LINES;
         const scoped = VfsPathScopePolicy.check(input.path, "read", ctx.allowedPaths);
@@ -121,8 +121,8 @@ ite 区别：write 整文件覆盖；与 edit 区别：edit 做局部替换。�
                 totalLines,
                 returnedLines,
                 truncated,
-                ...(byteCapped.lastLinePartial ? { lastLineTruncated: true } : {}),
-                ...(nextOffset != null ? { nextOffset } : {}),
+                lastLineTruncated: byteCapped.lastLinePartial ? true : undefined,
+                nextOffset,
             });
         }
         return Result.err(new AppError("TOOL_INVALID_ARGUMENT", { toolName: "read", detail: `offset ${offset} exceeds file length (${totalLines} lines)` }));

@@ -10,7 +10,7 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { FsCommandParser, type FsCommandResult } from "../../../component/command/fs-command.parser.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
-import type { VfsToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 
 interface FsToolInput {
     readonly action: "ls" | "rm" | "rmdir" | "mv" | "cp" | "mkdir";
@@ -21,7 +21,7 @@ interface FsToolInput {
     readonly recursive?: boolean;
 }
 
-export class FsTool extends BaseManager implements Tool<FsToolInput, FsCommandResult, VfsToolContext> {
+export class FsTool extends BaseManager implements Tool<FsToolInput, FsCommandResult, ToolRunScope> {
     protected readonly row = "fsTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -29,7 +29,7 @@ export class FsTool extends BaseManager implements Tool<FsToolInput, FsCommandRe
 
     readonly definition: ToolDefinition = {
         name: "fs",
-        description: `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
+        description: async () => `执行单条文件系统命令（非 shell）。每次调用仅一条命令，通过结构化参数指定动作与路径。路径使用树内完整绝对路径。
 
 action：
 ：列目录；path 省略时列树根；recursive=true 递归列出
@@ -71,12 +71,12 @@ cursive：ls / rm / cp 的递归标记
         },
     };
 
-    run(input: FsToolInput, ctx: VfsToolContext) {
+    run(input: FsToolInput, ctx: ToolRunScope) {
         return InFlightRequest.wrap(this.execute(input, ctx));
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async execute(input: FsToolInput, ctx: VfsToolContext): Promise<Result<FsCommandResult, AppError>> {
+    private async execute(input: FsToolInput, ctx: ToolRunScope): Promise<Result<FsCommandResult, AppError>> {
         const parsed = FsCommandParser.parse(input);
         if (!parsed.ok) {
             return Result.err(parsed.error);

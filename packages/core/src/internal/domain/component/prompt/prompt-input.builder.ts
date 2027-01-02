@@ -10,7 +10,6 @@ import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.j
 import type { LlmRequestContent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
-import type { TurnTool } from "@/internal/domain/model/tool/tool.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
 import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
@@ -26,7 +25,8 @@ export interface PromptInputSource {
     readonly getWorkplace: () => InFlightRequest<Result<PromptWorkplace, AppError>>;
     /** 水合后的可见消息（附件与技能全文已回填）。 */
     readonly getMessages: () => InFlightRequest<Result<readonly NovelMasterChatMessage[], AppError>>;
-    readonly getTools: () => readonly TurnTool[];
+    /** 模型看到的工具声明：描述已按会话求值。 */
+    readonly getTools: () => Promise<readonly LlmToolDefinition[]>;
     readonly getFiletree: () => InFlightRequest<Result<string, AppError>>;
 }
 
@@ -133,7 +133,7 @@ export const PromptInputBuilder = {
                 if (!built.ok) {
                     return new Completed(Result.err(built.error));
                 }
-                const tools: LlmToolDefinition[] = source.getTools().map((tool) => ({ name: tool.name, description: tool.description, inputSchema: { ...tool.inputSchema } }));
+                const tools = await source.getTools();
                 return new Completed(Result.ok({ renderContext, input: tools.length > 0 ? { ...built.value, tools } : built.value }));
             }),
             abort: () => {
