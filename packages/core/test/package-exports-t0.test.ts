@@ -72,7 +72,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "service/cloud-sync", "service/website", "service/persistent-state",
             "model/agent", "model/chat", "model/compaction-conditions", "model/events",
             "model/mcp", "model/persistent-preferences", "model/prompt", "model/provider",
-            "model/website", "model/session-kkv", "model/session-run-state", "model/settings",
+            "model/website", "model/session-kkv", "model/settings",
             "model/skills", "model/smart-sort-rule", "model/tokenizer", "model/vfs",
             "model/workplace", "model/abort", "model/backup",
             // driver-system 一轮：sksp 桶并进 driver-kit 后退役（src/dist 均无 driver/sksp.js；
@@ -87,7 +87,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
             "AgentServiceFactory", "ChatServiceFactory", "CompactionFactory",
             "createKkvService", "MessageCheckpointFactory", "PersistentStateFactory",
             "createPersistentPreferences", "ProviderServiceFactory",
-            "SessionFsServiceFactory", "createSessionRunStateService", "SkillsServiceFactory",
+            "SessionFsServiceFactory", "SkillsServiceFactory",
             "SmartSortRuleServiceFactory", "WorkplaceServiceFactory",
             // di 登记表出口符号（只许从 /registry 出）。
             "CoreServices", "SecretCipherStartup",

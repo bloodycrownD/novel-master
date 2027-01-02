@@ -49,7 +49,6 @@ const SUBPATHS = [
     "model/provider",
     "model/website",
     "model/session-kkv",
-    "model/session-run-state",
     "model/settings",
     "model/skills",
     "model/smart-sort-rule",

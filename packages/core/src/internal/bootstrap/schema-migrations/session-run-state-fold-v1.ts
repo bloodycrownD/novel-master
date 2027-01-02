@@ -13,10 +13,22 @@
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
-import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
+import { SessionRunStateLegacySql, SessionRunStateLegacySqlParams } from "@/internal/generated/migration/session_run_state_legacy.mapper.generated.js";
 import type { SchemaMigration } from "./schema-migration.js";
+
+type LegacyRunStatus = "starting" | "running" | "settled";
+
+type LegacySessionRunState = {
+    readonly status: LegacyRunStatus;
+    readonly runId: string;
+    readonly startedAtMs: number;
+    readonly textChars: number;
+    readonly thinkingChars: number;
+    readonly completionTokens: number;
+    readonly tokenSource: "usage" | "heuristic";
+    readonly updatedAtMs: number;
+};
 
 const log = LogFactory.create("bootstrap.migrations.session-run-state-fold-v1");
 
@@ -36,7 +48,7 @@ type LegacyRunStateRow = {
     readonly updated_at_ms: number | null;
 };
 
-const RUN_STATUSES: ReadonlySet<string> = new Set<SessionRunStatus>(["starting", "running", "settled"]);
+const RUN_STATUSES: ReadonlySet<string> = new Set<LegacyRunStatus>(["starting", "running", "settled"]);
 
 function numberOrZero(value: number | null | undefined): number {
     return typeof value === "number" && Number.isFinite(value) ? value : 0;
@@ -56,14 +68,16 @@ export const SessionRunStateFoldV1: SchemaMigration = {
         }
         const legacyColumns = new Set((await tdbcTemplate.query<{ name: string }>(BootstrapProbeSql.probeTableColumns, { tableName: "session_run_state" })).map((column) => String(column.name)));
         const hasTokens = legacyColumns.has("completion_tokens") && legacyColumns.has("token_source");
-        const rows = await tdbcTemplate.query<LegacyRunStateRow>(hasTokens ? ChatSessionSql.listSessionRunStateRowsWithTokens : ChatSessionSql.listSessionRunStateRowsWithoutTokens, {});
+        // 两条查询均无占位参数；按生成 mapper 的参数清单构造参数对象，避免清单与调用处脱节。
+        const listParams = Object.fromEntries(SessionRunStateLegacySqlParams.listSessionRunStateRowsWithTokens.map((name) => [name, undefined]));
+        const rows = await tdbcTemplate.query<LegacyRunStateRow>(hasTokens ? SessionRunStateLegacySql.listSessionRunStateRowsWithTokens : SessionRunStateLegacySql.listSessionRunStateRowsWithoutTokens, listParams);
         let copied = 0;
         for (const row of rows) {
             if (!RUN_STATUSES.has(row.status)) {
                 continue;
             }
-            const state: SessionRunState = {
-                status: row.status as SessionRunStatus,
+            const state: LegacySessionRunState = {
+                status: row.status as LegacyRunStatus,
                 runId: row.run_id ?? "",
                 startedAtMs: numberOrZero(row.started_at_ms),
                 textChars: numberOrZero(row.text_chars),
@@ -72,10 +86,8 @@ export const SessionRunStateFoldV1: SchemaMigration = {
                 tokenSource: row.token_source === "usage" ? "usage" : "heuristic",
                 updatedAtMs: numberOrZero(row.updated_at_ms),
             };
-            await tdbcTemplate.execute(ChatSessionSql.updateSessionRunStateById, {
-                sessionId: String(row.session_id),
-                runState: JSON.stringify(state),
-            });
+            const updateParams = Object.fromEntries(SessionRunStateLegacySqlParams.updateSessionRunStateById.map((name) => [name, name === "sessionId" ? String(row.session_id) : JSON.stringify(state)]));
+            await tdbcTemplate.execute(SessionRunStateLegacySql.updateSessionRunStateById, updateParams);
             copied += 1;
         }
         await tdbcTemplate.execute(DROP_SESSION_RUN_STATE_TABLE_SQL, {});

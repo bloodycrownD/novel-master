@@ -17,8 +17,7 @@ CREATE TABLE IF NOT EXISTS chat_session (
     parent_session_id TEXT NULL,
     created_at_ms INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL,
-    deleted_at_ms INTEGER NULL,
-    run_state TEXT NULL
+    deleted_at_ms INTEGER NULL
   );
 
 CREATE INDEX IF NOT EXISTS idx_chat_session_project

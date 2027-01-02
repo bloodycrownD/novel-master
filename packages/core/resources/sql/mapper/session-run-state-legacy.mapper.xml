@@ -1,0 +1,26 @@
+<!--
+  session-run-state-fold-v1 / session-final-rate-fold-v1 迁移专用：
+  旧库历史表 session_run_state 与旧 chat_session.run_state 列 SQL。
+  运行状态已不再持久化，运行时仓储与 mapper 不再读写这两处；老库保留语句
+  仅供已跑过的迁移按 ID 幂等复放，新库由 session-drop-run-state-v1 删列。
+-->
+<mapper namespace="session_run_state_legacy">
+
+  <select id="listSessionRunStateRowsWithTokens">
+    SELECT session_id, run_id, status, started_at_ms, text_chars, thinking_chars, completion_tokens, token_source, updated_at_ms
+    FROM session_run_state
+    ORDER BY session_id
+  </select>
+
+  <select id="listSessionRunStateRowsWithoutTokens">
+    SELECT session_id, run_id, status, started_at_ms, text_chars, thinking_chars, updated_at_ms
+    FROM session_run_state
+    ORDER BY session_id
+  </select>
+
+  <update id="updateSessionRunStateById">
+    UPDATE chat_session
+    SET run_state = #{runState}
+    WHERE id = #{sessionId}
+  </update>
+</mapper>

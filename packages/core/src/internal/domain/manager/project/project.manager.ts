@@ -78,11 +78,12 @@ export class ProjectManager extends BaseManager {
                     return Result.err(aliveCount.error);
                 }
                 if (aliveCount.value === unique.length) {
-                    const activeSessions = await self.sessionRepository.queryByParams({ projectIds: unique, deleted: false, runStatuses: ["starting", "running"] });
-                    if (!activeSessions.ok) {
-                        return Result.err(activeSessions.error);
+                    const listedSessions = await self.sessionRepository.queryByParams({ projectIds: unique, deleted: false });
+                    if (!listedSessions.ok) {
+                        return Result.err(listedSessions.error);
                     }
-                    if (activeSessions.value.length === 0) {
+                    const running = self.container.get("sessionRunRepository").queryStatusByIds(listedSessions.value.map((session) => session.id));
+                    if (!running.some(Boolean)) {
                         const marked = await self.projectRepository.updateByIds(unique, { deletedAtMs: Date.now() }, { deleted: false });
                         if (!marked.ok) {
                             return Result.err(marked.error);

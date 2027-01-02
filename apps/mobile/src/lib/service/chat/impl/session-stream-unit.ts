@@ -3,14 +3,11 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
 /**
  * 会话流式单元：per-session run 的独立载体（React 树外）。
  *
- * 状态机：idle → starting → running → settled(interrupted|finished|failed)
+ * 状态机：idle → starting → running → settled(finished|failed)
  *        →（宽限）销毁。
  * - starting = startRun 已受理、RUN_STARTED 未达（封住受理→core register 空窗）；
  * - settled(finished|failed) 由 FINISHED/FAILED 事件收尾进入，宽限期后销毁
- *   出注册表（宽限仅供 UI 终态投影平滑过渡，长期「上次生成」走 manager 级
- *   settled 投影，不依赖单元存活）；
- * - settled(interrupted) 仅来自重启水合（Step 5），不启动宽限定时器——水合
- *   出来的中断现场要长期驻留，直到被同会话新 run 替换/吸收或 LRU 淘汰。
+ *   出注册表（宽限仅供 UI 终态投影平滑过渡，重启后指标条为空，新一轮实时积累）。
  *
  * Step 3 填实的运行态语义（蓝本 = 六个旧 hook + stream-metrics-store）：
  * - 事件管线：delta/step 由 manager 按 sessionId 路由进管线方法，
@@ -58,8 +55,8 @@ import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
 import type {SessionStreamRunSettledStatus} from '../../../model/chat/stream-run-settled-status';
+import type { TokenCountSource } from '../../../model/chat/stream-token-source';
 import type { SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitView, SessionStreamWebviewHandle } from "../port/session-stream-unit-manager.port";
-import type { StreamTokenSource } from "@novel-master/core/model/session-run-state";
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');
@@ -170,7 +167,7 @@ export class SessionStreamUnit {
         textChars: number;
         thinkingChars: number;
         completionTokens: number;
-        tokenSource: StreamTokenSource;
+        tokenSource: TokenCountSource;
     } = {
         textChars: 0,
         thinkingChars: 0,
@@ -201,9 +198,9 @@ export class SessionStreamUnit {
     private thinkingTokenEstimator: IncrementalTokenCounterContract = createStartEstimator();
     /**
    * 实时速率采样器（stream-metrics-tokens）：token 每变一次记一样本，
-   * 渲染侧只读（rateTokensPerSecond）；收尾时 freeze 出「上次生成」的
-   * 末值速率（窗口以最后样本时刻收尾，不受收尾前停顿影响）。单元自持而
-   * 非组件持有——冻结值要与实时值同源，且须跨单元存活/水合后的读取。
+   * 渲染侧只读（rateTokensPerSecond）；收尾时 freeze 出末值速率（窗口以最后
+   * 样本时刻收尾，不受收尾前停顿影响）。单元自持而非组件持有——冻结值要与
+   * 实时值同源，且须跨单元宽限存活期的读取。
    */
     private readonly rateSampler: TokenRateSampler = SlidingTokenRate.createSampler();
     private startedAtMsValue = 0;
@@ -227,7 +224,6 @@ export class SessionStreamUnit {
    *   assistant STEP_COMMITTED 冻结并开下一条）；
    * - `finishedStreams`：尚未被 DB 接管的冻结记录（旧→新；接管当拍即移除，
    *   投影只取 messageId == null 的非空记录）；
-   * - `interruptedStream`：水合中断现场的 finished 投影（与 current 互斥）；
    * - `pendingAdoptions`：冻结时没有落库行 id、等待 force reload 配对
    *   messageId 的记录，配对时记录当时的消息面 id 快照（`baseMessageIds`）
    *   用于识别新增 assistant。
@@ -236,8 +232,6 @@ export class SessionStreamUnit {
     private streamOrdinal = 0;
     private currentStream: StreamStepRecord | null = null;
     private finishedStreams: StreamStepRecord[] = [];
-    private interruptedStream: StreamStepRecord | null = null;
-    private interruptedPartialDismissed = false;
     private pendingAdoptions: {
         readonly record: StreamStepRecord;
         readonly baseMessageIds: ReadonlySet<string>;
@@ -313,8 +307,7 @@ export class SessionStreamUnit {
         this.startedAtMsValue = Date.now();
         // 估算器在此建（不在构造函数）：会话切换时的空闲预热多半已备好权重、
         // 这里命中缓存；没备好时工厂自身用 gpt 起点权重兜底。必须在请求发出前完成，
-        // 不推迟首个 delta。水合 / 中断单元不经 `begin()`，用字段默认的起点权重估算器。
-        // 工厂抛错同样吞掉并回落到起点权重估算器（构造失败不该把 run 受理打断）。
+        // 不推迟首个 delta。工厂抛错同样吞掉并回落到起点权重估算器（构造失败不该把 run 受理打断）。
         const factory = this.tokenEstimatorFactory;
         if (factory != null) {
             try {
@@ -335,7 +328,6 @@ export class SessionStreamUnit {
         // 新 run 的首条 assistant step 记录（ordinal 0，空 streaming）：宿主据
         // 它渲染 waiting-first，并在首个 delta 到来前就有行身份可对账。
         this.startStream();
-        this.interruptedPartialDismissed = false;
         return true;
     }
 
@@ -362,8 +354,7 @@ export class SessionStreamUnit {
    * 先于落库 reload 到达、不被 clear 丢弃）；历时冻结为「上次生成」。
    * 仅 running 可收尾（事件路径的 runId 所有权校验在 manager 侧；
    * 这里是状态机第二道守卫）。**starting 例外（2026-09-30）**：前奏期停止
-   * 由 manager 补调 finishRun('', 'finished')——受理期单元同样要收
-   * settled，否则 starting 行/单元无人收口（重启水合误判中断现场）。
+   * 由 manager 补调 finishRun('', 'finished')——受理期单元同样要收 settled。
    * **事件口径（r3-run-1 后）**：core 前奏终态发 FINISHED/FAILED(runId:'')，
    * 事件路径优先收口，manager 的 .then/.catch 仅为幂等兜底。starting 段
    * 无流缓冲、runId 未回填，下方各步对其天然 no-op；`startedAtMs` 仍由
@@ -405,81 +396,6 @@ export class SessionStreamUnit {
         // Node（jest）里宽限定时器不应把进程钉住；浏览器/RN 的 timer 没有
         // unref，守卫后跳过。
         (this.graceTimer as unknown as {unref?: () => void}).unref?.();
-        return true;
-    }
-
-    /**
-   * 水合终态：idle → interrupted。不启动宽限定时器（常驻至替换或 LRU 淘汰）。
-   *
-   * nm-style: keep-public — manager 水合建单元（adoptInterruptedUnit）与测试
-   * 驱动中断现场的唯一入口，写单元私有状态机。
-   */
-    settleAsInterrupted(): boolean {
-        if (this.destroyed || this.status !== 'idle') {
-            return false;
-        }
-        this.status = 'interrupted';
-        this.settledAtMsValue = Date.now();
-        return true;
-    }
-
-    /**
-   * 水合回填（Step 5）：从持久层 run_state 行恢复中断现场。
-   *
-   * 仅 interrupted 态可回填（manager 的水合流程先 adoptInterruptedUnit
-   * 再调这里）。partial/指标/startedAtMs 从会话行 run_state 与最后一条
-   * assistant 消息行恢复；待回流子链接由 manager 从最后一条 assistant 消息的
-   * task tool_use 与配对 tool_result 还原后传入（无结果行的 pending 块跳过）；
-   * settledAtMs 用 run_state.updatedAtMs 近似中断时刻，保证多次重启不刷新
-   * LRU 新旧序。本单元不挂写通 coalescer（run 已死，只读）。
-   *
-   * nm-style: keep-public — manager 水合回填的唯一入口，写 partial 缓存/
-   * metrics/startedAtMs/pendingChildren 等单元私有现场。
-   */
-    hydrateFromRunState(state: {
-        readonly runId: string;
-        readonly startedAtMs: number;
-        readonly settledAtMs: number;
-        readonly metrics: SessionStreamUnitMetrics;
-        readonly partialText: string;
-        readonly partialThinking: string;
-        /** 待回流子链接（水合时从最后一条 assistant 消息的 task 配对结果还原）；缺省按空处理。 */
-        readonly pendingChildren?: readonly string[];
-    }): boolean {
-        if (this.destroyed || this.status !== 'interrupted') {
-            return false;
-        }
-        this.runIdValue = state.runId;
-        this.startedAtMsValue = state.startedAtMs;
-        this.settledAtMsValue = state.settledAtMs;
-        this.metricsAcc = {...state.metrics};
-        // 防御性重锚：回填的 completionTokens 是「中断时的最终读值」（可能含
-        // usage 真值），基线锚成 `读值 − 当前增量估算`，保证水合后读值不被估算
-        // 口径切换改写。本单元未经 `begin()`，用字段默认的起点权重估算器算增量。
-        this.reanchorBase(state.metrics.completionTokens);
-        // 回填的完整字符串直接充当物化缓存（无分段历史，无需 join）。
-        this.partialTextSegments = [];
-        this.partialThinkingSegments = [];
-        this.partialTextCache = state.partialText;
-        this.partialThinkingCache = state.partialThinking;
-        this.partialTextDirty = false;
-        this.partialThinkingDirty = false;
-        this.pendingChildrenValue = [...(state.pendingChildren ?? [])];
-        // 中断现场投影（§2.1.2 规则 3）：partial 非空即构造一条 finished 流式行，
-        // streamId 用 settledAtMs 固化（同一中断现场多次重启 id 稳定）；不
-        // startStream——interrupted 单元没有「当前 step」，宿主只展示这条终态行。
-        if (state.partialText.length > 0 || state.partialThinking.length > 0) {
-            this.interruptedStream = {
-                streamId: `st:${this.sessionId}:interrupted:${state.settledAtMs}`,
-                status: 'finished',
-                text: state.partialText,
-                thinking: state.partialThinking,
-                tools: [],
-                messageId: null,
-            };
-        } else {
-            this.interruptedStream = null;
-        }
         return true;
     }
 
@@ -561,7 +477,7 @@ export class SessionStreamUnit {
     }
 
     /**
-   * 重锚基线（usage 事件到达 / 水合回填）：把 `value` 定为当前读值——
+   * 重锚基线（usage 事件到达）：把 `value` 定为当前读值——
    * 基线 = value − 当前增量估算，后续 delta 的增量继续叠加上去。
    * 未收到 usage 前基线恒 0（纯估算），故重锚只发生在校正点。
    */
@@ -630,9 +546,8 @@ export class SessionStreamUnit {
    *
    * 指标在事件到达即归账（不经缓冲节拍，蓝本 noteTextDelta 对齐）；
    * 正文进 32ms ingress 合并缓冲。runId 与当前 run 不符（陈旧事件）
-   * 或非 running 态时整体忽略。返回是否生效（Step 5 起 manager 以此
-   * 决定是否把最新快照 append 进写通 coalescer——settled/interrupted
-   * 单元的陈旧 delta 不产生持久层写）。
+   * 或非 running 态时整体忽略。返回是否生效（manager 的投影刷新经
+   * onProjectionChanged 节拍通知，陈旧 delta 不写单元现场）。
    *
    * nm-style: keep-public — manager 的 TEXT_DELTA 事件路由入口，写单元私有
    * 指标/partial 缓冲；测试按事件口径直接驱动。
@@ -769,23 +684,21 @@ export class SessionStreamUnit {
 
     /**
    * 清空流式投影（rollback/fork 的消息操作入口，spec §2.2.6）：清
-   * currentStream/finishedStreams/pendingAdoptions/interrupted、复位 partial、
-   * 标记 interrupted partial 已 dismissed。**已接管的 streamRowIds 保留**
+   * currentStream/finishedStreams/pendingAdoptions、复位 partial。
+   * **已接管的 streamRowIds 保留**
    * （DB 行仍可按映射保持行身份）。返回被清掉的 streamId 列表（宿主据此
    * 广播 streamReset）：只含**当前投影可见**的行 id——已接管（DB-backed）
    * 的 finished 记录由 DB 行 + 映射继续呈现，不在 reset 列表里，避免
    * rollback/fork 把整段真实历史从 Web 删掉再重建（P1-4）。
    *
    * nm-style: keep-public — manager rollback/fork 的唯一入口；清理 unit 私有
-   * currentStream/finishedStreams/pendingAdoptions/interrupted 状态机。
+   * currentStream/finishedStreams/pendingAdoptions 状态机。
    */
     clearStreamProjection(): readonly string[] {
         const removed = this.buildStreamRowsProjection().map(row => row.streamId);
         this.currentStream = null;
         this.finishedStreams = [];
         this.pendingAdoptions = [];
-        this.interruptedStream = null;
-        this.interruptedPartialDismissed = true;
         this.resetPartial();
         return removed;
     }
@@ -837,8 +750,8 @@ export class SessionStreamUnit {
    *
    * 去重语义对齐蓝本 Map<title, childSessionId>：同 title 再次创建覆盖
    * （新 child 接管该 title 的任务卡，旧 child 若无其他 title 归属则一并
-   * 摘除）；同 childSessionId 已登记则不重复入投影。水合流程（Step 5）
-   * 恢复链接也走本入口逐条回填。返回投影是否变化（变化才触发通知）。
+   * 摘除）；同 childSessionId 已登记则不重复入投影。消息流首次加载从最后
+   * 一条 assistant 行还原链接也走本入口逐条回填。返回投影是否变化。
    *
    * nm-style: keep-public — manager 的 child-created 路由入口，写入单元私有的
    * pending 链接状态（pendingChildIdsByTitle/pendingChildrenValue），调用侧
@@ -1426,27 +1339,14 @@ export class SessionStreamUnit {
     }
 
     /**
-   * 组装 streamRows 投影（§2.1.2 规则）：
-   * - interrupted 单元：只投影那条非空的 interrupted finished 行（未 dismissed）；
-   * - 其余：finished-未接管且非空（旧→新，最多最近 32 条）在前，当前
-   *   streaming 记录（含空记录）在最后。
+   * 组装 streamRows 投影（§2.1.2 规则）：finished-未接管且非空（旧→新，
+   * 最多最近 32 条）在前，当前 streaming 记录（含空记录）在最后。
    * 每次调用新数组；引用稳定由 snapshot() 的等值比较兜住（T-SP32）。
    *
-   * nm-style: keep-local — 共享 finishedStreams/currentStream/interruptedStream
-   * 与 partial 物化缓存的投影阶段，规则集中在一处才能保证行序。
+   * nm-style: keep-local — 共享 finishedStreams/currentStream 与 partial
+   * 物化缓存的投影阶段，规则集中在一处才能保证行序。
    */
     private buildStreamRowsProjection(): SessionStreamMessageProjection[] {
-        if (this.status === 'interrupted') {
-            const record = this.interruptedStream;
-            if (
-                record == null ||
-                this.interruptedPartialDismissed ||
-                isStreamRecordEmpty(record)
-            ) {
-                return [];
-            }
-            return [projectStreamRecord(record)];
-        }
         const rows: SessionStreamMessageProjection[] = [];
         const pendingFinished = this.finishedStreams.filter(
             record => record.messageId == null && !isStreamRecordEmpty(record),

@@ -153,6 +153,7 @@ import { SqliteProjectRepository } from "@/internal/domain/repository/project/im
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import { ComposerDraftRepository } from "@/internal/domain/repository/chat/impl/composer-draft.repository.js";
 import { FileCacheRepository } from "@/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
+import { SessionRunRepository } from "@/internal/domain/repository/session-run/impl/session-run.repository.js";
 import { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
 import { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
 import { SqliteVfsEntryRepository } from "@/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -178,7 +179,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["composerDraftManager", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["composerDraftManager", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionRunRepository"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -371,6 +372,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     messageRepository: messageRepositoryRow,
     sessionKkvRepository: repositoryRow(SqliteSessionKkvRepository),
     composerDraftRepository: repositoryRow(ComposerDraftRepository),
+    // 常驻行（CORE_STICKY_KEYS）：在途运行登记是进程内状态、不连库，事务范围容器里取到的也必须是同一份。
+    sessionRunRepository: () => new SessionRunRepository(),
     fileCacheRepository: repositoryRow(FileCacheRepository),
     kkvRepository: repositoryRow(SqliteKkvRepository),
     dbMaintenanceRepository: repositoryRow(SqliteDbMaintenanceRepository),

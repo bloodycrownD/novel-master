@@ -1,5 +1,3 @@
-import type { StreamTokenSource } from "@/api/model/session-run-state/session-run-state.js";
-
 /**
  * 采样器（组件渲染节拍驱动的序列维护，双端共用）：
  * - `tokens` 变化才记样本（暂停期不记——分母随 nowMs 增长即衰减趋零）；
@@ -24,7 +22,7 @@ import type { StreamTokenSource } from "@/api/model/session-run-state/session-ru
  */
 export interface TokenRateSampler {
     /** 采样当前累计值并返回窗口速率（token/秒）；样本不足返回 null。 */
-    sample(tokens: number, source: StreamTokenSource, nowMs: number): number | null;
+    sample(tokens: number, source: "usage" | "heuristic", nowMs: number): number | null;
     /**
    * 只读当前窗口速率（不记样本、不改序列）——供渲染节拍读取：暂停期随
    * nowMs 增长自然衰减，恢复输出后随新样本回升。

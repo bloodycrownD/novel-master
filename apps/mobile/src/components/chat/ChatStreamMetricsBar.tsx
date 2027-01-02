@@ -13,18 +13,12 @@ import {chatStreamMetricsBarStyles} from '@/styles/components/chat/chat-stream-m
 
 type Props = {
     metrics: AgentStreamMetricsView;
-    /**
-   * 中断现场的冻结指标（Step 7）：为 true 时文案前缀「已中断 ·」——
-   * PRD「状态为已中断」的正面可感知标识，不动 webview 协议。
-   */
-    readonly interrupted?: boolean;
     /** 点击指标条打开用量详情 sheet（metric-detail-sheet）；不传则禁用按压。 */
     readonly onPress?: () => void;
 };
 
 export function ChatStreamMetricsBar({
     metrics,
-    interrupted,
     onPress,
 }: Props) {
     const line = AgentStreamMetrics.buildChatLine(metrics);
@@ -40,9 +34,6 @@ export function ChatStreamMetricsBar({
                 pressed && chatStreamMetricsBarStyles.pressed,
             ]}
         >
-            {interrupted ? (
-                <Text style={chatStreamMetricsBarStyles.badge}>{coreT({key: "ui.transcript.tool_status.interrupted"})}</Text>
-            ) : null}
             <Text
                 style={chatStreamMetricsBarStyles.line}
                 numberOfLines={2}

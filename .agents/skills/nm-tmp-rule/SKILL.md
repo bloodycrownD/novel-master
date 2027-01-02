@@ -131,7 +131,7 @@ description: novel-master 代码优化的临时准则（nm tmp rule）。负责�
 | `reader` | 读出一份数据 | `message-metadata-reader.ts` |
 | `selector` | 从候选里挑一个 | `last-prompt-usage-selector.ts` |
 | `tracker` | 记住跨调用的进度 | `attachment-budget.tracker.ts` |
-| `coalescer` | 把多次写合成一次 | `run-state-writethrough.coalescer.ts` |
+| `coalescer` | 把多次写合成一次 | `agent-stream-row.coalescer.ts` |
 | `mapper` | 把一种结构对应到另一种结构 | `sksp-env-ref-mapper.ts` |
 | `rewriter` | 改写已有文本的一部分 | `skill-front-matter.rewriter.ts` |
 | `guard` | 守住一条约束，不合规就拦 | `tool-wiring-guard.ts` |
@@ -284,8 +284,8 @@ new Project(id, name, createdAtMs, updatedAtMs);          // 已有的一行
 
 ### 3.4 名字写全，带层的后缀 —— 未落脚本
 
-局部变量写全称：`projectRepository`、`sessionRepository`、`sessionRunStateRepository`，不写 `projects`、
-`sessions`、`runStates`。类的名字要能看出它是哪一层：`VfsTreeCopyManager`、`LiveHeadRevisionSeedManager`，
+局部变量写全称：`projectRepository`、`sessionRepository`、`streamUnitManager`，不写 `projects`、
+`sessions`、`streamUnits`。类的名字要能看出它是哪一层：`VfsTreeCopyManager`、`LiveHeadRevisionSeedManager`，
 行名跟着类名走。
 
 ### 3.5 常量数组展开 —— 未落脚本

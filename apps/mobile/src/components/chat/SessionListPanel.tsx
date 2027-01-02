@@ -1,5 +1,5 @@
 /**
- * 会话列表面板：批量条 + FlatList + 会话行。运行态（生成中 / 已中断）由
+ * 会话列表面板：批量条 + FlatList + 会话行。运行态（生成中）由
  * useSessionList 经 activity 订阅维护后以 props 传入，本组件不取 runtime。
  */
 import React, {useCallback} from 'react';
@@ -18,7 +18,6 @@ type Props = {
     sessions: Session[];
     currentSessionId: string | undefined;
     activeIds: ReadonlySet<string>;
-    interruptedIds: ReadonlySet<string>;
     batchActive: boolean;
     selectedCount: number;
     isSelected: (id: string) => boolean;
@@ -39,7 +38,6 @@ export const SessionListPanel = React.memo(function Panel({
     sessions,
     currentSessionId,
     activeIds,
-    interruptedIds,
     batchActive,
     selectedCount,
     isSelected,
@@ -61,16 +59,11 @@ export const SessionListPanel = React.memo(function Panel({
             // 徽标判据（GWT-7 回归口径）：「生成中」只看运行管理器的活跃集合，
             // 不看 isCurrent——挂在 isCurrent 上会把「当前会话」误读成运行态，
             // run 收尾后徽标残留（2026-09-30 真机实录）；挂在活跃集合上，收尾即隐、
-            // 重启不凭空出现、真在跑照常显示。「已中断」看水合回填的中断集合，
-            // 且进行中时不叠显示。
+            // 重启不凭空出现、真在跑照常显示。
             const isRunning = activeIds.has(item.id);
-            const isInterrupted = !isRunning && interruptedIds.has(item.id);
             const badges: SessionBadge[] = [];
             if (isRunning) {
                 badges.push({key: 'running', label: coreT({key: 'label.stream_metrics.running'}), tone: 'primary', variant: 'soft'});
-            }
-            if (isInterrupted) {
-                badges.push({key: 'interrupted', label: coreT({key: 'ui.transcript.tool_status.interrupted'}), tone: 'warning', variant: 'soft'});
             }
             // 「当前」位置徽标与运行态正交，由 SessionRow 按 isCurrent 出。
             // 「 · 活跃中」meta 的唯一判据同样是 isRunning（见上）。
@@ -112,7 +105,7 @@ export const SessionListPanel = React.memo(function Panel({
                 />
             );
         },
-        [currentSessionId, activeIds, interruptedIds, batchActive, isSelected, onToggleSelect, onOpenConversation, onBatchLongPress, menuSessionId, onOpenMenu, onMenuDismiss, onStopSession, onRenameRequest, onDeleteRequest],
+        [currentSessionId, activeIds, batchActive, isSelected, onToggleSelect, onOpenConversation, onBatchLongPress, menuSessionId, onOpenMenu, onMenuDismiss, onStopSession, onRenameRequest, onDeleteRequest],
     );
 
     return (

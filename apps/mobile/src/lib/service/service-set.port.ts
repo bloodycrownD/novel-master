@@ -188,8 +188,7 @@ export interface ServiceRows {
     readonly workplaceBlock: WorkplaceBlockService;
     /** 聊天发送编排（core AgentTurnService 接口面）：核心包工厂 AgentServiceFactory.createTurnService(deps) 一次性装配；deps 经 registry 的 lazySlice 懒载体整体懒解析（撞名键映射 skills←coreSkills、mcp←coreMcp，§3.2，不标 ◆）。 */
     readonly agentTurn: AgentTurnService;
-    // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行；
-    // 原拟的 runStateService 行随「纯内存模式」死分支删除退役：生产恒持久化、开关无消费方）——
+    // —— 构造参数整改线新增（SessionStreamUnitManager 构造清空后的两个装配行）——
     /** 实时 token 估算器工厂（组装根 app-entry 原注入的 tokenEstimatorFactory 收进本行；按会话模型解析，未就绪用 gpt 起点权重）。 */
     readonly tokenEstimatorFactory: SessionStreamTokenEstimatorFactory;
     /** 流式单元编排器的调优旋钮（yieldQuantum / settledGraceMs / maxSettledUnits，原构造旋钮参数收进本配置行；行体给生产缺省值，测试经 register 换数据）。 */

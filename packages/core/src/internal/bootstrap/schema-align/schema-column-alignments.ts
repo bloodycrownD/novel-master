@@ -136,13 +136,6 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "deleted_at_ms",
         addColumnSql: "ALTER TABLE chat_session ADD COLUMN deleted_at_ms INTEGER NULL",
     },
-    // chat_session 运行状态列：run 状态从独立 session_run_state 表折进会话行（JSON 文本）。
-    // 存量行的数据搬运由 session-run-state-fold-v1 迁移完成；本条目兜底新库/异常路径补列。
-    {
-        table: "chat_session",
-        column: "run_state",
-        addColumnSql: "ALTER TABLE chat_session ADD COLUMN run_state TEXT NULL",
-    },
     {
         table: "vfs_entry",
         column: "entry_kind",

@@ -32,6 +32,7 @@ import { ComposerDraftUnifyV1 } from "./composer-draft-unify-v1.js";
 import { SavedModelSettingsFlattenV1 } from "./saved-model-settings-flatten-v1.js";
 import { SessionRunStateFoldV1 } from "./session-run-state-fold-v1.js";
 import { SessionFinalRateFoldV1 } from "./session-final-rate-fold-v1.js";
+import { SessionDropRunStateV1 } from "./session-drop-run-state-v1.js";
 
 const log = LogFactory.create("bootstrap.migrations");
 
@@ -63,7 +64,7 @@ const log = LogFactory.create("bootstrap.migrations");
  * 注：退役只针对本目录的 schema migration 注册表；
  * `infra/db-maintenance/` 下的后台维护任务各有独立生命周期条款。
  */
-export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, VfsRevisionPathVersionV1, ChatMessageCheckpointRecordHashV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1, ChatProjectDropAgentConfigJsonV1, ChatMessageInheritCheckpointHashV1, CheckpointRecordSnapshotVersionV1, CheckpointRecordRetireV1, ComposerDraftUnifyV1, SavedModelSettingsFlattenV1, SessionRunStateFoldV1, SessionFinalRateFoldV1];
+export const SCHEMA_MIGRATIONS: readonly SchemaMigration[] = [VfsUnifiedPathV1, VfsRevisionPathVersionV1, ChatMessageCheckpointRecordHashV1, SkillRegisterV1, SecretV1, ProviderDropSecretRefV1, McpV1, WebsiteV1, SmartSortRuleAutoincrementV1, SkillRegisterDropV1, ChatMessageContentBlocksV2, ChatMessageDropLegacyColumnsV1, ChatMessageAttachmentsPruneV1, ChatSessionDropCopyColumnsV1, ChatSessionSplitAgentModelV1, ChatProjectDropAgentConfigJsonV1, ChatMessageInheritCheckpointHashV1, CheckpointRecordSnapshotVersionV1, CheckpointRecordRetireV1, ComposerDraftUnifyV1, SavedModelSettingsFlattenV1, SessionRunStateFoldV1, SessionFinalRateFoldV1, SessionDropRunStateV1];
 
 /**
  * schema migration runner 操作族。

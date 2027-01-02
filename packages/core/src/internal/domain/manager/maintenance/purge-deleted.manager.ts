@@ -26,7 +26,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 const log = LogFactory.create("maintenance.purge-deleted");
 
 /**
- * 会话数据公共五步清（不含 chat_session 行删除；运行状态已折进会话行，随删行一并清）。必须在事务内调。
+ * 会话数据公共五步清（不含 chat_session 行删除；运行状态只在内存登记表，不随行持久化）。必须在事务内调。
  *
  * 行缺失时各项都是按 id 的空操作——项目 purge 连带清「已删未清会话」靠它幂等清残留。
  */
@@ -176,12 +176,13 @@ export class PurgeDeletedSoft extends BaseManager {
         }
 
         return this.transactional(async (self) => {
-            // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
-            const activeSessions = await self.sessionRepository.queryByParams({ projectIds: [projectId], deleted: false, runStatuses: ["starting", "running"] });
-            if (!activeSessions.ok) {
-                return Result.err(activeSessions.error);
+            // 忙碌检查：项目下还有在途运行就保留标记等下一轮。运行状态只在内存登记表，查登记表即可。
+            const listedSessions = await self.sessionRepository.queryByParams({ projectIds: [projectId], deleted: false });
+            if (!listedSessions.ok) {
+                return Result.err(listedSessions.error);
             }
-            if (activeSessions.value.length === 0) {
+            const running = self.container.get("sessionRunRepository").queryStatusByIds(listedSessions.value.map((session) => session.id));
+            if (!running.some(Boolean)) {
                 const sessionRowsDeleted = await self.sessionRepository.deleteByProject(projectId);
                 if (!sessionRowsDeleted.ok) {
                     return Result.err(sessionRowsDeleted.error);

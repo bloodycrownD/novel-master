@@ -14,10 +14,8 @@
 import type { TdbcConnection } from "@/api/driver/tdbc.js";
 import { TdbcTemplate } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { LogFactory } from "@/api/common/log/log-factory.js";
-import { StreamFinalRate } from "@/api/model/chat/stream-final-rate.js";
-import type { SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
 import { BootstrapProbeSql } from "@/internal/generated/migration/bootstrap_probe.mapper.generated.js";
-import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mapper.generated.js";
+import { SessionRunStateLegacySql } from "@/internal/generated/migration/session_run_state_legacy.mapper.generated.js";
 import { SessionFinalRateFoldV1Sql, SessionFinalRateFoldV1SqlParams } from "@/internal/generated/migration/session_final_rate_fold_v1.mapper.generated.js";
 import type { SchemaMigration } from "./schema-migration.js";
 
@@ -26,7 +24,8 @@ const log = LogFactory.create("bootstrap.migrations.session-final-rate-fold-v1")
 /** DDL 通道豁免 mapper 的先例（migration-ddl.ts）：ALTER 语句不进 mapper xml。 */
 const ADD_CHAT_SESSION_RUN_STATE_COLUMN_SQL = "ALTER TABLE chat_session ADD COLUMN run_state TEXT NULL";
 
-const RUN_STATUSES: ReadonlySet<string> = new Set<SessionRunStatus>(["starting", "running", "settled"]);
+const RUN_STATUSES: ReadonlySet<string> = new Set(["starting", "running", "settled"]);
+
 
 type FinalRateRow = {
     readonly session_id: string;
@@ -65,7 +64,23 @@ export const SessionFinalRateFoldV1: SchemaMigration = {
             if (existing != null) {
                 next = { ...existing, finalRate: row.value };
             } else {
-                const snapshot = StreamFinalRate.parseSnapshot(row.value);
+                // 旧末速快照最小解析（原 StreamFinalRate 已随运行状态持久化退役）。
+                let snapshot: { readonly tokens: number; readonly atMs: number; readonly runId?: string } | null = null;
+                try {
+                    const parsed: unknown = JSON.parse(row.value);
+                    if (parsed != null && typeof parsed === "object") {
+                        const { rate, tokens, atMs, runId } = parsed as Record<string, unknown>;
+                        if (typeof rate === "number" && Number.isFinite(rate) && rate >= 0) {
+                            snapshot = {
+                                tokens: typeof tokens === "number" && Number.isFinite(tokens) ? tokens : 0,
+                                atMs: typeof atMs === "number" && Number.isFinite(atMs) ? atMs : 0,
+                                ...(typeof runId === "string" && runId.length > 0 ? { runId } : {}),
+                            };
+                        }
+                    }
+                } catch {
+                    snapshot = null;
+                }
                 const atMs = snapshot != null && snapshot.atMs > 0 ? snapshot.atMs : Date.now();
                 next = {
                     status: "settled",
@@ -79,7 +94,7 @@ export const SessionFinalRateFoldV1: SchemaMigration = {
                     finalRate: row.value,
                 };
             }
-            await tdbcTemplate.execute(ChatSessionSql.updateSessionRunStateById, {
+            await tdbcTemplate.execute(SessionRunStateLegacySql.updateSessionRunStateById, {
                 sessionId: String(row.session_id),
                 runState: JSON.stringify(next),
             });

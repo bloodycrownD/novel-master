@@ -1,5 +1,5 @@
 /**
- * 会话列表状态的唯一持有者：列表数据、活跃 / 中断集合，useChatTabScope 经它
+ * 会话列表状态的唯一持有者：列表数据与活跃集合，useChatTabScope 经它
  * 取 sessions 与 currentSession 派生。刷新时机三处——聚焦重拉；activity 订阅里
  * 活跃集合成员有增减才重拉（流式期间通知约 64ms 一次，成员变化只发生在 run
  * 受理与收尾边界，天然低频）；会话清单事件订阅（SESSION:CREATE / COPY /
@@ -34,7 +34,6 @@ export type UseSessionListParams = {
 export type SessionListState = {
     sessions: Session[];
     activeIds: ReadonlySet<string>;
-    interruptedIds: ReadonlySet<string>;
     reload: () => Promise<Result<void, AppError>>;
 };
 
@@ -42,7 +41,6 @@ export type SessionListState = {
 export function useSessionList({service, projectId}: UseSessionListParams): SessionListState {
     const [sessions, setSessions] = useState<Session[]>([]);
     const [activeIds, setActiveIds] = useState<ReadonlySet<string>>(() => new Set<string>());
-    const [interruptedIds, setInterruptedIds] = useState<ReadonlySet<string>>(() => new Set<string>());
 
     const reload = useCallback(async (): Promise<Result<void, AppError>> => {
         if (projectId == null) {
@@ -67,7 +65,6 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
     useEffect(() => {
         const activity = service.activity();
         setActiveIds(activity.activeIds);
-        setInterruptedIds(activity.interruptedIds);
         let lastActiveIds = activity.activeIds;
         return activity.subscribe(() => {
             // 徽标与禁用态随通知更新（Set 只在内容变化时换引用：流式期间通知约
@@ -75,7 +72,6 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
             // 列表重拉只在活跃集合成员有增减时做。
             const snapshot = service.activity();
             setActiveIds(prev => (setsDiffer(prev, snapshot.activeIds) ? snapshot.activeIds : prev));
-            setInterruptedIds(prev => (setsDiffer(prev, snapshot.interruptedIds) ? snapshot.interruptedIds : prev));
             if (setsDiffer(lastActiveIds, snapshot.activeIds)) {
                 lastActiveIds = snapshot.activeIds;
                 reload();
@@ -86,5 +82,5 @@ export function useSessionList({service, projectId}: UseSessionListParams): Sess
     // 新建、复制、删除、改名：core 发事件，经事件服务转成「清单变了」，重拉一次。
     useEffect(() => Container.get('eventService').subscribeSessionChanges(reload), [reload]);
 
-    return {sessions, activeIds, interruptedIds, reload};
+    return {sessions, activeIds, reload};
 }

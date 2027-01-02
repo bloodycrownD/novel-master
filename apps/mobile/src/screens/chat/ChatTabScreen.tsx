@@ -42,16 +42,6 @@ type Nav = CompositeNavigationProp<BottomTabNavigationProp<MainTabParamList, 'Ch
 /** 全屏编辑草稿回填的落库失败告警通道（fire-and-forget，不阻断回填链）。 */
 const composerDraftLog = AppLog.create('chat.composer-fullscreen');
 
-/** 打开会话：持久化当前会话指针，命中 view cache 即同步采纳进 manager 的 idle 消息面防闪，再切到会话子视图。 */
-async function openSessionConversation(session: Session, projectId: string, setCurrentSession: (sessionId: string) => Promise<void>, ctx: ReturnType<typeof useChatTabContext>): Promise<void> {
-    await setCurrentSession(session.id);
-    // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
-    // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
-    Container.get('chatMessages').streamUnits().hydrateSessionMessages(session.id, projectId);
-    ctx.setChatSubview('conversation');
-    ctx.setConversationPanel('chat');
-}
-
 /** 工作区批量胶囊「更多」浮层菜单各项的单线图标，按 more 菜单的动作键取（与行尾菜单同一套 LineIcon）。 */
 const TOOLBAR_MORE_ICONS: Record<string, LineIconName> = {export: 'upload', import: 'download', 'directory-rule': 'sliders'};
 
@@ -143,7 +133,15 @@ function ChatTabScreenContent() {
             if (projectId == null) {
                 return;
             }
-            void openSessionConversation(session, projectId, setCurrentSession, ctx);
+            // 打开会话：持久化当前会话指针，命中 view cache 即同步采纳进 manager 的 idle 消息面防闪，再切到会话子视图。
+            void (async () => {
+                await setCurrentSession(session.id);
+                // 会话切换防闪：view cache 命中即同步采纳进 manager 的 idle 消息面
+                // （Step 7 收口：原 hook 的 hydrateFromSessionCache 等价迁移）。
+                Container.get('chatMessages').streamUnits().hydrateSessionMessages(session.id, projectId);
+                ctx.setChatSubview('conversation');
+                ctx.setConversationPanel('chat');
+            })();
         },
         [ctx, actions, setCurrentSession],
     );
@@ -380,7 +378,6 @@ function ChatTabScreenContent() {
                 sessions={scope.sessions}
                 currentSessionId={ctx.sessionId}
                 activeIds={scope.activeIds}
-                interruptedIds={scope.interruptedIds}
                 batchActive={batch.active}
                 selectedCount={batch.selectedCount}
                 isSelected={batch.isSelected}

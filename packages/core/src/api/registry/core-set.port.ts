@@ -16,6 +16,7 @@ import type { AgentRepository } from "@/internal/domain/repository/agent/impl/ag
 import type { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
 import type { ComposerDraftRepository } from "@/internal/domain/repository/chat/impl/composer-draft.repository.js";
+import type { SessionRunRepository } from "@/internal/domain/repository/session-run/impl/session-run.repository.js";
 import type { FileCacheRepository } from "@/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import type { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
 import type { SmartSortRuleRepository } from "@/internal/domain/repository/smart-sort-rule/impl/smart-sort-rule.repository.js";
@@ -267,6 +268,8 @@ export interface CoreContainerRows {
     readonly sessionKkvRepository: SqliteSessionKkvRepository;
     /** 输入框整份草稿仓储（session kkv composer 域 draft 键的主人）。 */
     readonly composerDraftRepository: ComposerDraftRepository;
+    /** 在途运行登记（进程内、常驻）：会话此刻有没有在跑的唯一真相。 */
+    readonly sessionRunRepository: SessionRunRepository;
     /** 文件缓存仓储（session kkv file_cache 域的主人）。 */
     readonly fileCacheRepository: FileCacheRepository;
     readonly kkvRepository: SqliteKkvRepository;

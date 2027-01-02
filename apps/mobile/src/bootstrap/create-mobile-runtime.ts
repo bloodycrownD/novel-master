@@ -20,7 +20,7 @@ export const MobileRuntimeFactory = {
    *
    * 返回 MobileRuntimeCore（不含 sessionStreamUnitManager）——该字段由
    * bootstrap/app-entry 装配（见 runtime.port 字段注释），装配后自动 kick 重启水合；
-   * 运行状态已随核心回合管理器落会话行 run_state，端上水合经会话服务与消息服务读取。
+   * 运行状态只在核心回合管理器内存登记表，端上不再重启水合；半截内容按普通历史消息读取。
    *
    * 存储与登记表不再交应用持有（service-rules §4.2，裁决②）：abort/agent abort
    * 登记表与泛化 stream registry 随编排下沉进核心、由核心行表内部构造；

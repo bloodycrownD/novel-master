@@ -5,7 +5,7 @@ export interface ToolCallView {
     readonly toolUseId: string;
     readonly name: string;
     readonly input: Record<string, unknown>;
-    readonly status: 'success' | 'error' | 'pending' | 'interrupted';
+    readonly status: 'success' | 'error' | 'pending';
     readonly resultContent?: string;
     readonly summary?: string;
     /**

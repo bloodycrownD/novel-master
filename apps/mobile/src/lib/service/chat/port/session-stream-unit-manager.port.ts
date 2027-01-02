@@ -13,8 +13,8 @@
  */
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
+import type {TokenCountSource} from '@/lib/model/chat/stream-token-source';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
 import type {UserInput} from '@novel-master/core/model/agent';
@@ -24,8 +24,8 @@ import type {UserInput} from '@novel-master/core/model/agent';
 /** 单元的活跃态：idle=已建未受理，starting=已受理未回填 runId，running=run 进行中。 */
 export type SessionStreamUnitActiveStatus = 'idle' | 'starting' | 'running';
 
-/** 单元的终态子类型：interrupted 仅来自水合，finished/failed 来自事件收尾。 */
-export type SessionStreamUnitSettledStatus = 'interrupted' | 'finished' | 'failed';
+/** 单元的终态子类型：finished/failed 来自事件收尾。 */
+export type SessionStreamUnitSettledStatus = 'finished' | 'failed';
 
 /**
  * 单元全量状态（状态机节点）。
@@ -129,7 +129,7 @@ export interface SessionStreamUnitMetrics {
     readonly textChars: number;
     readonly thinkingChars: number;
     readonly completionTokens: number;
-    readonly tokenSource: StreamTokenSource;
+    readonly tokenSource: TokenCountSource;
 }
 
 
@@ -155,8 +155,7 @@ export interface SessionStreamUnitView {
    * 流式行投影（旧→新；当前 streaming 记录恒在最后，见 §2.1.2 的投影规则）：
    * - `finished && messageId == null` 且非空的冻结记录在前，最多最近 32 条
    *   （step 提交到 DB reload 之间，上一轮行必须继续出现在快照里）；
-   * - 当前 streaming 记录（含空记录：宿主据它渲染 waiting-first）在最后；
-   * - interrupted 水合单元只投影那条 interrupted finished 行。
+   * - 当前 streaming 记录（含空记录：宿主据它渲染 waiting-first）在最后。
    * 返回内部引用且仅在内容变化时换新数组（copy-on-write，T-SP32）。
    */
     readonly streamRows: readonly SessionStreamMessageProjection[];
@@ -229,30 +228,6 @@ export interface SessionStreamScopeBridge {
 }
 
 /**
- * manager 级 settled 投影条目：run 收尾后的「上次生成」快照。
- *
- * 常驻 map（sessionId → 条目），独立于单元生命周期：不随单元宽限销毁或
- * LRU 淘汰清除（否则单元淘汰后「上次生成」断源），仅被同会话新 run 收尾
- * 覆盖、随 forgetSession（会话删除链路）清理，或重启后由 settled 行回填。
- */
-export interface SessionStreamSettledProjection {
-    readonly sessionId: string;
-    /** 冻结的最终指标（「上次生成」的数据源）。 */
-    readonly metrics: SessionStreamUnitMetrics;
-    /** run 开始时刻（毫秒）；starting 阶段中断的 run 可能为 0。 */
-    readonly startedAtMs: number;
-    /** 收尾时刻（毫秒）；持久层回填时以 updated_at_ms 近似。 */
-    readonly settledAtMs: number;
-    /** 收尾冻结的历时 =「上次生成」；回填时以 settledAtMs-startedAtMs 近似。 */
-    readonly elapsedMs: number;
-    /**
-   * 收尾冻结的末值速率（token/秒）=「上次生成」的速率段数据源。
-   * null = 省略速率段（无样本、旧数据、session KKV 行缺失或解析失败）。
-   */
-    readonly rateTokensPerSecond: number | null;
-}
-
-/**
  * 无单元会话消息面在 LRU 表内的**存储形态**：只存消息面本身。
  *
  * in-flight（`loadingMoreMessages`）刻意不入表——LRU 是有界淘汰的，而
@@ -286,7 +261,7 @@ export interface SessionStreamUnitTuning {
     readonly settledGraceMs?: number;
     /** settled 单元 LRU 上限；缺省 8（单元模块常量，登记行行体给缺省）。 */
     readonly maxSettledUnits: number;
-    /** 量子化让步函数（init-busy-yield Step 2）：水合逐行循环的让步点用；缺省 YieldQuantum.create()（16ms 量子 + setTimeout(0)）。 */
+    /** 量子化让步函数（历史水合分片用，保留行体兼容测试替换）；缺省 YieldQuantum.create()。 */
     readonly yieldQuantum: () => Promise<void>;
 }
 
@@ -309,31 +284,22 @@ export interface SessionStreamUnitManager {
     setPrefBridge(bridge: SessionStreamPrefBridge): void;
     /** Provider ready 后注入 scope 桥（跨层注入端口）。 */
     setScopeBridge(bridge: SessionStreamScopeBridge): void;
-    /** 水合是否完成（完成前 snapshot 一律 null——会话呈现为无 run）。 */
-    isHydrated(): boolean;
-    /** 标记水合完成（水合流程收尾/无持久层时装配方或测试显式调用）；置位触发一次投影通知。 */
-    markHydrated(): void;
-    /** 重启水合：扫持久层行恢复内存现场，单飞幂等；失败记日志并 markHydrated 放行。 */
-    hydrate(): Promise<void>;
-    /** settled 投影读取：该会话「上次生成」的冻结快照；无收尾记录/水合未完成为 null。 */
-    getSettledProjection(sessionId: string): SessionStreamSettledProjection | null;
     /**
    * 速率读数口（token/秒）：活跃单元给实时滑窗值；终态单元给收尾冻结末值；
-   * 无单元回落 settled 投影的冻结末值（水合完成后可读）。活跃但样本不足返回 null
-   * 而不回落上一轮冻结值。
+   * 无单元返回 null（重启后指标条为空，新一轮实时积累）。活跃但样本不足返回 null。
    */
     rateTokensPerSecond(sessionId: string, nowMs: number): number | null;
-    /** 遗忘会话（会话删除链路）：销毁该会话单元 + 清 settled 投影与 idle 消息面。 */
+    /** 遗忘会话（会话删除链路）：销毁该会话单元 + 清 idle 消息面与还原的任务卡映射。 */
     forgetSession(sessionId: string): void;
     /** 某 session 当前是否有进行中的 run（starting|running 单元）。 */
     hasActiveRun(sessionId: string): boolean;
     /** 当前有活跃 run（含消费型子会话 run）的 sessionId 列表（「停止生成」判活数据源）。 */
     activeSessionIds(): readonly string[];
-    /** 当前处于中断态（水合回填 interrupted 单元）的 sessionId 集合；水合完成前恒空集。 */
-    interruptedSessionIds(): ReadonlySet<string>;
+    /** 当前会话任务卡 title → childSessionId 映射（单元投影优先，无单元回落首次消息加载还原的结果）。 */
+    pendingChildrenByTitle(sessionId: string): ReadonlyMap<string, string>;
     /** 请求该会话单元清掉流式投影并向全句柄广播 reset-stream（无单元 no-op）。 */
     requestStreamReset(sessionId: string): void;
-    /** 某 session 的单元投影：水合未完成/无单元为 null；starting 时 runId 为 null。 */
+    /** 某 session 的单元投影：无单元为 null；starting 时 runId 为 null。 */
     snapshot(sessionId: string): SessionStreamUnitView | null;
     /** 订阅投影变更；返回退订函数，dispose 后不再通知。 */
     subscribe(listener: () => void): () => void;

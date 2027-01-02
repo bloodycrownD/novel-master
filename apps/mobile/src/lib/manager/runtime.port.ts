@@ -74,9 +74,9 @@ export interface MobileNovelMasterRuntime {
    * per-session 单元注册表与投影订阅）。run 入口直接取核心的 agentTurn 行。
    *
    * 工厂阶段不实例化（避免纯工厂带副作用）；由 src/bootstrap/app-entry 的
-   * startMobileApp 在 runtime 创建完成后装配（自动 kick 重启水合，水合读会话行
-   * run_state 与消息表流式 assistant 行）并经 Container.register 补登进
-   * 登记表，生命周期跟随 runtime；上一份 runtime 由 bootstrap 模块级自管
+   * startMobileApp 在 runtime 创建完成后装配（运行状态只在核心回合管理器
+   * 内存登记表，端上不再重启水合）并经 Container.register 补登进登记表，
+   * 生命周期跟随 runtime；上一份 runtime 由 bootstrap 模块级自管
    * （裁决 2，界面壳不持有），retry 重建时由 bootstrap 先 dispose 再
    * closeMobileConnection。
    */

@@ -15,7 +15,7 @@ export const StreamUnitStatus = {
     // prettier-ignore
     isSettled: (status: SessionStreamUnitStatus): status is SessionStreamUnitSettledStatus => {
         return (
-            status === 'interrupted' || status === 'finished' || status === 'failed'
+            status === 'finished' || status === 'failed'
         );
     },
 } as const;

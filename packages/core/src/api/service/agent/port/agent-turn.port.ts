@@ -8,8 +8,8 @@
  * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
  * websiteConfig / agentAbortRegistry / agentManager / workplace 七项从应用装配
  * 参数撤除，实现类内部经取值属性自取仓储、行与管理器；应用只装平台端口条目
- * （连接、mcp seams、事件总线）。运行状态与登记表已合并进回合管理器
- * agentTurnManager（会话行 run_state 落地），本端口只保留在途请求的发起 / 取消 / 查询。
+ * （连接、mcp seams、事件总线）。在途运行登记表住回合管理器 agentTurnManager
+ * 内存里（运行状态不持久化），本端口只保留在途请求的发起 / 取消 / 查询。
  *
  * @module api/service/agent/port/agent-turn
  */

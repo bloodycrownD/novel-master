@@ -1,8 +1,8 @@
 ---
-date: 2027-01-02 01:55
+date: 2027-01-02 12:20
 title: 工具上下文按组重划，静态服务改为工具自取登记表
-keywords: BuiltinToolContext, ToolRunScope, AgentToolContext, 工具托管, assembleToolContext, subagentSession, fetchFn, ModelSettings, saved-model-settings-flatten-v1, PersistentPreferencesRepository, UsageRecord, session-final-rate-fold-v1, pendingChildren, SessionRow
-abstract: 负责人拍板：工具是登记表托管的 manager，静态服务不进上下文；上下文不平铺，按「关心的事」分组；子代理闭包收进服务层单一装配方法；2027-01-02 续：运行状态收口到 activeRuns 登记表与会话行 run_state，删掉独立 session_run_state 表与 SessionRunUnitManager；再续：软删项目不清运行状态改查询加 deleted:false、水合从消息行还原任务卡子链接、末速并入 run_state.finalRate 并删 StreamMetricsRepository、会话仓储参数自由函数改对象
+keywords: BuiltinToolContext, ToolRunScope, AgentToolContext, 工具托管, assembleToolContext, subagentSession, fetchFn, ModelSettings, saved-model-settings-flatten-v1, PersistentPreferencesRepository, UsageRecord, session-final-rate-fold-v1, pendingChildren, SessionRow, activeRuns, session-drop-run-state-v1, 运行状态只留内存
+abstract: 负责人拍板：工具是登记表托管的 manager，静态服务不进上下文；上下文不平铺，按「关心的事」分组；子代理闭包收进服务层单一装配方法；2027-01-02 续：运行状态收口到 activeRuns 登记表与会话行 run_state，删掉独立 session_run_state 表与 SessionRunUnitManager；再续：软删项目不清运行状态改查询加 deleted:false、水合从消息行还原任务卡子链接、末速并入 run_state.finalRate 并删 StreamMetricsRepository、会话仓储参数自由函数改对象；再续：运行状态彻底不持久化——删 run_state 列与会话模型/仓储/映射器读写、activeRuns 登记表成为唯一真相、活跃检查改问内存登记表、手机端删重启水合与中断单元、任务卡还原挪到消息流首次加载
 ---
 
 user:
@@ -1683,3 +1683,18 @@ assistant:
 - 任务 4：`session.repository.ts` 改为模块内类 `SessionQueryParams`、`SessionUpdateParams`（构造时编 runState）与 `SessionRow.toSession` / `SessionRow.encodeRunState`；所有调用点同步。
 - 测试文件最小改动：`core-rows.test.ts` 去掉 `streamMetricsRepository`；`file-cache.repository.test.ts` 删 StreamMetricsRepository 断言/导入；`session-kkv-domain-ownership.test.ts` 去掉 `stream_metrics` 域白名单；`chat.services.test.ts` 软删断言改为「run_state 保留原值」。
 - 验证：core `tsc --noEmit -p .` 零错、`npm run build` 成功；mobile `tsc --noEmit -p .` src/lib / components / screens 除既有 TS6307 外零新增；`nm-style check --changed` PASS；`check-encoding.mjs` 0 命中；`check:public-ownership`、`check:namespace` PASS；全量核心测试 `^not ok` 顶格行 154（改前基线实测同 154，无新增），相关定向测试除既有环境性失败外通过；手测迁移在空 run_state / 已有状态 / 损坏 JSON / 孤儿 KKV 行下结果正确且二次执行 no-op。
+
+## 第 121 轮（01-02）：运行状态只留内存登记表，彻底删掉 run_state 持久化与手机端重启水合
+
+user:
+一个会话是否在运行的唯一真相只留在回合管理器的内存登记表 `activeRuns`；重启后一律停止态，半截正文/思考按普通历史消息显示，末速不存。把 `run_state` 列和全部配套（SessionRunState / SessionRunStatus / StreamTokenSource / StreamFinalRate / RunStateWritethroughCoalescer、模型/仓储/mapper 读写与筛选谓词、回合管理器维护状态的五个总线订阅）删干净；活跃判断改查登记表；新迁移删列并让 SCHEMA_BOOT_VERSION +1（别回头改前两个迁移）；手机端删重启水合/中断单元/末速读写/中断展示；任务卡 pendingChildren 还原保留但挪到消息流首次加载；清守卫与文档；测试只做编译所需最小改动。
+
+assistant:
+已完成（未提交）：
+- 核心删除：`api/model/session-run-state/*`、`api/model/chat/stream-final-rate.ts`、`domain/component/session-run-state/run-state-writethrough.coalescer.ts`；`TokenRateSampler.sample` 的 source 收成字面量联合 `"usage" | "heuristic"`；`Session` / `SessionRow` / `SessionQuery` / `SessionChanges` / `SessionUpdateParams` / `SessionQueryParams` / `chat-session.mapper.xml` 及生成物去掉 runState/runStatuses；`agent-turn.manager.ts` 删除 `entry.state`、`persistRunState`、`ActiveRunMetricsTracker`、五个状态维护订阅与退订，保留内存登记表受理/起跑/收尾与 query/cancel/submit 行为，并保留负责人原有的 `canAcceptRun` 删除。
+- 活跃判断：`AgentTurnManager` 新增最小只读 `activeRunSessionIds(ids)`（保持入参顺序过滤 activeRuns）；`project.manager` / `purge-deleted.manager` / `session.manager` 删除 runStatuses 查询，改列会话后经 `CoreContainer.get("agentTurnManager").activeRunSessionIds(...)` 判断。注意事务范围容器会给 scope 行造新实例（activeRuns 为空），必须用根取件口 `CoreContainer` 而非事务内 `this.container`，否则项目/会话软删永远看不到在途运行（测试抓到并修正）。
+- 迁移：新增 `session-drop-run-state-v1`（probe 列存在才 `ALTER TABLE chat_session DROP COLUMN run_state`，幂等 no-op），排在 `session-final-rate-fold-v1` 后，`SCHEMA_BOOT_VERSION` 46→47，列对齐移除 run_state 项，canonical `chat.sql` 删列。旧迁移因依赖被删类型/仓储语句做等价最小适配：新增独立 `session-run-state-legacy.mapper.xml`（生成物 `session_run_state_legacy.mapper.generated.ts`，迁移专用旧 SQL，不进运行时；按生成 Params 清单构造参数避免死导出），旧迁移的旧状态/末速解析改为本地等价逻辑，行为不变；未在 SQL 守卫补白名单。
+- 手机端：删 `lib/model/chat/run-state-writethrough.ts`、`lib/logic/chat/run-state-writethrough.ts`、`session-stream-unit-manager` 的 hydrate/hydrateFromRunState/adoptInterruptedUnit/settledProjections/interruptedIds/isHydrated/markHydrated/getSettledProjection、末速读写与跨重启读取；`session-stream-unit` 删 interrupted 状态/水合回填；`SessionListPanel` / `useSessionList` / `SessionService` / `ChatTabProvider` / `ChatStreamMetricsBar` / `SubagentSessionScreen` 去掉中断徽标/横幅/中断锁输入等展示；`TokenCountSource` 留在 `lib/model/chat/stream-token-source.ts`；`RunRepository` / runtime port 只保留 submitRun/queryRun/cancelRun；静态守卫/文档同步（nm-tmp-rule 示例、dbinspect 旧 kkv 段、check-public-ownership 例外表去掉 StreamFinalRate）。
+- 任务卡映射还原：改挂 `SessionStreamUnitManager.loadSessionTailMessages`（有单元与 idle 路径首次加载消息流成功后调用 `restorePendingChildrenFromLastAssistant`，每会话一次，读最后一条 assistant 行 task tool_use 与随后 user tool_result 配对，按 description||prompt 前 40 字建 title→childSessionId；有单元登记进单元投影，无单元存 idlePendingChildren 供 `pendingChildrenByTitle` 回落；forgetSession/dispose 清理）。
+- 测试最小改动：删除 `test/domain/format/stream-final-rate.test.ts`、`test/session-run-state/session-run-state.fork-copy-guard.test.ts`、`snapshots/public-model-session-run-state-allowlist.json`；`chat.services.test.ts` 用假 activeRuns 登记代替 runState 持久化模拟 busy、去掉 rawRunState 断言；package-exports 两个测试/快照去掉已撤的 model/session-run-state 与 StreamFinalRate。
+- 验证：core `npx tsc --noEmit -p .` 零错、`npm run build` 成功、`gen-sql-mapper.mjs --check` 通过；mobile `npx tsc --noEmit -p .` 的 `src/lib`/`src/components`/`src/screens` 无 TS6307 之外新增错误；根 `nm-style check --changed` PASS、`check-encoding.mjs` 0 命中、`check:public-ownership` PASS、`check:namespace` PASS；全量核心测试 `^not ok` 顶格行 154（与基线 154 一致，失败集合比对完全相同）；手测老库（user_version=46、带 run_state 列、drop 迁移未登记）升级后列删除、数据保留、迁移登记且重复执行 no-op。

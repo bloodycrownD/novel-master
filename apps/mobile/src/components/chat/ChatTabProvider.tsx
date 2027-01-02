@@ -80,9 +80,9 @@ type ChatTabContextValue = {
     /** 未加载窗口为 undefined（锁定/占位渲染）；agentId:null 仅在核心返回后出现。 */
     readonly agentMeta: ChatAgentMeta | undefined;
     /**
-   * 当前会话的单元投影（运行态唯一事实源）：水合未完成或无单元为 null。
+   * 当前会话的单元投影（运行态唯一事实源）：无单元为 null。
    * 消费方自行派生（运行中 = status 为 starting|running；流式 partial =
-   * partialText/partialThinking；任务卡 pending 映射 = pendingChildrenByTitle）。
+   * partialText/partialThinking；任务卡 pending 映射经 manager.pendingChildrenByTitle 读取）。
    */
     readonly unitView: SessionStreamUnitView | null;
     /**
@@ -243,7 +243,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     const scroll = useChatTabScrollCache({projectId, sessionId});
 
     // ===== 单元投影 + 消息面订阅（subscribe + useEffect + sync 模式） =====
-    // 当前会话的运行态唯一事实源：水合未完成 / 无单元为 null。事件同步总线
+    // 当前会话的运行态唯一事实源：无单元为 null。事件同步总线
     // 保证 manager 订阅先于 UI 建立——UI 侧同名事件回调执行时投影已更新。
     // 消息面（Step 7 收口）单一来源 manager：readMessagesSnapshot 有单元走
     // 投影、无单元走 idle 视图，Provider 不再持有第二套消息 state。
@@ -266,8 +266,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
         } else if (
             unitView?.status === 'starting' ||
             unitView?.status === 'running' ||
-            unitView?.status === 'finished' ||
-            unitView?.status === 'interrupted'
+            unitView?.status === 'finished'
         ) {
             setLastRunFailed(false);
         }
@@ -345,7 +344,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     }, [manager, sessionId, scope.chatSubview, transcriptReadyEpoch, hasUnit]);
 
     // ===== 消息面（单一来源 manager，Step 7 收口） =====
-    // readMessagesSnapshot：有单元（含宽限中的 settled / 水合的 interrupted）
+    // readMessagesSnapshot：有单元（含宽限中的 settled）
     // 走投影，无单元（非运行态会话）走 idle 视图；单元销毁时 manager 已把
     // 投影消息面交接进 idle，屏幕侧无迁移沿要补偿。
     const chatMessages = useMemo(
@@ -359,16 +358,8 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
     // 投影、无单元走 idle），推导随消息面即时更新。
     const composerSendState = useMemo(() => {
         const lastVisibleMessage = ComposerSendState.findLastVisibleMessage(chatMessages);
-        const derived = ComposerSendState.derive(lastVisibleMessage, Container.get('chat').isPlainUserText, lastRunFailed);
-        // 中断现场解锁输入：被杀 run 的尾部 user 消息是「没回完」的历史现场，
-        // 不是「等待回复中」。partial 非空的中断由流式行投影呈现（单元
-        // `streamRows` → 宿主快照）；partial 为空的（首字前被杀）没有任何可呈现
-        // 内容，锁死将无出口；再发消息会替换吸收中断单元，是合法操作。
-        if (unitView?.status === 'interrupted') {
-            return {...derived, lastMessageIsPlainUserText: false};
-        }
-        return derived;
-    }, [chatMessages, unitView?.status, lastRunFailed]);
+        return ComposerSendState.derive(lastVisibleMessage, Container.get('chat').isPlainUserText, lastRunFailed);
+    }, [chatMessages, lastRunFailed]);
 
     const onLoadOlderMessages = useCallback(() => {
         if (sessionId != null) {
@@ -476,7 +467,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             setMessageEditPrompt,
             chatRichTextEnabled,
             pendingSubagentSessions:
-                unitView?.pendingChildrenByTitle ?? EMPTY_PENDING_SUBAGENT_SESSIONS,
+                sessionId != null ? manager.pendingChildrenByTitle(sessionId) : EMPTY_PENDING_SUBAGENT_SESSIONS,
             richRenderEpoch,
             webMenuCloseSignal,
             webMenuOpen,

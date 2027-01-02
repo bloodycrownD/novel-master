@@ -19,10 +19,9 @@ type SessionUpdateChanges = Parameters<CoreSessionPort['updateByParams']>[0];
 type SessionQueryParams = Parameters<CoreSessionPort['queryByParams']>[0];
 type SessionDeleteParams = Parameters<CoreSessionPort['deleteByParams']>[0];
 
-/** 会话运行活动的快照：在生成和被打断的会话 id，以及运行状态变化的订阅。 */
+/** 会话运行活动的快照：在生成的会话 id，以及运行状态变化的订阅。 */
 export type SessionsActivity = {
     activeIds: ReadonlySet<string>;
-    interruptedIds: ReadonlySet<string>;
     subscribe: (listener: () => void) => () => void;
 };
 
@@ -72,7 +71,6 @@ export class SessionService implements CoreSessionPort {
     activity(): SessionsActivity {
         return {
             activeIds: new Set(this.sessionStreamUnitManager.activeSessionIds()),
-            interruptedIds: new Set(this.sessionStreamUnitManager.interruptedSessionIds()),
             subscribe: listener => this.sessionStreamUnitManager.subscribe(listener),
         };
     }

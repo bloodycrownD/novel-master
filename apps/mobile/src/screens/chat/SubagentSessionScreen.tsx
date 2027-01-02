@@ -11,7 +11,7 @@
  * useSessionBatch + useRunResumeProbe + 内联注入），改为订阅同一
  * SessionStreamUnitManager：子会话 run 的事件由 manager 的消费型单元落点
  * 承接（RUN_STARTED 到达时 lazy 建立），本页只做——
- * - 订阅子会话的单元投影（运行态视图：流式/停止按钮/中断现场）；
+ * - 订阅子会话的单元投影（运行态视图：流式/停止按钮）；
  * - 把自己的 webview 句柄 attach 进 manager（单元的单一注入实现自动补齐
  *   重进 partial——与本页旧的内联注入版语义一致，实现只剩单元一份）；
  * - 消息面：有单元走投影，无单元（run 已结束且单元出表）本地回源。
@@ -28,7 +28,7 @@ import {
 } from '@react-navigation/native';
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import type { SkillToolRef } from "@novel-master/core/model/chat";
-import {ChatStreamMetricsBarLive, SettledMetrics} from '@/components/chat/ChatStreamMetricsBarLive';
+import {ChatStreamMetricsBarLive} from '@/components/chat/ChatStreamMetricsBarLive';
 import {ChatConversationWebView} from '@/components/chat/ChatConversationWebView';
 import {AppToast} from '@/lib/app-toast';
 import {VfsRoots} from '@novel-master/core/model/vfs';
@@ -105,7 +105,7 @@ export function SubagentSessionScreen() {
         return manager.subscribe(sync);
     }, [manager, sessionId]);
 
-    // 消息面：有单元（消费型/interrupted/宽限中的 settled）走单元管线水合，
+    // 消息面：有单元（消费型/宽限中的 settled）走单元管线水合，
     // 无单元本地回源（run 早已结束且单元出表的兜底）。
     const hasUnit = unitView != null;
     useEffect(() => {
@@ -302,27 +302,11 @@ export function SubagentSessionScreen() {
     const hasUnitRowIds = unitRowIds != null && unitRowIds.size > 0;
     const fallbackRowIds = viewRowIds ?? EMPTY_STREAM_ROW_IDS;
     const streamRowIds = hasUnitRowIds ? unitRowIds : fallbackRowIds;
-    // 中断态只有一处标识（cr-fix-spec mobile-metrics/C-4）：指标条已能显示
-    // 中断现场（终态快照带可显示指标 → 条上「已中断」徽标）时不重复渲染
-    // 屏级横幅；指标条不可见（起点与指标皆无）才由横幅兜底可感知性。
-    const interrupted = status === 'interrupted';
-    const hasMetrics = unitView != null && SettledMetrics.hasVisible(unitView);
-    const showInterrupted = interrupted && sessionId != null && !hasMetrics;
-
     return (
         <View style={styles.root}>
-            {showInterrupted ? (
-                // 中断现场的正面标识（Step 7，与主屏指标条同语义）：轻量文本行，
-                // 复用既有视觉 token，不动 webview 协议。
-                <View style={styles.interruptedBanner}>
-                    <Text style={styles.interruptedText}>
-                        {coreT({key: "ui.transcript.tool_status.interrupted"})}
-                    </Text>
-                </View>
-            ) : null}
             {/* 指标条与主会话同构（stream-metrics-tokens）：子会话 run 由 manager 的
-          消费型单元承接，数据源同为「单元快照 / settled 投影」双源，故直接复用
-          主会话那套组件——活跃期显示实时速率，终态显示收尾冻结的末值速率。
+          消费型单元承接，数据源为单元快照，故直接复用主会话那套组件——活跃期显示
+          实时速率，终态显示收尾冻结的末值速率（重启后为空）。
           metric-detail-sheet：点击弹用量详情 sheet（数据按子会话自身 sessionId
           统计）；占用行读数由 sheet 按 sessionId 自取 contextUsage（T-MS1），
           子会话屏与主屏一样能显示占用。 */}
@@ -343,7 +327,7 @@ export function SubagentSessionScreen() {
                     streamingRows={TranscriptStreamProjection.buildStreamingRows(unitView)}
                     streamRowIds={streamRowIds}
                     // 孙任务 pending 卡的 title→child 映射：不传则子会话屏内的新建孙任务卡执行中不可点
-                    pendingSubagentSessions={unitView?.pendingChildrenByTitle}
+                    pendingSubagentSessions={sessionId != null ? manager.pendingChildrenByTitle(sessionId) : undefined}
                     flags={flags}
                     agentRunning={agentRunning}
                     uiRunning={agentRunning}

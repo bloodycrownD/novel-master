@@ -7,24 +7,22 @@
  * 本模块不再持有本地实现，文案统一经 core 的 `StreamMetricsLine.build`
  * （内部调用 core 的 `StreamMetricsLine.formatElapsed`）生成。
  */
-import {type StreamTokenSource} from '@novel-master/core/model/session-run-state';
+import {type TokenCountSource} from '@/lib/model/chat/stream-token-source';
 import {StreamMetricsLine} from '@novel-master/core/model/chat';
 import {coreT} from '@/lib/utils/i18n/core';
 
 /**
  * token 计数来源：usage=基线来自事件真值（run 级累计），读值=基线+增量；
- * heuristic=基线为 0 的纯估算。
- *
- * 复用 core 的中立类型（别名，不再本地重声明联合字面量）——新增来源时
- * 单点改 core，消费端不会漏改。
+ * heuristic=基线为 0 的纯估算。纯数据联合归 mobile 的 model 层，不依赖 core
+ * 已退役的会话运行状态模型。
  */
-type AgentStreamTokenSource = StreamTokenSource;
+type AgentTokenCountSource = TokenCountSource;
 
 /** 指标快照：历时与 token 计数（文案消费的最小集）。 */
 type AgentStreamMetricsSnapshot = {
     readonly elapsedMs: number;
     readonly completionTokens: number;
-    readonly tokenSource: AgentStreamTokenSource;
+    readonly tokenSource: AgentTokenCountSource;
 };
 
 export type AgentStreamMetricsView = AgentStreamMetricsSnapshot & {

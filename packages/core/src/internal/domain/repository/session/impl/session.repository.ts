@@ -10,7 +10,6 @@ import { Coerce } from "@/api/common/util/coerce.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Session } from "@/api/model/session/session.js";
-import type { SessionRunState } from "@/api/model/session-run-state/session-run-state.js";
 import { BaseRepository } from "../../common/base.repository.js";
 import type { SessionQuery } from "@/internal/domain/model/session/session.js";
 import type { SessionChanges, SessionFilter, SessionPort, SessionUpdateFilter } from "../port/session.port.js";
@@ -18,37 +17,6 @@ import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mappe
 
 class SessionRow {
     static toSession(row: Row): Session {
-        let runState: SessionRunState | null = null;
-        if (row.run_state != null && row.run_state !== "") {
-            try {
-                const parsed: unknown = JSON.parse(String(row.run_state));
-                if (parsed != null && typeof parsed === "object") {
-                    const value = parsed as Record<string, unknown>;
-                    if (value.status === "starting" || value.status === "running" || value.status === "settled") {
-                        const numberOrZero = (input: unknown): number => typeof input === "number" && Number.isFinite(input) ? input : 0;
-                        let finalRate: string | null | undefined;
-                        if (typeof value.finalRate === "string") {
-                            finalRate = value.finalRate;
-                        } else if (value.finalRate === null) {
-                            finalRate = null;
-                        }
-                        runState = {
-                            status: value.status,
-                            runId: typeof value.runId === "string" ? value.runId : "",
-                            startedAtMs: numberOrZero(value.startedAtMs),
-                            textChars: numberOrZero(value.textChars),
-                            thinkingChars: numberOrZero(value.thinkingChars),
-                            completionTokens: numberOrZero(value.completionTokens),
-                            tokenSource: value.tokenSource === "usage" ? "usage" : "heuristic",
-                            updatedAtMs: numberOrZero(value.updatedAtMs),
-                            ...(finalRate !== undefined ? { finalRate } : {}),
-                        };
-                    }
-                }
-            } catch {
-                runState = null;
-            }
-        }
         return new Session({
             id: String(row.id),
             projectId: String(row.project_id),
@@ -59,15 +27,7 @@ class SessionRow {
             deletedAtMs: row.deleted_at_ms == null ? null : Number(row.deleted_at_ms),
             agentId: Coerce.nullableText(row.agent_id),
             modelId: Coerce.nullableText(row.model_id),
-            runState,
         });
-    }
-
-    static encodeRunState(runState: SessionRunState | null | undefined): string | null | undefined {
-        if (runState === undefined) {
-            return undefined;
-        }
-        return runState == null ? null : JSON.stringify(runState);
     }
 }
 
@@ -79,7 +39,6 @@ class SessionQueryParams {
     readonly projectIds: SessionQuery["projectIds"];
     readonly parentSessionId: SessionQuery["parentSessionId"];
     readonly deleted: SessionQuery["deleted"];
-    readonly runStatuses: SessionQuery["runStatuses"];
 
     constructor(query: SessionQuery) {
         this.id = query.id;
@@ -88,7 +47,6 @@ class SessionQueryParams {
         this.projectIds = query.projectIds;
         this.parentSessionId = query.parentSessionId;
         this.deleted = query.deleted;
-        this.runStatuses = query.runStatuses;
     }
 }
 
@@ -101,7 +59,6 @@ class SessionUpdateParams {
     readonly modelId: SessionChanges["modelId"];
     readonly deletedAtMs: SessionChanges["deletedAtMs"];
     readonly updatedAtMs: SessionChanges["updatedAtMs"];
-    readonly runState: string | null | undefined;
     readonly deleted: SessionUpdateFilter["deleted"];
 
     constructor(id: string | undefined, ids: readonly string[] | undefined, changes: SessionChanges, filter?: SessionUpdateFilter) {
@@ -112,13 +69,12 @@ class SessionUpdateParams {
         this.modelId = changes.modelId;
         this.deletedAtMs = changes.deletedAtMs;
         this.updatedAtMs = changes.updatedAtMs;
-        this.runState = SessionRow.encodeRunState(changes.runState);
         this.deleted = filter?.deleted;
     }
 }
 
 function hasChanges(changes: SessionChanges): boolean {
-    return changes.title !== undefined || changes.agentId !== undefined || changes.modelId !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined || changes.runState !== undefined;
+    return changes.title !== undefined || changes.agentId !== undefined || changes.modelId !== undefined || changes.deletedAtMs !== undefined || changes.updatedAtMs !== undefined;
 }
 
 /** TDBC-backed `chat_session` repository. */
@@ -160,7 +116,6 @@ export class SessionRepository extends BaseRepository implements SessionPort {
             deletedAtMs: session.deletedAtMs,
             agentId: session.agentId,
             modelId: session.modelId,
-            runState: SessionRow.encodeRunState(session.runState),
         });
         return Result.ok(undefined);
     }

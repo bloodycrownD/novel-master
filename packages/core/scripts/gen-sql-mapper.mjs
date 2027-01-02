@@ -73,6 +73,7 @@ const NAMESPACE_TARGETS = {
     schema_migrations: "internal/generated/migration",
     bootstrap_probe: "internal/generated/migration",
     session_final_rate_fold_v1: "internal/generated/migration",
+    session_run_state_legacy: "internal/generated/migration",
     skill_register_migration: "internal/generated/migration",
     vfs_unified_path_migration: "internal/generated/migration",
     vfs_revision_path_version_v1: "internal/generated/migration",

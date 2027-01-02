@@ -341,6 +341,7 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         // 落地权判据：在途槽里还是这一轮（中途没被别的会话/参数的轮次顶掉）。
         const isCurrentRound = () => refreshChatMetaInflightRef.current?.round === round;
         // 一轮 meta 装载：读当前模型可用性 + 拉会话 agent meta 并写状态（身份闸过滤旧轮落地）。
+        // nm-style: keep-local — 身份闸 + 失败清场 + 状态落地整条链，内联会把 metaRefreshImpl 撑到跨行难读
         const loadAndApplyChatMeta = async (): Promise<void> => {
             // getCurrentModelId 与 loadChatAgentMeta 互不依赖（后者只需
             // projectId/sessionId），并行发起；两路赋值顺序保持
@@ -676,7 +677,6 @@ export function useChatTabScope({appUi, projectId, sessionId, setCurrentProject,
         projects,
         sessions: sessionList.sessions,
         activeIds: sessionList.activeIds,
-        interruptedIds: sessionList.interruptedIds,
         currentProject,
         currentSession,
         sessionListPanel: panel,

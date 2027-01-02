@@ -13,20 +13,6 @@ export const subagentSessionStyles = StyleSheet.create(theme => ({
         padding: theme.spaceXxl,
     },
     emptyText: {color: theme.textSecondary},
-    interruptedBanner: {
-        alignSelf: 'center',
-        marginTop: theme.spaceSm,
-        paddingHorizontal: theme.spaceMd,
-        paddingVertical: theme.spaceXs,
-        borderRadius: theme.radiusSm,
-        borderWidth: 1,
-        borderColor: theme.danger,
-    },
-    interruptedText: {
-        fontSize: theme.fontSm,
-        fontWeight: '600',
-        color: theme.danger,
-    },
     stopBtn: {
         position: 'absolute',
         right: theme.spaceLg,

@@ -28,7 +28,6 @@ const STATUS_META: Record<ToolCallView['status'], {label: string; tone: 'primary
     success: {label: coreT({key: "ui.transcript.tool_status.success"}), tone: 'primary'},
     error: {label: coreT({key: "ui.transcript.tool_status.error"}), tone: 'danger'},
     pending: {label: coreT({key: "ui.transcript.tool_status.pending"}), tone: 'textSecondary'},
-    interrupted: {label: coreT({key: "ui.transcript.tool_status.interrupted"}), tone: 'textSecondary'},
 };
 
 export function ToolCallCard({tool, showFullParams, groupItem = false, onOpenFile, onOpenSubagentSession, onOpenSkillDetail}: Props) {

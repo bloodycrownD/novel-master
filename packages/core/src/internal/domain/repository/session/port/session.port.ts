@@ -8,7 +8,6 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 import type { Session } from "@/api/model/session/session.js";
 import type { SessionQuery } from "@/internal/domain/model/session/session.js";
-import type { SessionRunState } from "@/api/model/session-run-state/session-run-state.js";
 
 /** 按 id 查询时附带的过滤条件（id 由 queryById 的第一个参数给出）。 */
 export type SessionFilter = Omit<SessionQuery, "id" | "ids">;
@@ -20,8 +19,6 @@ export interface SessionChanges {
     modelId?: string | null;
     deletedAtMs?: number;
     updatedAtMs?: number;
-    /** 本次/上次运行状态快照；传 null 清空。写入只改 run_state 列，不碰 updated_at_ms。 */
-    runState?: SessionRunState | null;
 }
 
 /** 更新的条件参数：deleted 与查询同义，false 只改未删除行，true 只改已删除行。 */

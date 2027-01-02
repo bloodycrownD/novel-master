@@ -9,6 +9,7 @@
  */
 
 import { Session } from "@/api/model/session/session.js";
+import type { SessionView } from "@/api/model/session/session.js";
 import type { SessionRef } from "@/api/model/events/event-types.js";
 import type { SessionQueryParams, SessionUpdateChanges, SessionDeleteParams } from "@/internal/domain/model/session/session.js";
 import { AppError } from "@/api/common/errors/app-error.js";
@@ -23,6 +24,7 @@ export class SessionManager extends BaseManager {
     protected readonly row = "sessionManager";
 
     private get sessionRepository() { return this.container.get("sessionRepository"); }
+    private get sessionRunRepository() { return this.container.get("sessionRunRepository"); }
     private get projectRepository() { return this.container.get("projectRepository"); }
     private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
     private get agentManager() { return this.container.get("agentManager"); }
@@ -32,12 +34,24 @@ export class SessionManager extends BaseManager {
     // nm-style: keep-public — 事务回调内必须经 self 取事务连接实例（临时准则 3.11），不内联。
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
 
-    async queryByParams(params: SessionQueryParams): Promise<Result<Session[], AppError>> {
-        return this.sessionRepository.queryByParams({ ...params, deleted: false });
+    async queryByParams(params: SessionQueryParams): Promise<Result<SessionView[], AppError>> {
+        const listedSessions = await this.sessionRepository.queryByParams({ ...params, deleted: false });
+        if (!listedSessions.ok) {
+            return Result.err(listedSessions.error);
+        }
+        const running = this.sessionRunRepository.queryStatusByIds(listedSessions.value.map((session) => session.id));
+        return Result.ok(listedSessions.value.map((session, index) => ({ ...session, running: running[index] })));
     }
 
-    async queryById(id: string): Promise<Result<Session | null, AppError>> {
-        return this.sessionRepository.queryById(id, { deleted: false });
+    async queryById(id: string): Promise<Result<SessionView | null, AppError>> {
+        const found = await this.sessionRepository.queryById(id, { deleted: false });
+        if (!found.ok) {
+            return Result.err(found.error);
+        }
+        if (found.value == null) {
+            return Result.ok(null);
+        }
+        return Result.ok({ ...found.value, running: this.sessionRunRepository.queryStatusByIds([id])[0] });
     }
 
     /**
@@ -125,7 +139,7 @@ export class SessionManager extends BaseManager {
 
     /** 改会话行上的列：给了哪个字段就改哪个。 */
     async updateByParams(changes: SessionUpdateChanges): Promise<Result<Session, AppError>> {
-        const { id, title, agentId, modelId, runState } = changes;
+        const { id, title, agentId, modelId } = changes;
         const row: SessionChanges = {};
         if (title != null) {
             row.title = title.trim();
@@ -141,10 +155,6 @@ export class SessionManager extends BaseManager {
         if (modelId !== undefined) {
             row.modelId = modelId;
             row.updatedAtMs = Date.now();
-        }
-        // 运行状态只写 run_state 列：不刷新 updated_at_ms，不参与会话列表排序。
-        if (runState !== undefined) {
-            row.runState = runState;
         }
         const updated = await this.sessionRepository.updateById(id, row, { deleted: false });
         if (!updated.ok) {
@@ -192,14 +202,13 @@ export class SessionManager extends BaseManager {
                     }
                     queue.push(...children.value.map((session) => session.id));
                 }
-                const activeSessions = await sessionRepository.queryByParams({ ids: treeIds, deleted: false, runStatuses: ["starting", "running"] });
-                if (!activeSessions.ok) {
-                    return Result.err(activeSessions.error);
+                const aliveSessions = await sessionRepository.queryByParams({ ids: treeIds, deleted: false });
+                if (!aliveSessions.ok) {
+                    return Result.err(aliveSessions.error);
                 }
-                const busyId = activeSessions.value[0]?.id;
-                if (busyId == null) {
-                    // 同一次更新把 run_state 清空：已删会话不残留运行状态（重启水合只扫未删行，清掉更干净）。
-                    const marked = await sessionRepository.updateByIds(treeIds, { deletedAtMs: Date.now(), runState: null }, { deleted: false });
+                const busyIndex = self.sessionRunRepository.queryStatusByIds(aliveSessions.value.map((session) => session.id)).indexOf(true);
+                if (busyIndex < 0) {
+                    const marked = await sessionRepository.updateByIds(treeIds, { deletedAtMs: Date.now() }, { deleted: false });
                     if (!marked.ok) {
                         return Result.err(marked.error);
                     }
@@ -215,7 +224,7 @@ export class SessionManager extends BaseManager {
                     }
                     return Result.ok(tree);
                 }
-                    return Result.err(new AppError("SESSION_BUSY", { detail: `session still generating: ${busyId}`, id: busyId }));
+                    return Result.err(new AppError("SESSION_BUSY", { detail: `session still generating: ${aliveSessions.value[busyIndex].id}`, id: aliveSessions.value[busyIndex].id }));
             });
         }
         return Result.ok([]);

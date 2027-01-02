@@ -91,14 +91,14 @@ export async function startMobileApp(p: StartMobileAppParams): Promise<Result<Ap
     // 装配契约（§4.2 步骤 4，裁决 3/5）：runtime 创建完成后实例化 Manager 并挂到
     // runtime 上（Manager 生命周期跟随 runtime；UI 桥由界面装配壳在 ready 后注入）。
     // 服务依赖（eventBus / runRepository / sessions / projects / messages / runAgentTurn /
-    // notifications）与原构造 params 五件（runStateService / tokenEstimatorFactory /
-    // yieldQuantum / settledGraceMs / maxSettledUnits）随对象装配拍板②与构造参数整改
-    // 全部改类内取值属性（Container.get 登记行 runStateService / tokenEstimatorFactory /
-    // streamUnitTuning + CoreServices.get 核心行 agentActivity），构造零参、组装根零注入。
+    // notifications）与原构造 params（tokenEstimatorFactory / yieldQuantum / settledGraceMs /
+    // maxSettledUnits）随对象装配拍板②与构造参数整改全部改类内取值属性
+    // （Container.get 登记行 tokenEstimatorFactory / streamUnitTuning + CoreServices.get
+    // 核心行 agentActivity），构造零参、组装根零注入。
     const runtime: MobileNovelMasterRuntime = Object.assign(rt, {
-        // 构造参数整改：SessionStreamUnitManager 构造函数清空——run 状态持久层 /
-        // tokenEstimatorFactory / 三个调优旋钮改经登记行 runStateService /
-        // tokenEstimatorFactory / streamUnitTuning 自取（登记表见 lib/container/index.ts）。
+        // 构造参数整改：SessionStreamUnitManager 构造函数清空——tokenEstimatorFactory /
+        // 三个调优旋钮改经登记行 tokenEstimatorFactory / streamUnitTuning 自取
+        // （登记表见 lib/container/index.ts）。
         sessionStreamUnitManager: new SessionStreamUnitManager(),
     });
     // manager 条目补登（§4.2 步骤 5）：install 只灌底层条目，manager 由组装根 register。

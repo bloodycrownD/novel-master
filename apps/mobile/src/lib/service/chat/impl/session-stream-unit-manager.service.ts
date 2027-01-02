@@ -6,8 +6,8 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  * 以 agent-run-manager.service.ts 为模板原样吸收其契约（Step 2；旧文件的
  * 拆除与调用方接线分别在 Step 7 / Step 6 完成）：
  * - per-session 门禁：该会话存在 starting|running 状态的单元，或核心登记表
- *   queryRun(sessionId) 非空（登记表唯一真相：提交即在途）；settled 单元（interrupted/finished/failed，
- *   含宽限中）不阻塞新 run——interrupted 单元在 startRun 时被替换/吸收（删旧
+ *   queryRun(sessionId) 非空（登记表唯一真相：提交即在途）；settled 单元（finished/failed，
+ *   含宽限中）不阻塞新 run——旧单元在 startRun 时被替换/吸收（删旧
  *   建新：run_id 更新、状态机回 starting、partial/注入标记与 metrics 随新
  *   单元天然重置），不产生双单元并存；
  * - 全局 refcount 收口：increment 在 startRun 受理路径同步执行，decrement
@@ -28,9 +28,8 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  *
  * 相对模板的新增面（单元化）：units 注册表（LRU 上限
  * SESSION_STREAM_MAX_SETTLED_UNITS，超限淘汰最旧 settled 单元）、settled 宽限
- * 销毁、投影订阅 API subscribe(listener) + snapshot(sessionId)、hydrated
- * 标志位（水合前投影 null——水合流程在 Step 5 填实，本节点 manager 构造
- * 后由装配方/测试显式调 markHydrated）。runtime 装配接线在 Step 6。
+ * 销毁、投影订阅 API subscribe(listener) + snapshot(sessionId)。
+ * runtime 装配接线在 Step 6。
  *
  * Step 3 新增：流式事件订阅（TEXT/THINKING_DELTA、STEP_COMMITTED）按
  * sessionId 路由进单元管线（delta 累积/step 边界/缓冲/注入/指标归单元
@@ -41,13 +40,10 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  * 含缓存命中/回源语义）/loadOlderSessionMessages（分页）/requestForceSnapshot
  * （force 快照直发驱动）；messages 以窄口透传进单元（构造处原样传入即可）。
  *
- * Step 5 新增（重构后形态）：run 态持久化收口核心回合管理器与会话仓储
- * ——受理/运行/收尾状态由 core 写入会话行 `run_state`，半截正文与思考落
- * 消息表流式 assistant 行；本 manager 只维护内存投影与 settled 投影（常驻
- * map，供「上次生成」跨重启读取），末值速率随会话行 run_state.finalRate 持久化；重启水合
- * （hydrate，单飞幂等）扫会话行 starting/running 建 interrupted 单元（半截
- * 正文读最后一条 assistant 行）、扫 settled 行回填投影；forgetSession 只清
- * 内存现场（会话行由 core 删除事务清理）。
+ * 运行状态只在内存：受理/运行/收尾由核心回合管理器内存登记表回答，半截正文
+ * 与思考落消息表流式 assistant 行，重启后按普通历史消息显示；端上不再有
+ * 重启水合、中断单元与跨重启的「上次生成」/末速读取。会话的消息流首次加载时
+ * 从最后一条 assistant 行还原任务卡 pending 映射。
  *
  * Step 6 新增（屏幕订阅接线的消费面与缺口补全）：
  * - 消费型单元：RUN_STARTED 到达时该会话无单元（subagent 子会话 run）即
@@ -104,7 +100,6 @@ import type {EventSubscription} from '@novel-master/core/common';
 import type {UserInput} from '@novel-master/core/model/agent';
 import {CoreServices, type CoreRows} from '@novel-master/core/registry';
 import type {AgentActivityService} from '@novel-master/core/service/agent';
-import {StreamFinalRate} from '@novel-master/core/model/chat';
 import {ToolResultViews} from '@novel-master/core/model/chat/presentation/tool-result-view';
 import {Container} from '@/lib/container';
 import {SessionStreamUnit, SESSION_STREAM_MESSAGES_PAGE_SIZE, STREAM_ROW_IDS_LIMIT} from './session-stream-unit';
@@ -121,7 +116,7 @@ import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {coreT} from '@/lib/utils/i18n/core';
 
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
-import type {IdleMessageView, IdleMessageViewEntry, SessionStreamPrefBridge, SessionStreamScopeBridge, SessionStreamSettledProjection, SessionStreamStartOptions, SessionStreamStartResult, SessionStreamTokenEstimatorFactory, SessionStreamUiBridge, SessionStreamUnitTuning, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
+import type {IdleMessageView, IdleMessageViewEntry, SessionStreamPrefBridge, SessionStreamScopeBridge, SessionStreamStartOptions, SessionStreamStartResult, SessionStreamTokenEstimatorFactory, SessionStreamUiBridge, SessionStreamUnitTuning, SessionStreamUnitView, SessionStreamWebviewHandle} from '../port/session-stream-unit-manager.port';
 import type {SessionStreamUnitManager as SessionStreamUnitManagerPort} from '../port/session-stream-unit-manager.port';
 
 /**
@@ -159,6 +154,8 @@ const SESSION_STREAM_MAX_MESSAGE_VIEWS = 500;
 
 /** 空接管映射共享实例（idle 视图缺省值；避免每次新建空 Map 打穿引用比较）。 */
 const EMPTY_STREAM_ROW_IDS: ReadonlyMap<string, string> = new Map();
+/** 空任务卡 pending 映射共享实例。 */
+const EMPTY_PENDING_CHILDREN: ReadonlyMap<string, string> = new Map();
 
 /**
  * idle 上翻的在途态。**不参与 LRU 淘汰**（与 `units` 的
@@ -238,11 +235,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     private readonly consumptiveSessions = new Set<string>();
 
     // 构造参数整改（负责人 2026-12-13 口径）：构造函数清空（行 sessionStreamUnitManager
-    // 由组装根 register 补登）。原构造 params 五件处置：run 状态持久层随「会话行
-    // run_state + 核心回合管理器」方案整体删除，不再有消费方；tokenEstimatorFactory
-    // 与三个调优旋钮（yieldQuantum / settledGraceMs / maxSettledUnits）改经登记行
-    // tokenEstimatorFactory / streamUnitTuning 取值属性，测试经 register 换替身或旋钮，
-    // 不往构造函数里塞。
+    // 由组装根 register 补登）。tokenEstimatorFactory 与三个调优旋钮（yieldQuantum /
+    // settledGraceMs / maxSettledUnits）改经登记行 tokenEstimatorFactory /
+    // streamUnitTuning 取值属性，测试经 register 换替身或旋钮，不往构造函数里塞。
     /** 调优旋钮配置（登记行 streamUnitTuning；行体给生产缺省值）。 */
     private get tuning(): SessionStreamUnitTuning {
         return Container.get('streamUnitTuning');
@@ -252,10 +247,12 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         return sessionId => Container.get('tokenEstimatorFactory').createForSession(sessionId);
     }
 
-    /** settled 投影常驻 map（独立于单元生命周期，见接口注释）。挂 500 LRU 防无界增长。 */
-    private readonly settledProjections: LruMap<SessionStreamSettledProjection> = ScopeKeyCache.createLruMap(SESSION_STREAM_MAX_MESSAGE_VIEWS);
-    /** 无单元会话的消息面（Step 7 收口：idle 会话 tail/分页的落点）。同样挂 500 LRU。 */
+    /** 无单元会话的消息面（Step 7 收口：idle 会话 tail/分页的落点）。挂 500 LRU。 */
     private readonly idleMessageViews: LruMap<IdleMessageViewEntry> = ScopeKeyCache.createLruMap(SESSION_STREAM_MAX_MESSAGE_VIEWS);
+    /** 无单元会话首次加载消息流时还原的任务卡 pending 映射（有单元时优先用单元投影）。 */
+    private readonly idlePendingChildren = new Map<string, ReadonlyMap<string, string>>();
+    /** 已经执行过首次加载任务卡映射还原的会话集合（同会话只还原一次）。 */
+    private readonly pendingChildrenRestored = new Set<string>();
     /**
    * idle 上翻的 in-flight 表（**不参与 LRU 淘汰**）：sessionId → 在途态。
    *
@@ -268,8 +265,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 合并并重新 set 回 LRU。
    */
     private readonly idleLoadingMore = new Map<string, IdleOlderLoadInFlight>();
-    /** 水合流程的单飞 promise（构造 kick 一次；hydrate 幂等复用）。 */
-    private hydratePromise: Promise<void> | null = null;
 
     private uiBridge: SessionStreamUiBridge | undefined;
     private prefBridge: SessionStreamPrefBridge | undefined;
@@ -283,7 +278,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     /** 前台回焦触发校准的 AppState 订阅（dispose 时退订）。 */
     private calibrationAppStateSub: {remove(): void} | undefined;
     private disposed = false;
-    private hydratedValue = false;
 
     /**
    * tool-use 事件路由（arrow 属性：eventBus 直接持引用，需要稳定 this；
@@ -311,9 +305,8 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         // 全量订阅 run 生命周期事件（不经 UI 面板过滤）与流式事件（Step 3）：
         // 按 sessionId 路由进对应单元的管线方法——无单元（子会话 run / 旧连接
         // 残留）自然落空。delta 高频不触发投影通知，通知由单元的 apply 节拍
-        // （64ms）回调 onProjectionChanged 驱动；运行状态的持久化由核心回合管理器
-        // 负责，端上只维护内存投影（settled / interrupted 单元的陈旧 delta 被
-        // ingest 守卫拦截）。
+        // （64ms）回调 onProjectionChanged 驱动；运行状态只由核心回合管理器内存
+        // 登记表回答，端上只维护内存投影（settled 单元的陈旧 delta 被 ingest 守卫拦截）。
         const bus = this.eventBus;
         this.subscriptions = [
             // RUN_STARTED 只做单元状态迁移与 runId 回填，不碰 refcount。
@@ -324,7 +317,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                     // Step 6 消费型单元：非本 manager 发起的 run（subagent 子会话 run）。
                     // 子会话屏订阅 manager 取投影/注入，需要子会话 run 有单元落点；
                     // 该类单元不占 refcount（refcount 归属发起方 run 的 startRun）、
-                    // 不写持久层（会话行 run_state 只记录经 startRun 发起的 run）。
+                    // 不发完成通知（这些语义只覆盖经 startRun 发起的 run）。
                     unit = this.adoptConsumptiveUnit(sessionId, projectId);
                 }
                 if (!unit.markRunning(payload.runId)) {
@@ -357,8 +350,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                     });
                 }
                 if (!this.consumptiveSessions.has(sessionId)) {
-                    // 运行状态由核心回合管理器随事件维护并落会话行 run_state；端上只做
-                    // 「运行开始」回调，消费型单元跳过。
+                    // 端上只做「运行开始」回调，消费型单元跳过。
                     this.onStarteds.get(sessionId)?.();
                 }
                 this.notifyChanged();
@@ -484,7 +476,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             activeSessionIds: () => this.listCalibratableSessionIds(),
             isRunRegistered: sessionId => this.runRepository.queryRun(sessionId) != null,
             // 校准收尾（终态事件丢失的兜底）：走与 FAILED 事件等效的收尾路径——
-            // runId 所有权匹配则 settle('failed')，refcount/持久层/通知/保活照常
+            // runId 所有权匹配则 settle('failed')，refcount/通知/保活照常
             // 收口。经 startRun 发起的 run 的 runAgentTurn promise 挂死场景同样
             // 被覆盖（finally 永不到达时这里是唯一收尾点）。
             onRunLost: sessionId => {
@@ -508,10 +500,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             }
         });
 
-        // 持久化段生产恒启用（原「纯内存模式」死分支随构造参数整改删除），构造即异步 kick 水合（完成前
-        // snapshot 恒 null 的既有语义生效——Step 2 起逐行量子让步分片，忙期不霸占事件
-        // 循环；失败时放行 markHydrated 而非卡死在无 run 态）。
-        void this.hydrate();
     }
 
     /**
@@ -542,285 +530,27 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 
     /**
-   * 水合是否完成（完成前 snapshot 一律 null——会话呈现为无 run）。
-   *
-   * nm-style: keep-public — spec §7.1.3 点名的测试访问器之一（水合时序观测面）。
-   */
-    isHydrated(): boolean {
-        return this.hydratedValue;
-    }
-
-    /**
-   * 标记水合完成（Step 5 的水合流程收尾时调用；本节点无持久层，由装配方/
-   * 测试在 manager 就绪后显式调用）。置位会触发一次投影通知。
-   */
-    markHydrated(): void {
-        if (this.hydratedValue) {
-            return;
-        }
-        this.hydratedValue = true;
-        this.notifyChanged();
-    }
-
-    /**
-   * 重启水合（Step 5）：扫持久层行恢复内存现场，单飞幂等。
-   *
-   * - `status IN (starting,running)` → 逐会话建 interrupted 态单元
-   *   （partial 从消息行恢复、指标/startedAtMs 从 run_state 恢复、任务卡 pendingChildren
-   *   从最后一条 assistant 行的 task 配对结果恢复）；这些单元
-   *   不挂写通 coalescer（run 已死，只读）；水合窗口内已被新 startRun
-   *   受理的会话跳过（新 run 优先于陈旧行）；
-   * - `status = settled` → 回填 settled 投影（sessionId → metrics 快照，
-   *   settledAtMs 以 updated_at_ms 近似），供「上次生成」跨重启读取；
-   * - 完成后 markHydrated（此前 snapshot 恒 null 的既有语义生效）。
-   *
-   * Step 2 起两个逐行循环按量子让步分片（yieldQuantum，缺省 16ms 量子 +
-   * setTimeout(0)）：分片只拉长耗时，markHydrated 时机不变——全有或全无
-   * 语义保持，期间不提前 expose 单元。每个让步点后复查 disposed（分片拉长
-   * 窗口后 dispose 可能落在任意两行之间），命中即中止并直接放行。
-   *
-   * 失败策略：任一步失败则记日志并直接 markHydrated 放行（会话呈现为
-   * 无 run，不阻塞 UI）。
-   *
-   * nm-style: keep-public — runtime 启动唯一水合入口，承载 dispose/幂等/
-   * 量子让步状态机，调用方无法 own 这段生命周期。
-   */
-    hydrate(): Promise<void> {
-        if (this.hydratePromise != null) {
-            return this.hydratePromise;
-        }
-        const run = this.hydrateFromStore();
-        this.hydratePromise = run.catch(err => {
-            log.error('hydrate failed', {err});
-            this.markHydrated();
-        });
-        return this.hydratePromise;
-    }
-
-    /** 水合主体：扫会话行 run_state 恢复内存现场（hydrate 的单飞体；dispose/量子让步语义见 hydrate 注释）。 */
-    private async hydrateFromStore(): Promise<void> {
-        // 中断现场：会话行 run_state.status 为 starting/running 的未删除会话；
-        // 半截正文/思考从该会话最后一条 assistant 消息行读（流式落库行）。
-        const interruptedResult = await this.sessions.queryByParams({ runStatuses: ['starting', 'running'] });
-        if (!interruptedResult.ok) {
-            log.error('hydrate interrupted scan failed', {err: interruptedResult.error});
-            this.markHydrated();
-            return;
-        }
-        if (this.disposed) {
-            // dispose 已发生（慢扫描撞上 runtime 重建）：不再往死 manager 里
-            // 建单元，直接放行。
-            this.markHydrated();
-            return;
-        }
-        for (const session of interruptedResult.value) {
-            // Step 2 水合分片：逐行量子让步（忙期让出事件循环，交互可插队）。
-            // 让步点后必须复查 disposed——分片拉长了水合窗口，dispose 可能落在
-            // 任意两行之间；后续行不再 adopt，直接放行（不卡死在无 run 态）。
-            // 全有或全无语义保持：markHydrated 只在循环收尾调用一次，分片期间
-            // snapshot 恒 null、不提前 expose 单元。
-            await this.tuning.yieldQuantum();
-            if (this.disposed) {
-                this.markHydrated();
-                return;
-            }
-            const state = session.runState;
-            if (state == null) {
-                continue;
-            }
-            const existing = this.units.get(session.id);
-            if (existing != null && this.isActiveUnit(existing)) {
-                // 水合窗口内新受理的 run 优先：不 adopt、不覆盖。
-                continue;
-            }
-            const draftRead = await this.messages.queryByParams({
-                sessionId: session.id,
-                role: 'assistant',
-                hidden: false,
-                descending: true,
-                limit: 1,
-            });
-            if (this.disposed) {
-                this.markHydrated();
-                return;
-            }
-            const assistantMessage = draftRead.ok ? draftRead.value[0] : undefined;
-            const taskUses = (assistantMessage?.content ?? []).filter(
-                (block): block is ToolUseBlock => block.type === 'tool_use' && block.name === 'task',
-            );
-            let toolResults: readonly ToolResultBlock[] = [];
-            if (taskUses.length > 0 && assistantMessage != null) {
-                // tool_result 落在紧随 assistant 的 user 消息行（runner 在工具批次完成后整批
-                // append）；最后一条 assistant 的 task 块若无结果行即为 pending，下面跳过。
-                const resultsRead = await this.messages.queryByParams({
-                    sessionId: session.id,
-                    role: 'user',
-                    fromSeq: assistantMessage.seq + 1,
-                    limit: 1,
-                });
-                if (this.disposed) {
-                    this.markHydrated();
-                    return;
-                }
-                if (!resultsRead.ok) {
-                    log.warn('hydrate task results read failed', {sessionId: session.id, err: resultsRead.error});
-                } else {
-                    for (const message of resultsRead.value) {
-                        for (const block of message.content ?? []) {
-                            if (block.type === 'tool_result') {
-                                toolResults = [...toolResults, block];
-                            }
-                        }
-                    }
-                }
-            }
-            // 再查一次：读消息期间可能新起了 run，不能把它覆盖成 interrupted 单元。
-            const current = this.units.get(session.id);
-            if (current != null && this.isActiveUnit(current)) {
-                continue;
-            }
-            let partialText = '';
-            let partialThinking = '';
-            if (!draftRead.ok) {
-                log.error('hydrate partial read failed', {sessionId: session.id, err: draftRead.error});
-            } else {
-                for (const block of assistantMessage?.content ?? []) {
-                    if (block.type === 'text') {
-                        partialText += block.text;
-                    } else if (block.type === 'thinking') {
-                        partialThinking += block.text;
-                    }
-                }
-            }
-            const pendingChildren: Array<{ readonly childSessionId: string; readonly title: string }> = [];
-            if (toolResults.length > 0) {
-                const resultByUseId = new Map<string, ToolResultBlock>();
-                for (const result of toolResults) {
-                    resultByUseId.set(result.toolUseId, result);
-                }
-                for (const use of taskUses) {
-                    const result = resultByUseId.get(use.id);
-                    if (result == null) {
-                        continue;
-                    }
-                    const childSessionId = ToolResultViews.from(result).subagentSessionId?.trim();
-                    if (childSessionId == null || childSessionId.length === 0) {
-                        continue;
-                    }
-                    // 与 task 工具落库标题、前端任务卡匹配键同口径：description 优先，空则 prompt 前 40 字。
-                    const description = typeof use.input.description === 'string' ? use.input.description.trim() : '';
-                    const prompt = typeof use.input.prompt === 'string' ? use.input.prompt.trim() : '';
-                    const title = description || prompt.slice(0, 40);
-                    if (title.length === 0) {
-                        continue;
-                    }
-                    pendingChildren.push({ childSessionId, title });
-                }
-            }
-            const unit = this.adoptInterruptedUnit(session.id, session.projectId);
-            unit.hydrateFromRunState({
-                runId: state.runId,
-                startedAtMs: state.startedAtMs,
-                settledAtMs: state.updatedAtMs,
-                metrics: {
-                    textChars: state.textChars,
-                    thinkingChars: state.thinkingChars,
-                    completionTokens: state.completionTokens,
-                    tokenSource: state.tokenSource,
-                },
-                partialText,
-                partialThinking,
-                pendingChildren: pendingChildren.map(entry => entry.childSessionId),
-            });
-            for (const entry of pendingChildren) {
-                unit.registerPendingChild(entry.childSessionId, entry.title);
-            }
-        }
-        // settled 行：会话行 run_state.status 为 settled，回填「上次生成」投影。
-        const settledResult = await this.sessions.queryByParams({ runStatuses: ['settled'] });
-        if (!settledResult.ok) {
-            log.error('hydrate settled scan failed', {err: settledResult.error});
-            this.markHydrated();
-            return;
-        }
-        for (const session of settledResult.value) {
-            // settled 回填同款分片让步 + disposed 复查：dispose 已清空的
-            // settledProjections 不再被后续行回填（防死 manager 泄漏条目）。
-            await this.tuning.yieldQuantum();
-            if (this.disposed) {
-                this.markHydrated();
-                return;
-            }
-            const state = session.runState;
-            if (state == null) {
-                continue;
-            }
-            // 冻结末值速率从会话行 run_state.finalRate 读回；快照带 runId 且与行内
-            // runId 不一致（行被新 run 覆盖、字段还留上一轮残留）按缺值省略，不造数。
-            const rateSnapshot = StreamFinalRate.parseSnapshot(state.finalRate);
-            const snapshotRunId = rateSnapshot?.runId;
-            const mismatch = snapshotRunId != null && snapshotRunId !== state.runId;
-            this.settledProjections.set(session.id, {
-                sessionId: session.id,
-                metrics: {
-                    textChars: state.textChars,
-                    thinkingChars: state.thinkingChars,
-                    completionTokens: state.completionTokens,
-                    tokenSource: state.tokenSource,
-                },
-                startedAtMs: state.startedAtMs,
-                settledAtMs: state.updatedAtMs,
-                elapsedMs: Math.max(0, state.updatedAtMs - state.startedAtMs),
-                rateTokensPerSecond: rateSnapshot != null && !mismatch ? rateSnapshot.rate : null,
-            });
-        }
-        this.markHydrated();
-    }
-
-    /**
-   * settled 投影读取（Step 6 指标条消费面）：该会话「上次生成」的冻结
-   * 快照；无收尾记录为 null。运行中单元的实时指标走 snapshot(sessionId)
-   * 的 metrics/startedAtMs（消费方按需合并两源）。
-   *
-   * 水合完成前恒 null（svc/C-1，与 snapshot 恒 null 语义对齐）——否则
-   * 水合分片回填 settled 行期间会读到渐进增长的投影，指标条分批跳变。
-   *
-   * nm-style: keep-public — ChatStreamMetricsBarLive 的「上次生成」读取入口。
-   */
-    // prettier-ignore
-    getSettledProjection(sessionId: string): SessionStreamSettledProjection | null {
-        if (!this.hydratedValue) {
-            return null;
-        }
-        return this.settledProjections.get(sessionId) ?? null;
-    }
-
-    /**
    * 速率读数口（token/秒）：活跃单元给实时滑窗值（暂停期随 nowMs 增长自然
-   * 衰减）；终态单元给收尾冻结的末值（不随 nowMs 衰减）；无单元回落到
-   * settled 投影的冻结末值（水合完成后可读）。
+   * 衰减）；终态单元给收尾冻结的末值（不随 nowMs 衰减）；无单元返回 null
+   * （重启后指标条为空，新一轮从实时事件重新积累）。
    *
    * 活跃但样本不足时返回 null 而不回落上一轮冻结值——否则新一轮首秒会
    * 显示上一轮的速度。
    */
     rateTokensPerSecond(sessionId: string, nowMs: number): number | null {
         const unit = this.units.get(sessionId);
-        if (unit != null) {
-            return StreamUnitStatus.isSettled(unit.getStatus()) ? unit.getFinalRateTokensPerSecond() : unit.getRateTokensPerSecond(nowMs);
-        }
-        if (!this.hydratedValue) {
+        if (unit == null) {
             return null;
         }
-        return this.settledProjections.get(sessionId)?.rateTokensPerSecond ?? null;
+        return StreamUnitStatus.isSettled(unit.getStatus()) ? unit.getFinalRateTokensPerSecond() : unit.getRateTokensPerSecond(nowMs);
     }
 
     /**
-   * 遗忘会话（Step 6 会话删除链路调用）：销毁该会话单元并清 settled 投影。
-   *
-   * 只清内存：会话行 run_state 与流式消息由 core 会话删除事务联动清理
-   * （deleteSessionTree / 项目删除级联），此处不重复写库。活跃单元被
-   * 遗忘时同步 decrement（对齐 dispose 的收口，防 refcount 泄漏）。
-   */
+     * 遗忘会话（Step 6 会话删除链路调用）：销毁该会话单元并清 idle 消息面与还原的任务卡映射。
+     *
+     * 只清内存：流式消息由 core 会话删除事务联动清理（deleteSessionTree / 项目删除级联），
+     * 此处不重复写库。活跃单元被遗忘时同步 decrement（对齐 dispose 的收口，防 refcount 泄漏）。
+     */
     forgetSession(sessionId: string): void {
         // 反查表双向清理：该会话作为父（value 侧）的条目由 removeUnit 内的
         // clearPendingChildIndex 摘；作为子（key 侧）的条目在这里摘——会话删除
@@ -837,7 +567,8 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             }
             this.removeUnit(sessionId, unit);
         }
-        this.settledProjections.delete(sessionId);
+        this.idlePendingChildren.delete(sessionId);
+        this.pendingChildrenRestored.delete(sessionId);
         this.idleMessageViews.delete(sessionId);
         // 在途上翻一并作废：会话已被删除，窗口期落地时不得把它写回（否则
         // forgetSession 之后又凭空长出一条消息面）。
@@ -870,26 +601,15 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 
     /**
-   * 当前处于中断态（水合回填的 status='interrupted' 单元，常驻至替换或
-   * LRU 淘汰）的 sessionId 集合（Step 9 会话列表「已中断」徽标的数据源）。
-   * 变更沿与 activeSessionIds 同款：单元状态迁移均经 notifyChanged/subscribe
-   * 通知，UI 侧订阅驱动刷新。
-   *
-   * 水合完成前恒空集（svc/C-1，与 snapshot 恒 null 语义对齐）——否则
-   * 水合分片逐行 adopt interrupted 单元期间会读到渐进增长的集合，徽标
-   * 分批跳变。
+   * 任务卡 pending 映射读取口：有单元用单元投影（含运行中 child-created 登记），
+   * 无单元回落首次加载消息流时从最后一条 assistant 行还原的映射。
    */
-    interruptedSessionIds(): ReadonlySet<string> {
-        if (!this.hydratedValue) {
-            return new Set<string>();
+    pendingChildrenByTitle(sessionId: string): ReadonlyMap<string, string> {
+        const unit = this.units.get(sessionId);
+        if (unit != null) {
+            return unit.snapshot().pendingChildrenByTitle;
         }
-        const ids = new Set<string>();
-        for (const [sessionId, unit] of this.units) {
-            if (unit.getStatus() === 'interrupted') {
-                ids.add(sessionId);
-            }
-        }
-        return ids;
+        return this.idlePendingChildren.get(sessionId) ?? EMPTY_PENDING_CHILDREN;
     }
 
     /**
@@ -901,8 +621,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 广播 `{streamIds}` → 通知 → 下一拍再 force-snapshot。force-snapshot 经
    * 适配器同步调宿主 `sendSessionSnapshotNow`，它起手读 Provider 的
    * streamingRows 闭包；必须等 `setUnitView` 提交后的下一拍发，否则
-   * 「清空后的快照」仍带旧 partial。interrupted 单元另 best-effort settle
-   * 持久层行，避免进程重启后水合回鬼影。
+   * 「清空后的快照」仍带旧 partial。
    *
    * nm-style: keep-public — useChatTabController 的消息操作（rollback/fork）
    * 唯一驱动入口，承载单元私有投影清理与下一拍 force-snapshot 时序。
@@ -923,20 +642,16 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 
     /**
-   * 某 session 的单元投影：水合未完成为 null（会话呈现为无 run）；
-   * 无单元为 null；starting 时 runId 为 null。UI 侧以此为唯一事实源，
-   * 不自行推衡。事件同步总线保证 UI 侧同名事件回调执行时投影已更新
-   * （Manager 订阅先于 UI 建立）。
+   * 某 session 的单元投影：无单元为 null；starting 时 runId 为 null。
+   * UI 侧以此为唯一事实源，不自行推衡。事件同步总线保证 UI 侧同名事件
+   * 回调执行时投影已更新（Manager 订阅先于 UI 建立）。
    */
     snapshot(sessionId: string): SessionStreamUnitView | null {
-        if (!this.hydratedValue) {
-            return null;
-        }
         return this.units.get(sessionId)?.snapshot() ?? null;
     }
 
     /**
-   * 订阅投影变更（受理/状态迁移/收尾/宽限销毁/LRU 淘汰/替换/水合完成/
+   * 订阅投影变更（受理/状态迁移/收尾/宽限销毁/LRU 淘汰/替换/
    * step 边界/child 链接变化，以及运行中单元的 apply 节拍≈64ms 均触发）
    * ——会话运行态视图的响应源。返回退订函数；dispose 后不再通知。
    */
@@ -981,7 +696,11 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         const force = options?.force;
         const unit = this.units.get(sessionId);
         if (unit != null) {
-            return unit.loadTailMessages(force != null ? {force} : undefined);
+            const loaded = await unit.loadTailMessages(force != null ? {force} : undefined);
+            if (loaded.ok) {
+                await this.restorePendingChildrenFromLastAssistant(sessionId);
+            }
+            return loaded;
         }
         // 无单元（Step 7 收口）：idle 路径——缓存命中采纳（仅面空时窗口化）→
         // 回源单查询（多取一条判定 hasMore）→ 写缓存。Step 2 单查询化：tail 一次
@@ -1003,6 +722,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                 const idleCount = this.idleMessageViews.get(sessionId)?.messages.length ?? 0;
                 const adopted = idleCount === 0 ? SessionViewCache.hydrateWindowFromCache(cached) : cached;
                 this.applyIdleMessages(sessionId, adopted);
+                await this.restorePendingChildrenFromLastAssistant(sessionId);
                 return Result.ok([...adopted.messages]);
             }
         }
@@ -1018,7 +738,95 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             SessionViewCache.set(cacheKey, {messages: list, hasMoreMessages: hasMore});
         }
         this.applyIdleMessages(sessionId, {messages: list, hasMoreMessages: hasMore});
+        await this.restorePendingChildrenFromLastAssistant(sessionId);
         return Result.ok([...list]);
+    }
+
+    /**
+     * 会话的消息流首次加载时，从最后一条 assistant 行的 task 配对结果还原任务卡
+     * pendingChildren 映射（原挂在重启水合里的能力迁到这里）：有单元时逐条登记进
+     * 单元投影，无单元时存进 idlePendingChildren 供 pendingChildrenByTitle 读取。
+     * 同会话只还原一次；读失败只记日志不阻塞消息显示。
+     */
+    private async restorePendingChildrenFromLastAssistant(sessionId: string): Promise<void> {
+        if (this.pendingChildrenRestored.has(sessionId)) {
+            return;
+        }
+        this.pendingChildrenRestored.add(sessionId);
+        const assistantRead = await this.messages.queryByParams({
+            sessionId,
+            role: 'assistant',
+            hidden: false,
+            descending: true,
+            limit: 1,
+        });
+        if (!assistantRead.ok) {
+            log.warn('task pending restore assistant read failed', {sessionId, err: assistantRead.error});
+            return;
+        }
+        const assistantMessage = assistantRead.value[0];
+        if (assistantMessage == null) {
+            return;
+        }
+        const taskUses = (assistantMessage.content ?? []).filter(
+            (block): block is ToolUseBlock => block.type === 'tool_use' && block.name === 'task',
+        );
+        if (taskUses.length === 0) {
+            return;
+        }
+        const resultsRead = await this.messages.queryByParams({
+            sessionId,
+            role: 'user',
+            fromSeq: assistantMessage.seq + 1,
+            limit: 1,
+        });
+        if (!resultsRead.ok) {
+            log.warn('task pending restore results read failed', {sessionId, err: resultsRead.error});
+            return;
+        }
+        const resultByUseId = new Map<string, ToolResultBlock>();
+        for (const message of resultsRead.value) {
+            for (const block of message.content ?? []) {
+                if (block.type === 'tool_result') {
+                    resultByUseId.set(block.toolUseId, block);
+                }
+            }
+        }
+        const restored = new Map<string, string>();
+        for (const use of taskUses) {
+            const result = resultByUseId.get(use.id);
+            if (result == null) {
+                continue;
+            }
+            const childSessionId = ToolResultViews.from(result).subagentSessionId?.trim();
+            if (childSessionId == null || childSessionId.length === 0) {
+                continue;
+            }
+            const description = typeof use.input.description === 'string' ? use.input.description.trim() : '';
+            const prompt = typeof use.input.prompt === 'string' ? use.input.prompt.trim() : '';
+            const title = description || prompt.slice(0, 40);
+            if (title.length === 0) {
+                continue;
+            }
+            restored.set(title, childSessionId);
+            this.pendingChildParentByChild.set(childSessionId, sessionId);
+        }
+        if (restored.size === 0) {
+            return;
+        }
+        const unit = this.units.get(sessionId);
+        if (unit != null) {
+            let changed = false;
+            for (const [title, childSessionId] of restored) {
+                changed = unit.registerPendingChild(childSessionId, title) || changed;
+            }
+            if (changed) {
+                this.notifyChanged();
+            }
+            return;
+        }
+        this.idlePendingChildren.set(sessionId, restored);
+        this.notifyChanged();
     }
 
     /**
@@ -1191,16 +999,16 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    * 门禁钉死「该会话存在 starting|running 单元或
    * abortRegistry.has(ABORT_KEY.agent(sessionId)) 为真即拒绝，返回明确错误而非静默」——core 的 register 在 runAgentTurn 函数
    * 入口执行（受理即在途），单看 registry 仍会在受理空窗内漏放第二个同会话
-   * run。settled 单元不阻塞：interrupted/finished/failed（含宽限中）
+   * run。settled 单元不阻塞：finished/failed（含宽限中）
    * 的旧单元被替换吸收——删旧建新（run_id 更新、状态机回 starting、
    * partial/注入标记/metrics 随新单元重置），无双单元并存。
    *
    * 受理路径同步 increment refcount（对齐 desktop agent.ts 的形状），decrement
    * 由事件订阅 / finally 早退兜底负责；startRun 本身同步返回，不 await run。
-   * 运行状态（starting/running/settled）由核心回合管理器落会话行 run_state。
+   * 运行状态只存在核心回合管理器内存登记表，端上不写持久层。
    *
    * nm-style: keep-public — Composer/测试发起 run 的唯一跨层入口，承载
-   * units 替换吸收、refcount increment 与持久层 starting 行写入。
+   * units 替换吸收、refcount increment 与受理回调。
    */
     // prettier-ignore
     startRun(sessionId: string, projectId: string, input: UserInput, options?: SessionStreamStartOptions): SessionStreamStartResult {
@@ -1215,7 +1023,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             return {ok: false, error: coreT({key: "ui.chat.session_generating_busy"})};
         }
 
-        // settled 旧单元（interrupted/finished/failed，含宽限中）替换吸收：删旧建新。
+        // settled 旧单元（finished/failed，含宽限中）替换吸收：删旧建新。
         // 句柄迁移：旧单元销毁会清空句柄注册表，而 hasUnit 在旧→新之间连续
         // （不触发屏幕侧 attach effect 重挂）——不迁移的话新 run 的流式推送
         // 全程无句柄（HANDLE-NULL：会话内不渲染、退出重进注入才可见）。
@@ -1281,9 +1089,9 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             // core 会在返回前补发一条终态事件：检查点命中发 FINISHED(runId:'')——
             // **事件路径优先收口**，所以这段降级为幂等兜底：事件已收口过时单元已
             // settled，finishRun 的 settle 状态机把它挡成 no-op。之所以还留着，
-            // 是为了兜住「事件真的丢了」的形态；受理时写的 starting 行与 starting
-            // 单元仍需按 FINISHED 同款语义收尾（cancelled 归 finished 家族，流式中途
-            // 停止同样走 finishRun('finished')）。运行器中途被停带真实 runId，只走事件路径。
+            // 是为了兜住「事件真的丢了」的形态；starting 单元仍按 FINISHED 同款语义
+            // 收尾（cancelled 归 finished 家族，流式中途停止同样走 finishRun('finished')）。
+            // 运行器中途被停带真实 runId，只走事件路径。
             if (outcome.kind === 'cancelled') {
                 const current = this.units.get(sessionId);
                 if (current === unit && current.getRunId() == null) {
@@ -1370,36 +1178,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
     }
 
     /**
-   * 水合入口（Step 5 填实扫描逻辑后由水合流程调用）：为该会话建一个
-   * interrupted 态单元入注册表（partial/指标/子会话链接由水合流程回填，
-   * 本节点只立入口与替换/LRU 语义）。返回单元供回填；若该会话已有单元
-   * （settled）则被替换销毁——活跃单元场景下水合流程不应调用。
-   *
-   * nm-style: keep-public — 水合流程的唯一建单元入口，承载 units 注册表/
-   * 替换销毁/LRU 淘汰与 notifyChanged 时序。
-   */
-    // prettier-ignore
-    adoptInterruptedUnit(sessionId: string, projectId: string): SessionStreamUnit {
-        const unit = new SessionStreamUnit({
-            sessionId,
-            projectId,
-            messageStore: this.messages,
-            tokenEstimatorFactory: this.unitTokenEstimatorFactory(),
-            settledGraceMs: this.tuning.settledGraceMs,
-            onProjectionChanged: () => this.notifyChanged(),
-        });
-        unit.settleAsInterrupted();
-        const existing = this.units.get(sessionId);
-        if (existing != null) {
-            this.removeUnit(sessionId, existing);
-        }
-        this.units.set(sessionId, unit);
-        this.evictSettledOverflow();
-        this.notifyChanged();
-        return unit;
-    }
-
-    /**
    * 建消费型单元（Step 6）：接收型落点，仅由 RUN_STARTED 路由在无单元时调用。
    * 状态机直接 idle → starting（begin），随后由调用方 markRunning 回填 runId。
    *
@@ -1451,8 +1229,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         const unit = this.units.get(sessionId);
         // runId='' 允许匹配「RUN_STARTED 未达」的受理期单元（getRunId()==null）：
         // 前奏期停止（core runAgentTurn 以合成 cancelled 结果收尾、不发事件）由
-        // startRun 的 .then 补调 finishRun('', 'finished')——受理时写的 starting
-        // 行必须收成 settled 行，否则重启水合会把「用户已停止的发送」误判为中断现场。
+        // startRun 的 .then 补调 finishRun('', 'finished')，把 starting 单元收成终态。
         const unitRunId = unit?.getRunId() ?? null;
         if (
             unit == null ||
@@ -1466,62 +1243,16 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             return;
         }
         // 消费型单元（subagent 子会话 run，Step 6）：只收状态机（消息面 reload、
-        // pendingChildren 清理、宽限销毁）。refcount/持久层/完成通知/保活均不
-        // 参与——refcount 与持久层语义只覆盖经 startRun 发起的 run。
+        // pendingChildren 清理、宽限销毁）。refcount/完成通知/保活均不参与——
+        // 这些语义只覆盖经 startRun 发起的 run。
         if (this.consumptiveSessions.has(sessionId)) {
             this.clearPendingChildIndex(sessionId);
-            // 消费型 run（subagent 子会话）也产出**内存级** settled 投影：子会话屏
-            // 需要一个「上次生成」落点——单元宽限销毁/被 LRU 淘汰后指标条才有源。
-            // 只写投影，不写 run_state（子会话 run 没有持久层行，
-            // 跨重启也没有读回路径，落库只会留无人读的垃圾）；速率随投影一并冻结，
-            // 与主会话同语义（末值快照）。
-            this.settledProjections.set(sessionId, this.buildSettledProjection(unit));
             this.evictSettledOverflow();
             this.notifyChanged();
             return;
         }
         // 父收尾：settle 内已清空单元的 pendingChildren，这里同步清反查条目。
         this.clearPendingChildIndex(sessionId);
-        // 收尾状态（settled）由核心回合管理器落会话行；端上只更新 manager 级
-        // settled 投影（「上次生成」常驻，不随单元宽限销毁/LRU 淘汰清除）。
-        const snap = unit.snapshot();
-        const projection = this.buildSettledProjection(unit);
-        this.settledProjections.set(sessionId, projection);
-        const finalRate = projection.rateTokensPerSecond;
-        // 本轮无速率（零输出/单样本不足）：finalRate 置空，避免水合把旧速率拼到本轮。
-        const serializedFinalRate = finalRate != null
-            ? StreamFinalRate.serializeSnapshot({
-                rate: finalRate,
-                tokens: snap.metrics.completionTokens,
-                atMs: Date.now(),
-                ...(snap.runId != null && snap.runId.length > 0
-                    ? {runId: snap.runId}
-                    : {}),
-            })
-            : null;
-        const expectedRunId = snap.runId ?? runId;
-        const writeFinalRate = async (): Promise<void> => {
-            const found = await this.sessions.queryById(sessionId);
-            if (!found.ok) {
-                log.warn('final rate write failed', {sessionId, err: found.error});
-                return;
-            }
-            const current = found.value?.runState;
-            if (current == null || current.runId !== expectedRunId) {
-                return;
-            }
-            const saved = await this.sessions.updateByParams({ id: sessionId, runState: { ...current, finalRate: serializedFinalRate } });
-            if (!saved.ok) {
-                log.warn('final rate write failed', {sessionId, err: saved.error});
-            }
-        };
-        // 核心回合管理器在终态事件之后才落 settled 行；等本轮在途请求落定（其 finally 已把
-        // settled 写入排进连接队列）再读改写 run_state，避免被随后的 settled 覆盖掉 finalRate。
-        const pendingRun = this.runRepository.queryRun(sessionId);
-        void (pendingRun != null
-            ? pendingRun.result.then(writeFinalRate, writeFinalRate)
-            : Promise.resolve().then(writeFinalRate)
-        ).catch(err => log.warn('final rate write failed', {sessionId, err}));
         this.evictSettledOverflow();
         this.notifyChanged();
         this.agentActivityCoreService.decrement();
@@ -1690,28 +1421,6 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         unit.destroy();
     }
 
-    /**
-   * settled 投影装配单点（消费型与非消费型两条收尾分支共用）：
-   * 冻结指标 + 历时（settledAtMs 缺省补当前时刻）+ 末值速率快照。
-   *
-   * 两分支的字段口径只在这里维护，防一侧改动另一侧漂移
-   * （cr-fix-spec mobile-metrics/C-2）。持久层差异留在调用方：
-   * 消费型 run 只进内存投影；发起型 run 的 run_state 由核心回合管理器落会话行，
-   * 末速快照写 run_state.finalRate 由 finishRun 承担。
-   */
-    // prettier-ignore
-    private buildSettledProjection(unit: SessionStreamUnit): SessionStreamSettledProjection {
-        const snap = unit.snapshot();
-        return {
-            sessionId: unit.sessionId,
-            metrics: snap.metrics,
-            startedAtMs: snap.startedAtMs,
-            settledAtMs: snap.settledAtMs ?? Date.now(),
-            elapsedMs: snap.elapsedMs ?? 0,
-            rateTokensPerSecond: unit.getFinalRateTokensPerSecond(),
-        };
-    }
-
     private isActiveUnit(unit: SessionStreamUnit): boolean {
         const status = unit.getStatus();
         return status === 'starting' || status === 'running';
@@ -1776,7 +1485,8 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
         }
         this.pendingChildParentByChild.clear();
         this.consumptiveSessions.clear();
-        this.settledProjections.clear();
+        this.idlePendingChildren.clear();
+        this.pendingChildrenRestored.clear();
         this.idleMessageViews.clear();
         this.idleLoadingMore.clear();
         this.notifyChanged();
@@ -1786,22 +1496,13 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
 
     /**
    * test-only 尺寸探针（形态对齐 `chat-session-view-cache` 的 `*CacheSize()` 先例）：
-   * 两张表是 private 且无注入口，LRU 封顶只能靠外部灌数 + 读 size 观测。
-   * 生产代码零调用；随这两张表的实现一起回滚。
+   * 表是 private 且无注入口，LRU 封顶只能靠外部灌数 + 读 size 观测。
+   * 生产代码零调用；随这张表的实现一起回滚。
    *
    * nm-style: keep-public — spec §7.1.3 点名的测试访问器之一。
    */
     idleMessageViewsSize(): number {
         return this.idleMessageViews.size;
-    }
-
-    /**
-   * test-only 尺寸探针（语义同 {@link idleMessageViewsSize}）。
-   *
-   * nm-style: keep-public — spec §7.1.3 点名的测试访问器之一。
-   */
-    settledProjectionsSize(): number {
-        return this.settledProjections.size;
     }
 }
 
