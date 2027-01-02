@@ -29,11 +29,9 @@ import {Text} from "@/api/common/util/text.js";
 import {DoomLoopDetector} from "@/internal/domain/component/agent/doom-loop-detector.js";
 import {ToolUseMutation} from "@/internal/domain/component/tool/tool-use-workspace-mutation-policy.js";
 import {ToolRunner, type ParallelToolOutcome, type ToolCall} from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
-import type {SessionPromptInputBundle} from "@/api/model/chat/session-prompt-input-bundle.js";
 import {CoreContainer} from "@/api/registry/core-container.js";
 import {LlmChatRequest} from "@/internal/domain/model/llm/llm-chat-request.js";
 import {ThinkingLevelPresets} from "@/internal/domain/component/provider/thinking-level-presets.mapper.js";
-import {ThinkingContextFilter} from "@/internal/domain/component/prompt/thinking-context.filter.js";
 import {TokenEstimatorSolver} from "@/internal/infra/token-estimator/logic/token-estimator-solver.js";
 import type {TokenEstimatorStateManager} from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";
@@ -42,7 +40,8 @@ import type {MessageStreamChanges} from "@/api/model/message/message-changes.js"
 import type {UsageRecordManager} from "@/internal/domain/manager/usage/usage-record.manager.js";
 import {AgentStreamRowState} from "@/internal/domain/model/agent/agent-stream-row-state.js";
 import type {AgentStreamContext} from "@/internal/domain/model/agent/agent-stream-context.js";
-import type {LlmChatResult, LlmRequestContent, LlmStreamEvent} from "@/api/model/llm/index.js";
+import {LlmChatResult, type LlmRequestContent, type LlmStreamEvent} from "@/api/model/llm/index.js";
+import type {MessageUsage} from "@/api/model/message/message-usage.js";
 import {Random} from "@/api/common/util/random.js";
 import {RequestAbort} from "@/api/common/cancel/request-abort.js";
 
@@ -199,9 +198,6 @@ export class AgentTurnManager extends BaseManager {
     private get compactionConditionEvaluator() { return CoreContainer.get("compactionConditionEvaluator"); }
     /** 条件压缩的执行器（管理器行）。 */
     private get compactionOps() { return CoreContainer.get("compactionOps"); }
-    private get promptBuilder() { return CoreContainer.get("promptBuilder"); }
-    private get llmExport() { return CoreContainer.get("llmExport"); }
-    private get orphanToolResults() { return CoreContainer.get("orphanToolResults"); }
 
     /** 查询该会话登记着的在途运行，没有就交回 null：「在不在途」由调用方自己判，要等结果的从这里拿 `result`。 */
     queryRun(sessionId: string): InFlightRequest<AgentRunResult> | null {
@@ -396,17 +392,6 @@ export class AgentTurnManager extends BaseManager {
             const sampling = savedSampling.enabled && savedSampling.params != null ? savedSampling.params : undefined;
             const thinking = ThinkingLevelPresets.toModelThinkingParams(savedModel, provider);
 
-            // 思考上下文偏好（每 run 一次快照，对齐 savedModel 的读法）：
-            // run 中途切换开关不影响进行中的 run，同 run 内各 step 口径一致。
-            // 读失败（存了坏值或读口报错）不炸 run：回退默认开并记日志；用户重置偏好后自然恢复。
-            const thinkingContextPref = await this.persistentPreferences.getThinkingContextEnabled();
-            if (!thinkingContextPref.ok) log.error("thinkingContext pref read failed", {error: thinkingContextPref.error});
-            const thinkingContextEnabled = thinkingContextPref.ok ? thinkingContextPref.value : true;
-
-            // 档位前置门快照：与请求里 thinking 参数的解析同口径
-            // （thinkingLevel !== "off" 时才写 body.thinking）。
-            const requestThinkingEnabled = savedModel.settings.thinkingLevel !== "off";
-
             // STARTED 下移落点：紧贴主 try 之前，与主 try 的 FAILED /
             // FINISHED 构成「要么都发、要么都不发」的配对（细因见上方 runId 生成
             // 处的注释）。紧邻 try 也保证 publish 与随后的失败处理之间没有其他 await
@@ -428,31 +413,29 @@ export class AgentTurnManager extends BaseManager {
                     }
                     let stepCompactionEmitted = false;
 
-                    // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文）。本读每 step 一次，
+                    // 可见消息条数在 SQL 里数（`COUNT(*)` + `AND hidden = 0`），不拉行、不解压正文。本读每 step 一次，
                     // 压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条解压是大会话上的秒级卡顿源。
-                    const visibleRead = await this.messageManager.queryByParams({ sessionId, hidden: false });
-                    if (!visibleRead.ok) {
-                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: visibleRead.error.message });
-                        return new Failed(visibleRead.error);
+                    const visibleCounted = await this.messageManager.countByParams({ sessionId, hidden: false });
+                    if (!visibleCounted.ok) {
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: visibleCounted.error.message });
+                        return new Failed(visibleCounted.error);
                     }
-                    const visible = visibleRead.value;
-                    const visibleMessageCount = visible.length;
+                    const visibleMessageCount = visibleCounted.value;
                     if (signal.aborted) {
                         bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
                         return new Completed({ stop: "cancelled", last });
                     }
 
-                    // 提示词输入（system + messages + tools）：定义与工具实体随每步传入（工具在循环外解析一次），会话行、可见消息、工作区归属按会话解析
-                    //（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
-                    // 时间按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
+                    // 提示词输入：这一步发给模型的最终请求（system + messages + tools）。定义与工具实体随每步传入（工具在循环外解析一次），
+                    // 会话行、可见消息、工作区归属、协议与思考设置由拼装侧按会话自己解析（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
+                    // 时间、文件树、工具声明、请求设置按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
                     // 本轮运行终止时连带掐断这一步拼装，取值函数在文件边界自己停下——非完成分支在此按取消就地收口，
                     // 不能依赖下方 catch 的停止状态兜底判定。
-                    // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
-                    const building = this.promptInput.build(session, step, { definition, tools: turnTools });
+                    const building = this.promptInput.build(session, step, definition, turnTools);
                     // 按停连带掐断这一步拼装：把它的 abort 挂到停止信号上，落定后解绑。
                     signal.addEventListener("abort", building.abort, { once: true });
                     building.result.then(() => signal.removeEventListener("abort", building.abort));
-                    const built: Outcome<Result<SessionPromptInputBundle, AppError>> = await building.result;
+                    const built: Outcome<Result<LlmRequestContent, AppError>> = await building.result;
                     if (built.kind !== "completed") {
                         bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
                         return new Completed({ stop: "cancelled", last });
@@ -461,17 +444,17 @@ export class AgentTurnManager extends BaseManager {
                         bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: built.value.error.message });
                         return new Failed(built.value.error);
                     }
-                    const { layout, renderContext: promptRenderCtx, input: promptInput } = built.value.value;
+                    // 本 step 实际发出的请求内容：发给服务商的请求由它加传输字段构成，压缩评估与权重拟合也读它
+                    //（不是 cliText 投影——cliText 缺工具定义、思考块与每条消息开销，拿它拟合会让权重随工具数漂移）。
+                    // attempt 之间请求相同，构造一次。
+                    const requestContent: LlmRequestContent = built.value.value;
 
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
                         model: savedModel,
-                        layout,
-                        ctx: promptRenderCtx,
-                        // 处理前的请求内容（消息尚未经导出归一 / 思考剥离 / 孤儿归一），tools 段计入，
-                        // 与 API 口径可比；sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
-                        // 经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
-                        request: promptInput,
+                        // 这一步要发的请求，tools 段计入，与 API 口径可比；sessionKkv 不进评估入参（仓储不当参数传）：
+                        // token-ratio 触发器经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
+                        request: requestContent,
                         // 本 step 开头读到的可见消息条数，透传给 VisibleFloorTrigger，触发器不再读会话。
                         visibleMessageCount,
                     };
@@ -497,28 +480,7 @@ export class AgentTurnManager extends BaseManager {
                         stepCompactionEmitted = true;
                     }
 
-                    const llmInput = promptInput;
-                    const zones = this.promptBuilder.zones(layout, {
-                        agentStepIndex: step,
-                        workplaceDisplay: promptRenderCtx.workplaceDisplay,
-                    });
                     const protocol = provider.protocol;
-                    const exportMessages = this.llmExport.normalize(llmInput.messages, zones);
-                    // 思考上下文剥离：LlmExport.normalize 之后、orphan 归一化之前。
-                    // 容量 1 判定只看 assistant 消息，与 orphan 归一化顺序无耦合，
-                    // 此处保持既有插入位置（历史顺序、避免无关行为差异）。
-                    const strippedMessages = ThinkingContextFilter.applyForLlm(exportMessages, {
-                        enabled: thinkingContextEnabled,
-                        protocol,
-                        retainProtocolMinimum: true,
-                        requestThinkingEnabled,
-                    });
-                    const llmMessages = this.orphanToolResults.normalizeForLlm(strippedMessages);
-
-                    // 本 step 实际发出的请求内容：发给服务商的请求由它加传输字段构成，
-                    // 权重拟合也读它（不是 cliText 投影——cliText 缺工具定义、思考块与每条消息开销，
-                    // 拿它拟合会让权重随工具数漂移）。attempt 之间请求相同，构造一次。
-                    const requestContent: LlmRequestContent = { system: llmInput.system, messages: llmMessages, tools: promptInput.tools };
 
                     // 流式行：一步流式回复的惟一出口——攒增量、按节拍发事件并写库；一步结束前 settle。
                     const streamContext: AgentStreamContext = {sessionId, projectId, runId, protocol};
@@ -534,18 +496,18 @@ export class AgentTurnManager extends BaseManager {
                     if (stream) {
                         innerOnStream = AgentRunner.wrapStreamForBus({ bus, sessionId, runId, usageBase: runUsageBase });
                     }
-                    // 在 bus 分发层之外再包一层 timing onStream：只记首个内容事件时刻，
-                    // 不改变事件流向内层回调；wrapStreamForBus 本身不动。
-                    // 这一步的结果从 CHAT:END 事件上取（流被终止时它照样会到）；
-                    // 返回值只在非流式、没有事件时使用。
-                    let stepResult: LlmChatResult | undefined;
+                    // 在 bus 分发层之外再包一层：记首个内容时刻、把块的增量交给流式行；wrapStreamForBus 本身不动。
+                    // 用量单独记着：请求被按停时协议层没有结果，运行循环拿流式行里的块和它拼出这一步的半截结果。
+                    let stepUsage: MessageUsage | undefined;
+                    let attemptEmitted = false;
                     let onStream: StreamEventListener | undefined;
                     if (stream) {
                         const emitToInner = innerOnStream;
                         onStream = (ev: LlmStreamEvent) => {
-                            if (ev.type === "CHAT:END") {
-                                stepResult ??= ev.result;
-                            } else if (ev.type === "CHAT:TEXT_DELTA" || ev.type === "CHAT:THINKING_DELTA") {
+                            if (VISIBLE_STREAM_EVENT_TYPES.has(ev.type)) {
+                                attemptEmitted = true;
+                            }
+                            if (ev.type === "CHAT:TEXT_DELTA" || ev.type === "CHAT:THINKING_DELTA") {
                                 if (firstContentAtMs == null) {
                                     firstContentAtMs = Date.now();
                                 }
@@ -557,6 +519,9 @@ export class AgentTurnManager extends BaseManager {
                                 this.agentStreamRowManager.flushPending(streamContext, streamRow);
                                 emitToInner?.(ev);
                             } else {
+                                if (ev.type === "CHAT:USAGE") {
+                                    stepUsage = ev.usage;
+                                }
                                 emitToInner?.(ev);
                             }
                         };
@@ -568,13 +533,12 @@ export class AgentTurnManager extends BaseManager {
                         // 协议层一次只发一次；失败后要不要原样再发由这里决定：还没给用户吐过字、又是限流或服务端故障，就退避后再试。
                         let requested: Outcome<LlmChatResult>;
                         let attempt = 0;
-                        let attemptEmitted = false;
                         while (true) {
                             const interrupt: Interrupt | null = signal.aborted ? new Cancelled("user-stop") : null;
                             if (interrupt != null) { requested = interrupt; break; }
                             attempt += 1;
                             attemptEmitted = false;
-                            assert(llmMessages.length > 0, "llm request requires at least one message");
+                            assert(requestContent.messages.length > 0, "llm request requires at least one message");
                             const chatRequest = new LlmChatRequest({
                                 baseUrl: provider.baseUrl,
                                 apiKey,
@@ -582,17 +546,22 @@ export class AgentTurnManager extends BaseManager {
                                 history: requestContent.messages,
                                 system: requestContent.system,
                                 tools: requestContent.tools,
-                                stream,
-                                onStream: onStream == null ? undefined : (ev) => { if (VISIBLE_STREAM_EVENT_TYPES.has(ev.type)) { attemptEmitted = true; } onStream(ev); },
                                 sampling,
                                 thinking,
                                 extraBody: provider.bodyParams,
                                 extraHeaders: provider.headers,
                             });
                             // 运行被终止时连带掐断这一次尝试；请求自己结束，或被掐断，都从它身上等结果。
-                            const chatAttempt = this.llmProtocolManager.chat(protocol, chatRequest);
+                            // 流式的增量在旁边逐个取：请求落定（含被掐断）时增量取完，结果再从它身上等。
+                            const streamAttempt = stream ? this.llmProtocolManager.streamChat(protocol, chatRequest) : null;
+                            const chatAttempt = streamAttempt ?? this.llmProtocolManager.chat(protocol, chatRequest);
                             signal.addEventListener("abort", chatAttempt.abort, { once: true });
                             chatAttempt.result.then(() => signal.removeEventListener("abort", chatAttempt.abort));
+                            if (streamAttempt != null) {
+                                for (let next = await streamAttempt.next(); !next.done; next = await streamAttempt.next()) {
+                                    onStream?.(next.value);
+                                }
+                            }
                             requested = await chatAttempt.result;
                             // 值得原样再发一次的失败只有两种：首包还没到就超时，以及限流（429）或服务端故障（5xx）；
                             // 已经给用户吐过字、鉴权或请求不合法、其它服务商错误都直接交出去。
@@ -618,7 +587,7 @@ export class AgentTurnManager extends BaseManager {
                             }
                             break;
                         }
-                        // 请求失败：先把流式行的半截内容冲进去再退出；流式时结果从结束事件上取，被取消也带着已输出的内容。
+                        // 请求失败：先把流式行的半截内容冲进去再退出。
                         if (requested.kind === "failed") {
                             await this.agentStreamRowManager.settle(streamContext, streamRow, true);
                             if (signal.aborted) {
@@ -628,9 +597,14 @@ export class AgentTurnManager extends BaseManager {
                             bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: requested.error.message });
                             return new Failed(requested.error);
                         }
-                        const value = requested.kind === "completed" ? requested.value : undefined;
+                        let streamed: LlmChatResult | undefined;
+                        if (requested.kind === "completed") {
+                            streamed = requested.value;
+                        } else if (requested.kind === "cancelled" && stream) {
+                            // 被按停：协议层不交结果，已吐出的块都在流式行里，拿它们拼这一步的半截结果
+                            streamed = new LlmChatResult({ blocks: this.agentStreamRowManager.queryBlocks(streamContext, streamRow), usage: stepUsage });
+                        }
                         interrupted = requested.kind !== "completed";
-                        const streamed = stepResult ?? value;
                         if (streamed == null) {
                             await this.agentStreamRowManager.settle(streamContext, streamRow, true);
                             bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });

@@ -1,12 +1,13 @@
 // 来源：internal/domain/model/llm/llm-protocol-types.ts 逐字搬迁（driver-system 整改）。
 /**
- * LLM 协议层数据形状契约：协议种类、工具定义、流事件、用量与结果。
+ * LLM 协议层数据形状契约：协议种类、工具定义、流增量、用量与结果。
  * 机制件（fetch 类型、adapter 端口、请求形态）分别在
  * `api/common/net/http-util` 与 `api/service/llm-protocol/port/llm-protocol.port`。
  *
  * @module api/model/llm
  */
 
+import type { InFlightStream } from "@/api/common/cancel/in-flight-request.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
@@ -77,17 +78,14 @@ export class UsageStreamEvent {
     constructor(readonly usage: MessageUsage) {}
 }
 
-/** 流结束：带着这一步完整的结果。 */
-export class EndStreamEvent {
-    readonly type = "CHAT:END" as const;
-    constructor(readonly result: LlmChatResult) {}
-}
+/** 流式对话里协议层逐个交出来的四种增量：内容块长了一截、内容块定型、用量。都是只有构造的数据类；这一步的结果不从这里出，看 {@link LlmStreamRequest} 的 `result`。 */
+export type LlmStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | BlockEndStreamEvent | UsageStreamEvent;
 
-/** 流式对话中协议层发给界面的五种事件：内容块的增量与定型、用量、结束，都是只有构造的数据类。 */
-export type LlmStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | BlockEndStreamEvent | UsageStreamEvent | EndStreamEvent;
-
-/** 会改动内容块的三种流事件；流式行只收这三种。 */
+/** 会改动内容块的三种流增量；流式行只收这三种。 */
 export type LlmBlockStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | BlockEndStreamEvent;
+
+/** 流式对话的在途请求：结果从 `result` 等（被按停落「已取消」，已吐出的块在流里都交过了），增量用 `next()` 逐个取，请求落定时取完。 */
+export type LlmStreamRequest = InFlightStream<LlmChatResult, LlmStreamEvent>;
 
 /** 一次模型回复的结果：内容块、用量、厂商的非内容字段。 */
 export class LlmChatResult {

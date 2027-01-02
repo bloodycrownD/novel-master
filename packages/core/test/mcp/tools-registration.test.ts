@@ -7,8 +7,8 @@ import type { AgentDefinition } from "../../src/api/model/agent/agent-definition
 import { FileToolNames } from "../../src/internal/domain/model/tool/file-tool-names.js";
 import { BuiltinTools } from "../../src/internal/domain/manager/tool/core/register-builtin-tools.manager.js";
 import type { BuiltinToolContext } from "@/internal/domain/model/tool/tool-context.js";
-import type { ToolRegistry } from "../../src/internal/domain/manager/tool/core/tool-registry.manager.js";
-import { mountToolRegistry } from "../helpers/split-tool-registry.js";
+import type { ToolRepository } from "../../src/internal/domain/repository/tool/impl/tool.repository.js";
+import { mountToolRepository } from "../helpers/split-tool-registry.js";
 import { McpToolSlug } from "../../src/internal/domain/component/mcp/mcp-tool-name-formatter.js";
 import type { McpEnabledTool } from "../../src/api/model/mcp/mcp-tool-definition.js";
 import type { McpServerDto } from "../../src/api/model/mcp/mcp-server.dto.js";
@@ -105,11 +105,11 @@ function expandMcpNames(toolNames: Set<string>, tools: readonly McpEnabledTool[]
 }
 
 /** BuiltinTools.ensure（内置 11 件，含 mcp 占位）+ registerMcpTools 的公共装配：返回全局表与本回合名单；通道缺省占位假件，要执行的用例传 content 换调用通道假件。 */
-const makeTurn = (tools: readonly McpEnabledTool[], channel?: { readonly content: readonly unknown[] }): { readonly registry: ToolRegistry; readonly turnNames: Set<string>; readonly calls: RecordedCall[] } => {
+const makeTurn = (tools: readonly McpEnabledTool[], channel?: { readonly content: readonly unknown[] }): { readonly registry: ToolRepository; readonly turnNames: Set<string>; readonly calls: RecordedCall[] } => {
     let calls: RecordedCall[] = [];
     if (channel === undefined) registerStubChannel();
     else calls = registerCallChannel(channel.content);
-    const registry = mountToolRegistry();
+    const registry = mountToolRepository();
     BuiltinTools.ensure();
     const turnNames = FilterToolNames.filter(BASE_DEF, { isChild: false });
     expandMcpNames(turnNames, tools);
@@ -119,33 +119,33 @@ const makeTurn = (tools: readonly McpEnabledTool[], channel?: { readonly content
 describe("BuiltinTools.registerMcpTools", () => {
     it("T-M20: 注册后表含 mcp__<server>__<tool> 复合名，占位 mcp 不进本回合名单，自带工具原样保留", () => {
         registerStubChannel();
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
-        const builtinCount = registry.list().length;
+        const builtinCount = registry.queryNames().length;
         const turnNames = FilterToolNames.filter(BASE_DEF, { isChild: false });
         expandMcpNames(turnNames, enabledTools("fs", ["read", "write"], "读一下"));
-        assert.ok(registry.get("mcp__fs__read") != null);
-        assert.ok(registry.get("mcp__fs__write") != null);
+        assert.ok(registry.queryByName("mcp__fs__read") != null);
+        assert.ok(registry.queryByName("mcp__fs__write") != null);
         // 占位不进本回合名单（有东西可替换时换掉，spec §D）；表里仍占一个已知名位。
         assert.ok(!turnNames.has("mcp"));
         assert.equal(turnNames.size, builtinCount - 1 + 2);
         assert.ok(turnNames.has("read"));
         // description 同步取快照（tool-definitions 装配期同步求值的前提），不依赖 ctx IO。
-        assert.equal(registry.get("mcp__fs__read")?.description(mockToolCtx), "[MCP:fs] 读一下");
+        assert.equal(registry.queryByName("mcp__fs__read")?.description(mockToolCtx), "[MCP:fs] 读一下");
     });
 
     it("T-M20: MCP 工具与内置工具同名也不 throw（mcp__ 前缀命名空间保证）", () => {
         const { registry, turnNames } = makeTurn(enabledTools("srv", ["read"]));
-        assert.ok(registry.get("read") != null);
-        assert.ok(registry.get("mcp__srv__read") != null);
+        assert.ok(registry.queryByName("read") != null);
+        assert.ok(registry.queryByName("mcp__srv__read") != null);
         assert.ok(!turnNames.has("mcp"));
     });
 
     it("T-P5: BuiltinTools.ensure 后注册表为 11 个，占位 mcp 在册", () => {
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
-        assert.equal(registry.list().length, 11);
-        assert.ok(registry.get("mcp") != null);
+        assert.equal(registry.queryNames().length, 11);
+        assert.ok(registry.queryByName("mcp") != null);
     });
 
     it("T-P7: 没有可替换的工具（空快照）时占位同样不进本回合名单，无 mcp__ 工具，自带 10 件保留", () => {
@@ -159,14 +159,14 @@ describe("BuiltinTools.registerMcpTools", () => {
     it("registerMcpTools 收到含重复名的工具列表时同名只注册第一个，不抛（T-C25c 的注册侧最后防线）", () => {
         // 同一 server 声明两个归一后同名的工具（`.` 与 `-` 都归一成 `_`）。
         const { registry, turnNames } = makeTurn(enabledTools("a", ["a.b", "a-b"]));
-        assert.ok(registry.get("mcp__a__a_b") != null);
-        assert.equal(registry.list().filter((name) => name === "mcp__a__a_b").length, 1);
+        assert.ok(registry.queryByName("mcp__a__a_b") != null);
+        assert.equal(registry.queryNames().filter((name) => name === "mcp__a__a_b").length, 1);
         assert.ok(!turnNames.has("mcp"));
     });
 
     it("注册的工具 run 经 mcpProtocolRepository 行调用（服务器 DTO 经 mcpManager 行按编号现取、原始工具名透传、通道调用时经行现取）", async () => {
         const { registry, calls } = makeTurn(enabledTools("fs", ["ping"]), { content: [{ type: "text", text: "pong" }] });
-        const tool = registry.get("mcp__fs__ping");
+        const tool = registry.queryByName("mcp__fs__ping");
         assert.ok(tool != null);
         const result = await tool.run({ x: 1 }, mockToolCtx);
         assert.ok(result.ok);
@@ -199,9 +199,9 @@ describe("BuiltinTools.registerMcpTools", () => {
                 return { result: Promise.resolve(new Completed({ value: { content: [{ type: "text", text: "重试成功" }], isError: false }, sessionId: "sess-2" })), abort: () => undefined };
             },
         } as never);
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.registerMcpTools(enabledTools("db", ["query"]));
-        const tool = registry.get("mcp__db__query");
+        const tool = registry.queryByName("mcp__db__query");
         assert.ok(tool != null);
         const output = unwrap(await tool.run({}, mockToolCtx));
         assert.equal(output, "重试成功");
@@ -212,10 +212,10 @@ describe("BuiltinTools.registerMcpTools", () => {
 
     it("工具结果是 JSON 时整理成多行返回，非 JSON 文本原样", async () => {
         // 调用通道在 run 时经行现取（对象装配方案「测试」节）：两个假件各自装配完立刻调用，后注册的会覆盖前者。
-        const json = makeTurn(enabledTools("kb", ["query"]), { content: [{ type: "text", text: '{"hits":[{"id":1798274923044444160,"title":"a"}]}' }] }).registry.get("mcp__kb__query");
+        const json = makeTurn(enabledTools("kb", ["query"]), { content: [{ type: "text", text: '{"hits":[{"id":1798274923044444160,"title":"a"}]}' }] }).registry.queryByName("mcp__kb__query");
         assert.ok(json != null);
         const jsonResult = await json.run({}, mockToolCtx);
-        const plain = makeTurn(enabledTools("kb", ["query"]), { content: [{ type: "text", text: "第一行\n第二行 plain text" }] }).registry.get("mcp__kb__query");
+        const plain = makeTurn(enabledTools("kb", ["query"]), { content: [{ type: "text", text: "第一行\n第二行 plain text" }] }).registry.queryByName("mcp__kb__query");
         assert.ok(plain != null);
         const plainResult = await plain.run({}, mockToolCtx);
         assert.ok(jsonResult.ok && plainResult.ok);
@@ -228,7 +228,7 @@ describe("BuiltinTools.registerMcpTools", () => {
         // 快照；B 装配不换掉 A 的实体（不在 B 快照里的旧 mcp__ 条目不动），A 的
         // 调用通道照常经行现取走通——与改前每回合一张表、各自持有各自实体同口径。
         const calls = registerCallChannel([{ type: "text", text: "pong" }]);
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
         const turnA = FilterToolNames.filter(BASE_DEF, { isChild: false });
         expandMcpNames(turnA, enabledTools("fs", ["read"], "读一下"));
@@ -240,7 +240,7 @@ describe("BuiltinTools.registerMcpTools", () => {
         assert.ok(turnB.has("mcp__db__query"));
         assert.ok(!turnB.has("mcp__fs__read"));
         // A 的实体仍在册，调用照常走通（serverId / 原始工具名按 A 的快照绑定）。
-        const toolA = registry.get("mcp__fs__read");
+        const toolA = registry.queryByName("mcp__fs__read");
         assert.ok(toolA != null);
         const runA = await toolA.run({}, mockToolCtx);
         assert.ok(runA.ok);
@@ -256,7 +256,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
 
     it("T-M21: 名单筛选含占位 mcp（allow 含 mcp）→ 展开后含 mcp__ 工具与 allow 内自带工具，不再含占位", () => {
         registerStubChannel();
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
         const turnNames = FilterToolNames.filter({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } }, { isChild: false });
         assert.ok(turnNames.has("mcp"));
@@ -265,7 +265,7 @@ describe("占位替换语义（T-M21，spec §D）", () => {
         assert.ok(turnNames.has("mcp__fs__query"));
         assert.ok(turnNames.has("read"));
         assert.ok(!turnNames.has("write"));
-        assert.ok(registry.get("mcp__fs__query") != null);
+        assert.ok(registry.queryByName("mcp__fs__query") != null);
     });
 
     it("T-M21: 名单筛掉占位 mcp（deny 含 mcp）→ 无占位、无任何 mcp__ 工具", () => {
@@ -297,7 +297,7 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
 
     it("T-P3: allow: [\"mcp\", \"read\"] → 展开后含全部 mcp__ 工具与 read，不再含占位 mcp", () => {
         registerStubChannel();
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
         const turnNames = resolve({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } });
         expandMcpNames(turnNames, enabledTools("fs", ["read", "write"]));
@@ -306,12 +306,12 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
         assert.ok(turnNames.has("mcp__fs__write"));
         assert.ok(turnNames.has("read"));
         assert.ok(!turnNames.has("task"));
-        assert.ok(registry.get("mcp__fs__write") != null);
+        assert.ok(registry.queryByName("mcp__fs__write") != null);
     });
 
     it("T-P4: 无策略 → 展开后含全部工具（自带 10 + mcp__ 全部），不再含占位 mcp", () => {
         registerStubChannel();
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
         const turnNames = resolve(BASE_DEF);
         assert.ok(turnNames.has("mcp"));
@@ -320,15 +320,15 @@ describe("智能体策略「MCP」项（T-P 单元级；run 级装配在 test/se
         assert.ok(turnNames.has("mcp__fs__query"));
         assert.ok(turnNames.has("task"));
         assert.equal(turnNames.size, 11);
-        assert.ok(registry.get("mcp__fs__query") != null);
+        assert.ok(registry.queryByName("mcp__fs__query") != null);
     });
 
     it("T-P5: 保存校验对 mcp 通过：allow [\"mcp\", \"read\"] 与 deny [\"mcp\"] 都在 11 件已知名单内", async () => {
-        const registry = mountToolRegistry();
+        const registry = mountToolRepository();
         BuiltinTools.ensure();
-        const allowOk = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } }, new Set(registry.list()));
+        const allowOk = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { allow: ["mcp", "read"] } }, new Set(registry.queryNames()));
         assert.ok(unwrap(allowOk) === undefined);
-        const denyOk = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { deny: ["mcp"] } }, new Set(registry.list()));
+        const denyOk = await AgentDefinitionValidator.validate({ ...BASE_DEF, tools: { deny: ["mcp"] } }, new Set(registry.queryNames()));
         assert.ok(unwrap(denyOk) === undefined);
     });
 

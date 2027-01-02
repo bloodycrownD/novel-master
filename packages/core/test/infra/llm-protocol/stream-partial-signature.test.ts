@@ -5,20 +5,20 @@
  * ⇒ 同一份输入「正常收尾带签名、中断收尾不带」，回传时无签名的 thought/thinking
  * 块会被 400。核心断言是**两条路径的 `(type, signature)` 序列一致**。
  *
- * 两条路径的块都改由**真仓储**产出：正常收尾走 onSuccess 回调，中断收尾走 cancelled 分支
- * （StreamPartialBlocksBuilder 组半截块 + toResult(partial=true)）。测试不再复刻收尾逻辑，
- * 只比对两条真路径的签名序列。
+ * 两条路径的块都改由**真仓储**产出：正常收尾走正常结果，中断收尾走 cancelled 分支并把
+ * 定型块交给增量流（运行循环从流里拼半截块）。测试不再复刻收尾逻辑，只比对两条真路径的签名序列。
  */
 import assert from "node:assert/strict";
 import type { HttpRequest } from "../../../src/api/common/net/http-request.js";
-import {  describe, it  } from "node:test";
+import { describe, it } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Cancelled, Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
-import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
-import {  AnthropicProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
+import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
+import { AnthropicProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { blocksFromStreamEvents, collectStreamEvents } from "../../helpers/stream-request.js";
 
 type Block = { type: string; signature?: string } & Record<
     string,
@@ -38,54 +38,60 @@ function geminiChunk(parts: unknown[]): string {
 /** 用假 HTTP 客户端驱动真实 gemini 仓储的流式路径；`cancel=true` 走 cancelled 分支，否则正常收尾。 */
 async function driveGeminiStream(
     chunks: readonly string[],
-    opts?: { readonly cancel?: boolean; readonly onStream?: (event: LlmStreamEvent) => void },
-): Promise<Outcome<LlmChatResult>> {
+    opts?: { readonly cancel?: boolean },
+): Promise<{ readonly outcome: Outcome<LlmChatResult>; readonly events: LlmStreamEvent[] }> {
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new GeminiProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
+    const request = repository.streamChat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(opts?.cancel === true ? new Cancelled("user-stop") : new Completed(Result.ok(undefined)));
-    return request.result;
+    const outcome = await request.result;
+    return { outcome, events: await events };
 }
 
 /** 用假 HTTP 客户端驱动真实 anthropic 仓储的流式路径；`cancel=true` 走 cancelled 分支，否则正常收尾。 */
 async function driveAnthropicStream(
     chunks: readonly string[],
-    opts?: { readonly cancel?: boolean; readonly onStream?: (event: LlmStreamEvent) => void },
-): Promise<Outcome<LlmChatResult>> {
+    opts?: { readonly cancel?: boolean },
+): Promise<{ readonly outcome: Outcome<LlmChatResult>; readonly events: LlmStreamEvent[] }> {
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new AnthropicProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x.anthropic.com", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
+    const request = repository.streamChat({ baseUrl: "https://x.anthropic.com", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(opts?.cancel === true ? new Cancelled("user-stop") : new Completed(Result.ok(undefined)));
-    return request.result;
+    const outcome = await request.result;
+    return { outcome, events: await events };
 }
 
 /** 真仓储正常收尾组出的内容块。 */
 async function geminiNormalBlocks(chunks: readonly string[]): Promise<ContentBlock[]> {
-    const outcome = await driveGeminiStream(chunks);
+    const { outcome } = await driveGeminiStream(chunks);
     assert.equal(outcome.kind, "completed");
     if (outcome.kind !== "completed") {
         throw new Error("unreachable");
@@ -93,26 +99,16 @@ async function geminiNormalBlocks(chunks: readonly string[]): Promise<ContentBlo
     return outcome.value.blocks;
 }
 
-/** 真仓储用户停止（partial）分支组出的半截内容块（从 EndStreamEvent 上收）。 */
-async function geminiPartialBlocks(chunks: readonly string[], onStream?: (event: LlmStreamEvent) => void): Promise<ContentBlock[]> {
-    let endResult: LlmChatResult | undefined;
-    const outcome = await driveGeminiStream(chunks, {
-        cancel: true,
-        onStream: (ev) => {
-            if (ev.type === "CHAT:END") {
-                endResult = ev.result;
-            }
-            onStream?.(ev);
-        },
-    });
+/** 真仓储用户停止（partial）分支交给流、从增量里取出的半截内容块。 */
+async function geminiPartialBlocks(chunks: readonly string[]): Promise<ContentBlock[]> {
+    const { outcome, events } = await driveGeminiStream(chunks, { cancel: true });
     assert.equal(outcome.kind, "cancelled");
-    assert.ok(endResult);
-    return endResult!.blocks;
+    return blocksFromStreamEvents(events);
 }
 
 /** 真仓储正常收尾组出的内容块（anthropic）。 */
 async function anthropicNormalBlocks(chunks: readonly string[]): Promise<ContentBlock[]> {
-    const outcome = await driveAnthropicStream(chunks);
+    const { outcome } = await driveAnthropicStream(chunks);
     assert.equal(outcome.kind, "completed");
     if (outcome.kind !== "completed") {
         throw new Error("unreachable");
@@ -120,20 +116,11 @@ async function anthropicNormalBlocks(chunks: readonly string[]): Promise<Content
     return outcome.value.blocks;
 }
 
-/** 真仓储用户停止（partial）分支组出的半截内容块（anthropic，从 EndStreamEvent 上收）。 */
+/** 真仓储用户停止（partial）分支交给流、从增量里取出的半截内容块（anthropic）。 */
 async function anthropicPartialBlocks(chunks: readonly string[]): Promise<ContentBlock[]> {
-    let endResult: LlmChatResult | undefined;
-    const outcome = await driveAnthropicStream(chunks, {
-        cancel: true,
-        onStream: (ev) => {
-            if (ev.type === "CHAT:END") {
-                endResult = ev.result;
-            }
-        },
-    });
+    const { outcome, events } = await driveAnthropicStream(chunks, { cancel: true });
     assert.equal(outcome.kind, "cancelled");
-    assert.ok(endResult);
-    return endResult!.blocks;
+    return blocksFromStreamEvents(events);
 }
 
 describe("中断 partial 与正常收尾的 signature 对称性", () => {
@@ -211,16 +198,15 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
     });
 
     it("T-SPS4 流事件 tool-use 不带签名字段", async () => {
-        const events: Array<Record<string, unknown>> = [];
-        const onStream = (ev: LlmStreamEvent) => events.push(ev as Record<string, unknown>);
-        await geminiPartialBlocks([geminiChunk([
+        const { outcome, events } = await driveGeminiStream([geminiChunk([
             {
                 functionCall: { name: "read", args: { path: "/a" }, thought_signature: "SIG2" },
             },
-        ])], onStream);
-        const toolUseEvents = events.filter((e) => e["type"] === "CHAT:BLOCK_END");
-        assert.ok(toolUseEvents.length >= 1);
-        for (const e of toolUseEvents) {
+        ])], { cancel: true });
+        assert.equal(outcome.kind, "cancelled");
+        const blockEndEvents = events.filter((e) => e.type === "CHAT:BLOCK_END");
+        assert.ok(blockEndEvents.length >= 1);
+        for (const e of blockEndEvents) {
             assert.equal(
                 Object.prototype.hasOwnProperty.call(e, "signature"),
                 false,

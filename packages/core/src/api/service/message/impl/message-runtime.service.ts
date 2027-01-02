@@ -19,6 +19,10 @@ export class DefaultMessageRuntimeService implements MessageRuntimeService {
         return this.manager.queryByParams(params);
     }
 
+    countByParams(params: Parameters<MessageRuntimeService["countByParams"]>[0]): Promise<Result<number, AppError>> {
+        return this.manager.countByParams(params);
+    }
+
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         return this.manager.queryById(id);
     }

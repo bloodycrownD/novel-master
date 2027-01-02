@@ -23,11 +23,11 @@ export class OpenaiChatRequestBody {
     private readonly sampling: Readonly<object>;
     private readonly extra: Readonly<object>;
 
-    /** 除已转换的消息列表外全部取自请求；工具为空、思考或采样参数不是 OpenAI 协议时，对应字段不发。 */
-    constructor(req: LlmChatRequest, messages: readonly OpenaiChatMessage[]) {
+    /** 除已转换的消息列表外全部取自请求；工具为空、思考或采样参数不是 OpenAI 协议时，对应字段不发。`stream` 由入口定：`chat` 传 false，`streamChat` 传 true。 */
+    constructor(req: LlmChatRequest, messages: readonly OpenaiChatMessage[], stream: boolean) {
         this.model = req.vendorModelId;
         this.messages = messages;
-        this.stream = req.stream === true;
+        this.stream = stream;
         if (this.stream) {
             this.stream_options = { include_usage: true };
         }

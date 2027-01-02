@@ -26,7 +26,7 @@ export class TurnToolManager extends BaseManager {
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get mcpToolAdapter() { return this.container.get("mcpToolAdapter"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get toolRegistry() { return this.container.get("toolRegistry"); }
+    private get toolRepository() { return this.container.get("toolRepository"); }
 
     /**
      * 这个会话和定义在这一步能用的工具实体。名单：无 tools → 全量；allow → 只留名单；deny → 去掉名单。
@@ -67,7 +67,7 @@ export class TurnToolManager extends BaseManager {
             }
         }
         const tools: TurnTool[] = [];
-        for (const tool of this.toolRegistry.getByNames(toolNames)) {
+        for (const tool of this.toolRepository.queryByNames(toolNames)) {
             const declared = tool.definition;
             const ctx = new ToolRunScope(session);
             tools.push(new TurnTool(declared.name, (toolSession) => declared.description(toolSession), declared.inputSchema, declared.outputSchema, (input: unknown) => tool.run(input, ctx)));

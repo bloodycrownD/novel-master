@@ -97,6 +97,22 @@ export class MessageRepository extends BaseRepository implements MessagePort {
         return Result.ok([]);
     }
 
+    async countByParams(params: MessageQuery): Promise<Result<number, AppError>> {
+        if (params.ids == null || params.ids.length > 0) {
+            const rows = await this.tdbcTemplate.query<{ count: number | bigint }>(ChatMessageSql.countByParams, {
+                sessionId: params.sessionId,
+                ids: params.ids,
+                role: params.role,
+                hidden: params.hidden,
+                fromSeq: params.fromSeq,
+                toSeq: params.toSeq,
+                beforeSeq: params.beforeSeq,
+            });
+            return Result.ok(Number(rows[0]?.count ?? 0));
+        }
+        return Result.ok(0);
+    }
+
     async queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         const rows = await this.tdbcTemplate.query(ChatMessageSql.queryById, { id });
         return rows.length === 0 ? Result.ok(null) : NovelMasterChatMessage.fromRow(rows[0]!);

@@ -11,7 +11,8 @@ import { HttpUtil } from "@/api/common/net/http-util.js";
 import { HttpRequest } from "@/api/common/net/http-request.js";
 import { Coerce } from "@/api/common/util/coerce.js";
 import { Guards } from "@/api/common/util/guards.js";
-import { EndStreamEvent, LlmChatResult, LlmListModelsResult } from "@/api/model/llm/index.js";
+import { LlmChatResult, LlmListModelsResult, UsageStreamEvent, type LlmStreamEvent, type LlmStreamRequest } from "@/api/model/llm/index.js";
+import { StreamQueue } from "@/api/common/cancel/stream-queue.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { LlmHttpClient } from "@/internal/infra/http/llm-http-client.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
@@ -98,40 +99,43 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
         const toolNames = resolveToolNameWire(req);
         const messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
         const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
-        const request = new HttpRequest(url, JSON.stringify(new AnthropicChatRequestBody(req, messages, toolNames))).header("x-api-key", req.apiKey).header("anthropic-version", ANTHROPIC_API_VERSION).json().extraHeaders(req.extraHeaders);
-        const target: AnthropicRequestTarget = { request, toolNames };
-        if (req.stream === true) {
-            return this.chatStream(req, target);
-        }
-        return this.chatJson(target);
+        const request = new HttpRequest(url, JSON.stringify(new AnthropicChatRequestBody(req, messages, false, toolNames))).header("x-api-key", req.apiKey).header("anthropic-version", ANTHROPIC_API_VERSION).json().extraHeaders(req.extraHeaders);
+        return this.chatJson({ request, toolNames });
     }
 
-    // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
-    private chatStream(req: LlmChatRequest, target: AnthropicRequestTarget): InFlightRequest<LlmChatResult> {
+    streamChat(req: LlmChatRequest): LlmStreamRequest {
+        const toolNames = resolveToolNameWire(req);
+        const messages = AnthropicMapper.chatMessagesTo(req.history, toolNames);
+        const url = HttpUtil.joinUrl(req.baseUrl, "/v1/messages");
         const state = new AnthropicReplyStateTracker();
-        const request = this.http.startPostSse(target.request, (chunk) => AnthropicReplyCoalescer.absorb(state, chunk, req.onStream, target.toolNames));
-        return LlmProtocolOutcomeMapper.fromClient(
+        const queue = new StreamQueue<LlmStreamEvent>();
+        const request = this.http.startPostSse(new HttpRequest(url, JSON.stringify(new AnthropicChatRequestBody(req, messages, true, toolNames))).header("x-api-key", req.apiKey).header("anthropic-version", ANTHROPIC_API_VERSION).json().extraHeaders(req.extraHeaders), (chunk) => AnthropicReplyCoalescer.absorb(state, chunk, queue.push, toolNames));
+        const mapped = LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
                 if (state.pendingLine !== "") {
-                    AnthropicReplyCoalescer.absorb(state, "\n", req.onStream, target.toolNames);
+                    AnthropicReplyCoalescer.absorb(state, "\n", queue.push, toolNames);
                 }
-                AnthropicReplyCoalescer.flushActiveBlock(state, req.onStream);
+                AnthropicReplyCoalescer.flushActiveBlock(state, queue.push);
                 if (state.blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = AnthropicReplyCoalescer.toResult(state, false);
-                    req.onStream?.(new EndStreamEvent(result));
-                    return Result.ok(result);
+                    return Result.ok(AnthropicReplyCoalescer.toResult(state, false));
                 }
                 return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `anthropic: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
             },
             () => {
+                // 用户主动停止：活动中的那半个块先定型交给流，已经到的用量也交出去，结果由运行循环从流里拼
                 if (state.pendingLine !== "") {
-                    AnthropicReplyCoalescer.absorb(state, "\n", req.onStream, target.toolNames);
+                    AnthropicReplyCoalescer.absorb(state, "\n", queue.push, toolNames);
                 }
-                AnthropicReplyCoalescer.flushActiveBlock(state, req.onStream);
-                req.onStream?.(new EndStreamEvent(AnthropicReplyCoalescer.toResult(state, true)));
+                AnthropicReplyCoalescer.flushActiveBlock(state, queue.push);
+                const usage = AnthropicReplyCoalescer.toResult(state, true).usage;
+                if (usage != null) {
+                    queue.push(new UsageStreamEvent(usage));
+                }
             },
         );
+        // 收尾里交出的定型块先入队，队列再关：循环取完最后一个增量才看到结束
+        return { result: mapped.result.then((outcome) => { queue.close(); return outcome; }), abort: mapped.abort, next: () => queue.next() };
     }
 
     // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由

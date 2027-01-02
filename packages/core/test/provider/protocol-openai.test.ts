@@ -9,6 +9,7 @@ import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { userMessage } from "../helpers/user-message.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../helpers/fresh-core.js";
+import { collectStreamEvents } from "../helpers/stream-request.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -168,31 +169,23 @@ describe("OpenaiProtocolRepository HTTP", () => {
             });
         });
 
-        const deltas: string[] = [];
-        let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             history: [userMessage("hi")],
-            stream: true,
-            onStream: (ev) => {
-                if (ev.type === "CHAT:TEXT_DELTA") {
-                    deltas.push(ev.text);
-                }
-                if (ev.type === "CHAT:END") {
-                    done = true;
-                }
-            },
-        }).result);
+        });
+        const events = await collectStreamEvents(request);
+        const result = unwrap(await request.result);
+        const deltas = events.flatMap((ev) => (ev.type === "CHAT:TEXT_DELTA" ? [ev.text] : []));
 
         assert.deepEqual(deltas, ["Hel", "lo"]);
         assert.equal(MessageBodyText.fromBlocks(result.blocks), "Hello");
-        assert.ok(done);
+        assert.ok(events.some((ev) => ev.type === "CHAT:BLOCK_END"));
     });
 
     it("O5b: stream requests include_usage and parses usage from final SSE chunk", async () => {
@@ -218,13 +211,14 @@ describe("OpenaiProtocolRepository HTTP", () => {
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             history: [userMessage("hi")],
-            stream: true,
-        }).result);
+        });
+        await collectStreamEvents(request);
+        const result = unwrap(await request.result);
 
         const parsed = JSON.parse(calls[0]!.body) as {
             stream?: boolean;
@@ -282,27 +276,24 @@ describe("OpenaiProtocolRepository HTTP", () => {
         });
 
         const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
-        let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.openai.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             history: [userMessage("read file")],
-            stream: true,
             tools: [{ name: "read", description: "read", inputSchema: {} }],
-            onStream: (ev) => {
-                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
-                    toolUses.push({ id: ev.block.id, name: ev.block.name, input: ev.block.input });
-                }
-                if (ev.type === "CHAT:END") {
-                    done = true;
-                }
-            },
-        }).result);
+        });
+        const events = await collectStreamEvents(request);
+        const result = unwrap(await request.result);
+        for (const ev of events) {
+            if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                toolUses.push({ id: ev.block.id, name: ev.block.name, input: ev.block.input });
+            }
+        }
 
         assert.equal(toolUses.length, 1);
         assert.equal(toolUses[0]!.name, "read");
@@ -311,7 +302,7 @@ describe("OpenaiProtocolRepository HTTP", () => {
         assert.ok(toolBlock && toolBlock.type === "tool_use");
         assert.equal(toolBlock.name, "read");
         assert.equal((toolBlock as { input: Record<string, unknown> }).input.path, "/tmp/x");
-        assert.ok(done);
+        assert.ok(events.some((ev) => ev.type === "CHAT:BLOCK_END"));
     });
 
     it("不带历史的纯文本请求发一条 user 消息", async () => {
@@ -361,13 +352,14 @@ describe("OpenaiProtocolRepository HTTP", () => {
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-4.7",
             history: [userMessage("hello")],
-            stream: true,
-        }).result);
+        });
+        await collectStreamEvents(request);
+        const result = unwrap(await request.result);
 
         assert.equal(MessageBodyText.fromBlocks(result.blocks), "");
         assert.equal(result.blocks.length, 1);

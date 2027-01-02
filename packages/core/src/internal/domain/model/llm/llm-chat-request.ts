@@ -6,10 +6,10 @@
 
 import type { ModelSamplingParams } from "@/api/model/provider/model-sampling-params.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
-import type { LlmStreamEvent, LlmToolDefinition } from "@/api/model/llm/index.js";
+import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { ModelThinkingParams } from "@/internal/domain/model/provider/model-thinking-params.js";
 
-/** 构造一次对话请求要给的全部内容。 */
+/** 构造一次对话请求要给的全部内容。流不流式不在请求上：`chat` 非流式，`streamChat` 流式。 */
 export interface LlmChatRequestInit {
     readonly baseUrl: string;
     readonly apiKey: string;
@@ -18,8 +18,6 @@ export interface LlmChatRequestInit {
     readonly history: readonly NovelMasterChatMessage[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
-    readonly stream?: boolean;
-    readonly onStream?: (event: LlmStreamEvent) => void;
     readonly sampling?: ModelSamplingParams;
     /** 协议级思考参数；关闭或未传时实现不写 wire 字段。 */
     readonly thinking?: ModelThinkingParams;
@@ -35,8 +33,6 @@ export class LlmChatRequest {
     readonly history: readonly NovelMasterChatMessage[];
     readonly system?: string;
     readonly tools?: readonly LlmToolDefinition[];
-    readonly stream?: boolean;
-    readonly onStream?: (event: LlmStreamEvent) => void;
     readonly sampling?: ModelSamplingParams;
     readonly thinking?: ModelThinkingParams;
     readonly extraBody?: Readonly<Record<string, unknown>>;
@@ -49,8 +45,6 @@ export class LlmChatRequest {
         this.history = init.history;
         this.system = init.system;
         this.tools = init.tools;
-        this.stream = init.stream;
-        this.onStream = init.onStream;
         this.sampling = init.sampling;
         this.thinking = init.thinking;
         this.extraBody = init.extraBody;

@@ -75,7 +75,7 @@ import { WebsiteOauthManager } from "@/internal/domain/manager/website/website-o
 import { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
-import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import { ToolRepository } from "@/internal/domain/repository/tool/impl/tool.repository.js";
 import { TurnToolManager } from "@/internal/domain/manager/tool/core/turn-tool.manager.js";
 import { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
@@ -180,7 +180,7 @@ export const CORE_OPTIONAL_KEYS = ["yieldFn"] as const;
 
 /** 常驻行名单（方案名字表「常驻行名单」）：今天以模块级单例存在的对象，install 换代不清这些行的缓存（引擎 LazyRegistry 第三参），行为与今天的进程级单例一致；名单随各线落地逐线补齐。 */
 // nm-style: keep-public — 唯一生产消费位是 CoreServices 构造第三参（core-services.ts），行名按字符串字面量计数不可见。
-export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["composerDraftManager", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionRunRepository"];
+export const CORE_STICKY_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = ["composerDraftManager", "chatPartsService", "chatAttachmentScanService", "chatPresentationService", "maintenanceService", "vfsService", "vfsMetaService", "fileHistoryService", "agentRunLifecycleService", "compactionRunService", "promptService", "agentActivityService", "agentRulesService", "agentActivityTracker", "promptUsageManager", "maintenanceLongTasks", "sessionRunRepository", "toolRepository"];
 
 /** 事务范围行名单：这些行能进事务范围容器（execute 回调里按行名取到绑事务连接的实例）；行体必须实现 ScopeAware，否则 openScoped 断言红。 */
 // nm-style: keep-public — 唯一生产消费位是 core-services 的 openScoped，行名按字符串字面量计数不可见。
@@ -556,8 +556,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 类名小驼峰，行体 () => new 类()——「管理器全部托管」负责人 2026-12-12 定稿）。构造
     // 函数清空：依赖改各类内取值属性；调用那一刻才知道的值（会话对象、工具注册表、事务
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
-    // 内置工具不会被注销，也不会被每回合补注册：注册表自己在第一次读表时把下面十个工具行登记进来。
-    toolRegistry: () => new ToolRegistry(ToolRegistry.builtins()),
+    // 内置工具不会被注销，也不会被每回合补注册：工具登记仓储构造时就把下面十个工具行登记进来。
+    toolRepository: () => new ToolRepository(),
     turnToolManager: () => new TurnToolManager(),
     toolRunner: () => new ToolRunner(),
     // 内置工具清单管理器与 MCP 工具适配器：前者把下面五个工具实体行加 `mcp` 占位登记进表，后者把启用的 MCP 条目变成工具登记进表。

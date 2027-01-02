@@ -32,20 +32,27 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 export class SessionUsageManager extends BaseManager {
     protected readonly row = "sessionUsageManager";
 
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionRepository() { return this.container.get("sessionRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get modelManager() { return this.container.get("modelManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get promptInput() { return this.container.get("promptInputManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get turnToolManager() { return this.container.get("turnToolManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get agentManager() { return this.container.get("agentManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get messageManager() { return this.container.get("messageManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
 
     /**
      * 会话累计：可见消息数、工具调用数（可见消息里的 `tool_use` 块现算）、
      * 上下文占用。模型取会话当前模型（智能体定义 pin 的模型优先，会话记录的 modelId 兜底）。
-     * 占用按与真实请求同源的口径算，所以要先把整份提示词输入组装出来，两个计数从同一份产物里取。
+     * 占用按与真实请求同源的口径算：先把这一步真正要发的请求拼出来再数；两个计数读可见消息。
      */
     async sessionSummary(sessionId: string): Promise<Result<SessionUsageSummary, AppError>> {
         const sessionFound = await this.sessionRepository.queryById(sessionId);
@@ -66,7 +73,7 @@ export class SessionUsageManager extends BaseManager {
             return Result.err(turnTools.error);
         }
         // 这份读数从不按停 build，它只会交回完成分支；交回了别的分支说明拼装侧违约。
-        const outcome = await this.promptInput.build(session, undefined, { definition: definition.value, tools: turnTools.value }).result;
+        const outcome = await this.promptInput.build(session, undefined, definition.value, turnTools.value).result;
         // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
         if (outcome.kind !== "completed") {
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));
@@ -75,23 +82,26 @@ export class SessionUsageManager extends BaseManager {
         if (!built.ok) {
             return Result.err(built.error);
         }
-        const bundle = built.value;
+        const request = built.value;
         const model = await this.modelManager.queryBySession(session);
         if (!model.ok) {
             return Result.err(model.error);
         }
-        const usage = await this.contextUsage(sessionId, bundle.input, model.value);
+        const usage = await this.contextUsage(sessionId, request, model.value);
         if (!usage.ok) {
             return Result.err(usage.error);
         }
+        const visible = await this.messageManager.queryByParams({ sessionId, hidden: false });
+        if (!visible.ok) {
+            return Result.err(visible.error);
+        }
         let toolUseCount = 0;
-        const messages = bundle.renderContext.messages;
-        for (const message of messages) {
+        for (const message of visible.value) {
             for (const block of message.content) {
                 if (block.type === "tool_use") { toolUseCount += 1; }
             }
         }
-        return Result.ok({ visibleMessageCount: messages.length, toolUseCount, contextUsage: usage.value });
+        return Result.ok({ visibleMessageCount: visible.value.length, toolUseCount, contextUsage: usage.value });
     }
 
     /**

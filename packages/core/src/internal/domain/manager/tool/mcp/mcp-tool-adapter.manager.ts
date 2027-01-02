@@ -30,7 +30,7 @@ export class McpToolAdapter extends BaseManager {
     private get overflowSink() { return this.container.get("overflowSink"); }
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get toolRegistry() { return this.container.get("toolRegistry"); }
+    private get toolRepository() { return this.container.get("toolRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get mcpManager() { return this.container.get("mcpManager"); }
 
@@ -77,7 +77,7 @@ export class McpToolAdapter extends BaseManager {
                     };
                 },
             };
-            this.toolRegistry.register(tool);
+            this.toolRepository.insertTool(tool);
             registered.add(entry.toolName);
         }
         return [...registered];

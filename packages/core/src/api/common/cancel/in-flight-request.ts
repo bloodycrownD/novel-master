@@ -22,6 +22,14 @@ export interface InFlightRequest<T> {
 /** 能按停的句柄：在途请求本身就满足；登记表里存的就是它。 */
 export type AbortHandle = Pick<InFlightRequest<unknown>, "abort">;
 
+/**
+ * 边干边出增量的在途请求（流式）：在途请求之上多一个取增量的口。结果只从 `result` 等，增量用 `next()` 逐个取，
+ * 请求落定（含被按停）时取完；等待中的 `next()` 在那一刻立刻结束，不干等。
+ */
+export interface InFlightStream<T, E> extends InFlightRequest<T> {
+    next(): Promise<IteratorResult<E>>;
+}
+
 /** 在途请求的构造入口。会取消的工作各自建控制器、交自己的 `{ result, abort }`，不在这里做通用封装。 */
 export const InFlightRequest = {
     /** 把一个停不了的活包成在途请求的形状：结果原样完成，`abort()` 是空实现（如实表示「我停不了」）。 */

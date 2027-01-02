@@ -5,8 +5,6 @@
  * @module domain/model/compaction-conditions/compaction-condition-trigger
  */
 
-import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { LlmRequestContent } from "@/api/model/llm/index.js";
 import type { Model } from "@/api/model/provider/model.js";
 
@@ -16,14 +14,10 @@ export interface CompactionEvaluationContext {
     /** 本 step 正在跑的模型（runner 填入）：占用读口按它取窗口、权重与账本基线。 */
     readonly model: Model;
     /**
-     * 本 step 的请求内容（runner 填入）。它是**处理前**的版本：评估要先于压缩
-     * 发生，而压缩会改消息，所以这里拿的是导出归一、思考内容剥离、孤儿工具结果
-     * 归一之前的消息；实际发给服务商的那份比它略小（主要差不发送的思考块）。
-     * 本地 token 计数把 tools 段一并计入，与 API 的 `promptTokens`（含 tools）口径可比。
+     * 本 step 真正要发给服务商的请求内容（runner 填入）：评估先于压缩发生，压缩改的是后面的步，
+     * 这一步照发。本地 token 计数把 tools 段一并计入，与 API 的 `promptTokens`（含 tools）口径可比。
      */
     readonly request: LlmRequestContent;
-    readonly layout: AgentPromptLayout;
-    readonly ctx: PromptRenderContext;
     /**
      * runner 本 step 开头读到的可见消息条数（SQL 层已按 `hidden = 0` 过滤）。
      * {@link VisibleFloorTrigger} 直接复用，不再发第二次全会话读。

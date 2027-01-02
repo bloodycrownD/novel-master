@@ -31,6 +31,10 @@ export class MessageManager extends BaseManager {
         return this.messageRepository.queryByParams(params);
     }
 
+    countByParams(params: MessageQuery): Promise<Result<number, AppError>> {
+        return this.messageRepository.countByParams(params);
+    }
+
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>> {
         return this.messageRepository.queryById(id);
     }

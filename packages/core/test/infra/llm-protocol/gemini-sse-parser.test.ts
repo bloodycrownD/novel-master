@@ -9,6 +9,7 @@ import { GeminiReplyCoalescer } from "../../../src/internal/domain/component/llm
 import { GeminiReplyStateTracker } from "../../../src/internal/domain/component/llm/gemini/gemini-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { blocksFromStreamEvents, collectStreamEvents } from "../../helpers/stream-request.js";
 
 /** 一块带候选 parts 的 Gemini SSE 数据；`extra` 用来附 usageMetadata 等同级事件字段。 */
 function chunkOf(parts: unknown[], extra?: Record<string, unknown>): string {
@@ -16,46 +17,41 @@ function chunkOf(parts: unknown[], extra?: Record<string, unknown>): string {
 }
 
 /**
- * 用假 HTTP 客户端驱动真实仓储的流式路径：抓住 onChunk 手动喂片，手动让流落定，取回最终 outcome。
- * `cancel=true` 让流以「用户停止」落定（走仓储 cancelled 分支：StreamPartialBlocksBuilder 组半截块 + toResult(partial=true)）；
- * 否则正常结束（走仓储正常收尾回调）。`onStream` 原样作为 req.onStream 传给仓储，途中所有事件
- * （含收尾的 EndStreamEvent）都从这里收——取消时 Cancelled 分支不带值，半截结果只能从 EndStreamEvent 上取。
+ * 用假 HTTP 客户端驱动真实仓储的流式路径：抓住 onChunk 手动喂片，手动让流落定。
+ * `cancel=true` 让流以「用户停止」落定；否则正常结束。增量并发取干净，结果从 result 等。
  */
 async function driveGeminiStream(
     chunks: readonly string[],
-    opts?: { readonly cancel?: boolean; readonly onStream?: (event: LlmStreamEvent) => void },
-): Promise<Outcome<LlmChatResult>> {
+    opts?: { readonly cancel?: boolean },
+): Promise<{ readonly outcome: Outcome<LlmChatResult>; readonly events: LlmStreamEvent[] }> {
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new GeminiProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
+    const request = repository.streamChat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(opts?.cancel === true ? new Cancelled("user-stop") : new Completed(Result.ok(undefined)));
-    return request.result;
+    const outcome = await request.result;
+    return { outcome, events: await events };
 }
 
 describe("gemini-sse-parser", () => {
     it("SSE-DATA-NS-01: `data:` 无空格形态不再被整流静默丢弃", async () => {
         // 牙齿：把 SseDataLine.parse 改回 `startsWith("data: ")` 形态，这条必红——
         // 无空格行拿不到 text 片段，真仓储收尾组不出正文块（blocks 为空 ⇒ 秒回空消息或坏流报错）。
-        const deltas: string[] = [];
-        const outcome = await driveGeminiStream(['data:{"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\n'], {
-            onStream: (ev) => {
-                if (ev.type === "CHAT:TEXT_DELTA") {
-                    deltas.push(ev.text);
-                }
-            },
-        });
+        const { outcome, events } = await driveGeminiStream(['data:{"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\n']);
+        const deltas = events.flatMap((ev) => (ev.type === "CHAT:TEXT_DELTA" ? [ev.text] : []));
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             assert.deepEqual(deltas, ["Hi"]);
@@ -66,7 +62,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("SSE-DATA-NS-02: 有空格形态不回归", async () => {
-        const outcome = await driveGeminiStream(['data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\n']);
+        const { outcome } = await driveGeminiStream(['data: {"candidates":[{"content":{"parts":[{"text":"Hi"}]}}]}\n\n']);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;
@@ -76,14 +72,8 @@ describe("gemini-sse-parser", () => {
     });
 
     it("T6: parses incremental text SSE and done", async () => {
-        const deltas: string[] = [];
-        const outcome = await driveGeminiStream([chunkOf([{ text: "Hel" }]), chunkOf([{ text: "lo" }])], {
-            onStream: (ev) => {
-                if (ev.type === "CHAT:TEXT_DELTA") {
-                    deltas.push(ev.text);
-                }
-            },
-        });
+        const { outcome, events } = await driveGeminiStream([chunkOf([{ text: "Hel" }]), chunkOf([{ text: "lo" }])]);
+        const deltas = events.flatMap((ev) => (ev.type === "CHAT:TEXT_DELTA" ? [ev.text] : []));
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             assert.deepEqual(deltas, ["Hel", "lo"]);
@@ -96,11 +86,8 @@ describe("gemini-sse-parser", () => {
     });
 
     it("T7b: 内嵌 >thought 泄漏留在 text，结构化 thought 仍进 thinking", async () => {
-        const streamEvents: LlmStreamEvent[] = [];
-        const outcome = await driveGeminiStream([chunkOf([{ text: "plan", thought: true }]), chunkOf([{ text: "黎明前94>thought plan\n\n" }]), chunkOf([{ text: "你好。" }])], {
-            onStream: (ev) => streamEvents.push(ev),
-        });
-        const leakDelta = streamEvents.find((ev) => ev.type === "CHAT:TEXT_DELTA" && ev.text.includes(">thought"));
+        const { outcome, events } = await driveGeminiStream([chunkOf([{ text: "plan", thought: true }]), chunkOf([{ text: "黎明前94>thought plan\n\n" }]), chunkOf([{ text: "你好。" }])]);
+        const leakDelta = events.find((ev) => ev.type === "CHAT:TEXT_DELTA" && ev.text.includes(">thought"));
         assert.ok(leakDelta, "含 >thought 的 chunk 应以 text-delta 原文流出");
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
@@ -119,7 +106,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("extracts signature from streamed thinking parts", async () => {
-        const outcome = await driveGeminiStream([chunkOf([{ text: "plan", thought: true, thought_signature: "sig-stream" }])]);
+        const { outcome } = await driveGeminiStream([chunkOf([{ text: "plan", thought: true, thought_signature: "sig-stream" }])]);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;
@@ -132,7 +119,7 @@ describe("gemini-sse-parser", () => {
     });
 
     it("functionCall thought_signature stays on tool_use, not empty thinking block", async () => {
-        const outcome = await driveGeminiStream([chunkOf([{ functionCall: { name: "read", args: { path: "/a" }, id: "call_1" }, thought_signature: "sig-fc-only" }])]);
+        const { outcome } = await driveGeminiStream([chunkOf([{ functionCall: { name: "read", args: { path: "/a" }, id: "call_1" }, thought_signature: "sig-fc-only" }])]);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;
@@ -146,39 +133,24 @@ describe("gemini-sse-parser", () => {
     });
 
     it("functionCall 参数增长时累积 args 并在 finish 时 emit tool-use", async () => {
-        const toolUses: unknown[] = [];
-        const outcome = await driveGeminiStream([chunkOf([{ functionCall: { name: "write", args: { path: "/a" }, id: "c1" } }]), chunkOf([{ functionCall: { name: "write", args: { path: "/a", content: "hello" }, id: "c1" } }])], {
-            onStream: (ev) => {
-                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
-                    toolUses.push(ev.block);
-                }
-            },
-        });
+        const { outcome, events } = await driveGeminiStream([chunkOf([{ functionCall: { name: "write", args: { path: "/a" }, id: "c1" } }]), chunkOf([{ functionCall: { name: "write", args: { path: "/a", content: "hello" }, id: "c1" } }])]);
+        const toolUses = events.flatMap((ev) => (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use" ? [ev.block] : []));
         // 同一调用跨两片增长：只 emit 一次 tool-use，收尾不重复发。
         assert.equal(outcome.kind, "completed");
         assert.equal(toolUses.length, 1);
     });
 
     it("T7: abort partial keeps thinking without empty text", async () => {
-        let endResult: LlmChatResult | undefined;
-        const outcome = await driveGeminiStream([chunkOf([{ text: "thought", thought: true }])], {
-            cancel: true,
-            onStream: (ev) => {
-                if (ev.type === "CHAT:END") {
-                    endResult = ev.result;
-                }
-            },
-        });
+        const { outcome, events } = await driveGeminiStream([chunkOf([{ text: "thought", thought: true }])], { cancel: true });
         assert.equal(outcome.kind, "cancelled");
-        assert.ok(endResult);
-        const { blocks } = endResult!;
+        const blocks = blocksFromStreamEvents(events);
         assert.equal(blocks.length, 1);
         assert.equal(blocks[0]?.type, "thinking");
     });
 
     it("SSE-MAL-01: only malformed lines throw on finish", async () => {
         // 坏流判定在仓储收尾回调：一个内容块都没有、却遇到过坏行 ⇒ PROVIDER_MALFORMED_SSE。
-        const outcome = await driveGeminiStream(["data: {not-json\n\n"]);
+        const { outcome } = await driveGeminiStream(["data: {not-json\n\n"]);
         assert.equal(outcome.kind, "failed");
         if (outcome.kind === "failed") {
             assert.ok(AppErrorOps.is(outcome.error, "PROVIDER_MALFORMED_SSE"));
@@ -187,7 +159,7 @@ describe("gemini-sse-parser", () => {
 
     it("SSE-MAL-02: malformed line with valid text", async () => {
         // 坏行与正文行混在一条流里：有正文块 ⇒ 正常收尾（坏行只计数不致错）。
-        const outcome = await driveGeminiStream(["data: oops\n\n", chunkOf([{ text: "x" }])]);
+        const { outcome } = await driveGeminiStream(["data: oops\n\n", chunkOf([{ text: "x" }])]);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;

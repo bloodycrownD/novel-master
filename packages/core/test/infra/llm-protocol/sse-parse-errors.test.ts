@@ -10,6 +10,7 @@ import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { collectStreamEvents } from "../../helpers/stream-request.js";
 
 /** 捕获 sink：返回 records 与还原函数（finally 恢复，防污染同文件后续用例）。 */
 function captureLogs(): { readonly records: LogRecord[]; restore(): void } {
@@ -25,18 +26,22 @@ async function driveOpenaiStream(chunks: readonly string[]): Promise<Outcome<Llm
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new OpenaiProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [], stream: true });
+    const request = repository.streamChat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(new Completed(Result.ok(undefined)));
-    return request.result;
+    const outcome = await request.result;
+    await events;
+    return outcome;
 }
 
 describe("sse-parse-errors", () => {

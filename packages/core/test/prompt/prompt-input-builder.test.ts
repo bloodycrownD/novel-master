@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PromptInputBuilder } from "../../src/internal/domain/component/prompt/prompt-input.builder.js";
-import type { PromptInputSource, SessionPromptInput } from "../../src/internal/domain/component/prompt/prompt-input.builder.js";
+import type { PromptInputSource } from "../../src/internal/domain/component/prompt/prompt-input.builder.js";
 import { InFlightRequest, type InFlightRequest as InFlightRequestType } from "../../src/api/common/cancel/in-flight-request.js";
 import { AppError } from "../../src/api/common/errors/app-error.js";
 import { Cancelled, Completed, type Outcome } from "../../src/api/common/errors/outcome.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { agentDefinitionSchema } from "../../src/api/model/agent/agent-definition.schema.js";
 import type { AgentPromptLayout } from "../../src/api/model/prompt/agent-prompt-layout.js";
-import type { LlmRequestContent } from "../../src/api/model/llm/index.js";
 import type { PromptRenderContext } from "../../src/api/model/prompt/prompt-render-context.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { userMessage } from "../helpers/user-message.js";
 
-/** 等拼装的在途请求落完成分支，再解出里面的产物。 */
-function builtOk(outcome: Outcome<Result<SessionPromptInput, AppError>>): SessionPromptInput {
+/** 等备料的在途请求落完成分支，再解出里面的渲染上下文。 */
+function preparedOk(outcome: Outcome<Result<PromptRenderContext, AppError>>): PromptRenderContext {
     assert.equal(outcome.kind, "completed");
     return unwrap(unwrap(outcome));
 }
@@ -38,11 +37,9 @@ function layout(): AgentPromptLayout {
     return unwrap(agentDefinitionSchema.decode({ schemaVersion: 1, name: "a", description: "d", prompts: {} })).prompts;
 }
 
-/** 手搓一份取值函数：记下调用顺序；渲染器只回传收到的上下文与步序号。 */
+/** 手搓一份取值函数：记下调用顺序。 */
 function rig(overrides: Partial<PromptInputSource> = {}, withFiletree = false) {
     const calls: string[] = [];
-    let seenContext: PromptRenderContext | undefined;
-    let seenStep = -1;
     const record = <T>(name: string, value: T) => {
         calls.push(name);
         return InFlightRequest.wrap(Result.ok(value));
@@ -54,64 +51,41 @@ function rig(overrides: Partial<PromptInputSource> = {}, withFiletree = false) {
         },
         getWorkplace: () => record("getWorkplace", { workplaceDisplay: "<system-load name=\"workplace\">\n设定集\n</system-load>", files: [], fingerprint: "fp-hand" }),
         getMessages: () => record("getMessages", [userMessage("hi builder")]),
-        getTools: () => {
-            calls.push("getTools");
-            return [{ name: "tool-a", description: "d", inputSchema: { type: "object" as const } }];
-        },
         getFiletree: () => record("getFiletree", "(tree)"),
         ...overrides,
     };
     const base = layout();
     return {
         calls,
-        source,
         params: {
             layout: withFiletree ? { ...base, customAttach: "文件树：\n$filetree" } : base,
             source,
-            render: async (_layout: AgentPromptLayout, renderContext: PromptRenderContext, options: { readonly agentStepIndex: number }): Promise<Result<LlmRequestContent, AppError>> => {
-                seenContext = renderContext;
-                seenStep = options.agentStepIndex;
-                return Result.ok({ system: "sys", messages: renderContext.messages });
-            },
-            agentStepIndex: 3,
         },
-        seen: () => ({ context: seenContext, step: seenStep }),
     };
 }
 
-describe("PromptInputBuilder（只拼接）", () => {
-    it("按需调用取值函数：工作区 → 消息 → 时间 → 工具；布局没用到 $filetree 就不取文件树；工具挂到输入上", async () => {
+describe("PromptInputBuilder（只备渲染上下文）", () => {
+    it("按需调用取值函数：工作区 → 消息 → 时间；布局没用到 $filetree 就不取文件树", async () => {
         const r = rig();
 
-        const built = builtOk(await PromptInputBuilder.build(r.params).result);
+        const renderContext = preparedOk(await PromptInputBuilder.prepare(r.params).result);
 
-        assert.deepEqual(r.calls, ["getWorkplace", "getMessages", "getNow", "getTools"]);
-        assert.equal(built.renderContext.workplaceDisplay, "<system-load name=\"workplace\">\n设定集\n</system-load>");
-        assert.equal(built.renderContext.workplaceFingerprint, "fp-hand");
-        assert.equal(built.renderContext.filetree, undefined);
-        assert.equal(built.renderContext.now?.getTime(), 0);
-        assert.deepEqual(built.input, { system: "sys", messages: r.seen().context?.messages, tools: [{ name: "tool-a", description: "d", inputSchema: { type: "object" } }] });
-        assert.equal(r.seen().step, 3);
-        assert.equal(built.renderContext.workplaceFingerprint, "fp-hand");
-        assert.deepEqual(built.renderContext.workplaceFiles, []);
-        assert.equal(r.seen().context, built.renderContext);
+        assert.deepEqual(r.calls, ["getWorkplace", "getMessages", "getNow"]);
+        assert.equal(renderContext.workplaceDisplay, "<system-load name=\"workplace\">\n设定集\n</system-load>");
+        assert.equal(renderContext.workplaceFingerprint, "fp-hand");
+        assert.equal(renderContext.filetree, undefined);
+        assert.equal(renderContext.now?.getTime(), 0);
+        assert.deepEqual(renderContext.messages.map((message) => message.content), [userMessage("hi builder").content]);
+        assert.deepEqual(renderContext.workplaceFiles, []);
     });
 
     it("布局用到 $filetree 才取文件树，取到的进渲染上下文", async () => {
         const r = rig({}, true);
 
-        const built = builtOk(await PromptInputBuilder.build(r.params).result);
+        const renderContext = preparedOk(await PromptInputBuilder.prepare(r.params).result);
 
-        assert.deepEqual(r.calls, ["getWorkplace", "getFiletree", "getMessages", "getNow", "getTools"]);
-        assert.equal(built.renderContext.filetree, "(tree)");
-    });
-
-    it("没有工具时输入不带 tools 栏", async () => {
-        const r = rig({ getTools: () => [] });
-
-        const built = builtOk(await PromptInputBuilder.build(r.params).result);
-
-        assert.equal("tools" in built.input, false);
+        assert.deepEqual(r.calls, ["getWorkplace", "getFiletree", "getMessages", "getNow"]);
+        assert.equal(renderContext.filetree, "(tree)");
     });
 
     it("usesFiletree：附加信息或任一动态块里写了才要", () => {
@@ -121,10 +95,10 @@ describe("PromptInputBuilder（只拼接）", () => {
         assert.equal(PromptInputBuilder.usesFiletree({ ...base, dynamic: [{ role: "user", content: "$filetree 在这" }] }), true);
     });
 
-    it("取值函数失败：拼装结果落完成分支里的 err，后面的取值函数不再调用", async () => {
+    it("取值函数失败：备料结果落完成分支里的 err，后面的取值函数不再调用", async () => {
         const r = rig({ getWorkplace: () => InFlightRequest.wrap(Result.err(new AppError("CHAT_NOT_FOUND", { detail: "no workplace" }))) });
 
-        const outcome = await PromptInputBuilder.build(r.params).result;
+        const outcome = await PromptInputBuilder.prepare(r.params).result;
 
         assert.equal(outcome.kind, "completed");
         assert.equal(unwrap(outcome).ok, false);
@@ -132,10 +106,10 @@ describe("PromptInputBuilder（只拼接）", () => {
         assert.deepEqual(r.calls, []);
     });
 
-    it("取值函数被取消：拼装结果落「已取消」，后面的取值函数不再调用", async () => {
+    it("取值函数被取消：备料结果落「已取消」，后面的取值函数不再调用", async () => {
         const r = rig({ getMessages: () => delayed(new Cancelled("user-stop"), 20) });
 
-        const outcome = await PromptInputBuilder.build(r.params).result;
+        const outcome = await PromptInputBuilder.prepare(r.params).result;
 
         assert.equal(outcome.kind, "cancelled");
         assert.deepEqual(r.calls, ["getWorkplace"]);
@@ -143,7 +117,7 @@ describe("PromptInputBuilder（只拼接）", () => {
 
     it("起工前被按停：结果落「已取消」且不被改写，取值函数一个都不调", async () => {
         const r = rig({ getMessages: () => delayed(new Completed(Result.ok([userMessage("late")])), 40) });
-        const request = PromptInputBuilder.build(r.params);
+        const request = PromptInputBuilder.prepare(r.params);
         request.abort();
 
         const outcome = await request.result;
@@ -152,9 +126,9 @@ describe("PromptInputBuilder（只拼接）", () => {
         assert.deepEqual(r.calls, []);
     });
 
-    it("跑到一半被按停：停止转交给正在跑的取值函数，它停下后拼装落「已取消」", async () => {
+    it("跑到一半被按停：停止转交给正在跑的取值函数，它停下后备料落「已取消」", async () => {
         const r = rig({ getWorkplace: pendingUntilAborted });
-        const request = PromptInputBuilder.build(r.params);
+        const request = PromptInputBuilder.prepare(r.params);
         await new Promise((resolve) => setTimeout(resolve, 5));
         request.abort();
 
@@ -163,9 +137,9 @@ describe("PromptInputBuilder（只拼接）", () => {
         assert.deepEqual(r.calls, []);
     });
 
-    it("取值函数自己停不了、按停后仍交回了结果：本侧已按停就不放行，拼装落「已取消」", async () => {
+    it("取值函数自己停不了、按停后仍交回了结果：本侧已按停就不放行，备料落「已取消」", async () => {
         const r = rig({ getMessages: () => delayed(new Completed(Result.ok([userMessage("late")])), 20) });
-        const request = PromptInputBuilder.build(r.params);
+        const request = PromptInputBuilder.prepare(r.params);
         await new Promise((resolve) => setTimeout(resolve, 5));
         request.abort();
 
@@ -173,13 +147,13 @@ describe("PromptInputBuilder（只拼接）", () => {
         assert.equal(outcome.kind, "cancelled");
     });
 
-    it("拼装完成后再 abort() 没有效果", async () => {
+    it("备料完成后再 abort() 没有效果", async () => {
         const r = rig();
-        const request = PromptInputBuilder.build(r.params);
+        const request = PromptInputBuilder.prepare(r.params);
         const outcome = await request.result;
         request.abort();
 
         assert.equal(outcome.kind, "completed");
-        assert.equal(builtOk(outcome).input.messages.length, 1);
+        assert.equal(preparedOk(outcome).messages.length, 1);
     });
 });

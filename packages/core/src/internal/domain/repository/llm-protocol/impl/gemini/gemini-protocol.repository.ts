@@ -8,7 +8,8 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/result.js";
-import { BlockEndStreamEvent, EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, LlmChatResult, type LlmStreamEvent, type LlmStreamRequest } from "@/api/model/llm/index.js";
+import { StreamQueue } from "@/api/common/cancel/stream-queue.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { HttpRequest } from "@/api/common/net/http-request.js";
 import { Coerce } from "@/api/common/util/coerce.js";
@@ -62,32 +63,32 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const mapped = GeminiMapper.chatMessagesToContents(req.history);
+        const contents = GeminiMapper.chatMessagesToContents(req.history);
         // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
-        if (!mapped.ok) {
-            return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
+        if (!contents.ok) {
+            return { result: Promise.resolve(new Failed(contents.error)), abort: () => {} };
         }
-        const contents = mapped.value;
-        const stream = req.stream === true;
-        const action = stream ? "streamGenerateContent" : "generateContent";
-        const url = `${HttpUtil.joinUrl(req.baseUrl, `/models/${encodeURIComponent(req.vendorModelId)}:${action}`)}?key=${encodeURIComponent(req.apiKey)}${stream ? "&alt=sse" : ""}`;
-        const target = new HttpRequest(url, JSON.stringify(new GeminiChatRequestBody(req, contents))).json().extraHeaders(req.extraHeaders);
-        if (stream) {
-            return this.chatStream(req, target);
-        }
-        return this.chatJson(target);
+        const url = `${HttpUtil.joinUrl(req.baseUrl, `/models/${encodeURIComponent(req.vendorModelId)}:generateContent`)}?key=${encodeURIComponent(req.apiKey)}`;
+        return this.chatJson(new HttpRequest(url, JSON.stringify(new GeminiChatRequestBody(req, contents.value))).json().extraHeaders(req.extraHeaders));
     }
 
-    // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
-    private chatStream(req: LlmChatRequest, target: HttpRequest): InFlightRequest<LlmChatResult> {
+    streamChat(req: LlmChatRequest): LlmStreamRequest {
+        const contents = GeminiMapper.chatMessagesToContents(req.history);
+        // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
+        if (!contents.ok) {
+            return { result: Promise.resolve(new Failed(contents.error)), abort: () => {}, next: () => Promise.resolve({ done: true, value: undefined as never }) };
+        }
+        // 流式走 streamGenerateContent，加 alt=sse 让服务端按 SSE 回
+        const url = `${HttpUtil.joinUrl(req.baseUrl, `/models/${encodeURIComponent(req.vendorModelId)}:streamGenerateContent`)}?key=${encodeURIComponent(req.apiKey)}&alt=sse`;
         const state = new GeminiReplyStateTracker();
-        const request = this.http.startPostSse(target, (chunk) => GeminiReplyCoalescer.absorb(state, chunk, req.onStream));
-        return LlmProtocolOutcomeMapper.fromClient(
+        const queue = new StreamQueue<LlmStreamEvent>();
+        const request = this.http.startPostSse(new HttpRequest(url, JSON.stringify(new GeminiChatRequestBody(req, contents.value))).json().extraHeaders(req.extraHeaders), (chunk) => GeminiReplyCoalescer.absorb(state, chunk, queue.push));
+        const mapped = LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
                 // 流可能在行中间结束：把最后半行补一个换行再读一遍
                 if (state.pendingLine !== "") {
-                    GeminiReplyCoalescer.absorb(state, "\n", req.onStream);
+                    GeminiReplyCoalescer.absorb(state, "\n", queue.push);
                 }
                 const text = state.text;
                 const thinking = state.thinking;
@@ -96,28 +97,28 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                 if (thinking !== "" || state.signature != null) {
                     const block = new ThinkingBlock(thinking, { signature: state.signature });
                     blocks.push(block);
-                    req.onStream?.(new BlockEndStreamEvent(0, block));
+                    queue.push(new BlockEndStreamEvent(0, block));
                 }
                 if (text !== "") {
                     const block = new TextBlock(text);
                     blocks.push(block);
-                    req.onStream?.(new BlockEndStreamEvent(1, block));
+                    queue.push(new BlockEndStreamEvent(1, block));
                 }
                 if (blocks.length > 0 || state.functionCalls.size > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = GeminiReplyCoalescer.toResult(state, blocks, req.onStream, false);
-                    req.onStream?.(new EndStreamEvent(result));
-                    return Result.ok(result);
+                    return Result.ok(GeminiReplyCoalescer.toResult(state, blocks, queue.push, false));
                 }
                 return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `gemini: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
             },
             () => {
                 if (state.pendingLine !== "") {
-                    GeminiReplyCoalescer.absorb(state, "\n", req.onStream);
+                    GeminiReplyCoalescer.absorb(state, "\n", queue.push);
                 }
-                const blocks = StreamPartialBlocksBuilder.build({ text: state.text, thinking: state.thinking, signature: state.signature }, req.onStream);
-                req.onStream?.(new EndStreamEvent(GeminiReplyCoalescer.toResult(state, blocks, req.onStream, true)));
+                // 用户主动停止：攒到多少算多少；攒下的块连同带签名的工具调用一起交给流，结果由运行循环从流里拼
+                GeminiReplyCoalescer.toResult(state, StreamPartialBlocksBuilder.build({ text: state.text, thinking: state.thinking, signature: state.signature }, queue.push), queue.push, true);
             },
         );
+        // 收尾里交出的定型块先入队，队列再关：循环取完最后一个增量才看到结束
+        return { result: mapped.result.then((outcome) => { queue.close(); return outcome; }), abort: mapped.abort, next: () => queue.next() };
     }
 
     // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由

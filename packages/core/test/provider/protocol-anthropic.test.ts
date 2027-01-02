@@ -8,6 +8,7 @@ import {  AnthropicProtocolRepository  } from "../../src/internal/domain/reposit
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { userMessage } from "../helpers/user-message.js";
+import { collectStreamEvents } from "../helpers/stream-request.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -173,17 +174,18 @@ describe("AnthropicProtocolRepository HTTP", () => {
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new AnthropicProtocolRepository();
-        unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
             history: [userMessage("read")],
-            stream: true,
             tools: [{ name: "read", description: "d", inputSchema: {} }],
-            onStream: (ev) => {
-                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") toolUses.push(ev.block);
-            },
-        }).result);
+        });
+        const events = await collectStreamEvents(request);
+        unwrap(await request.result);
+        for (const ev of events) {
+            if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") toolUses.push(ev.block);
+        }
 
         assert.equal(toolUses.length, 1);
         assert.equal(toolUses[0]!.input.path, "/tmp");
@@ -210,27 +212,24 @@ describe("AnthropicProtocolRepository HTTP", () => {
 
         const toolUses: Array<{ id: string; name: string; input: Record<string, unknown> }> =
             [];
-        let done = false;
         TransportRegistry.register({ name: "test", fetch: fetchFn as typeof fetch, postSse: (p) => FetchTransportForTests.postSse({ ...p, fetchFn: fetchFn as typeof globalThis.fetch }) });
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new AnthropicProtocolRepository();
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude-3-5-sonnet",
             history: [userMessage("read file")],
-            stream: true,
             tools: [{ name: "read", description: "read", inputSchema: {} }],
-            onStream: (ev) => {
-                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
-                    toolUses.push({ id: ev.block.id, name: ev.block.name, input: ev.block.input });
-                }
-                if (ev.type === "CHAT:END") {
-                    done = true;
-                }
-            },
-        }).result);
+        });
+        const events = await collectStreamEvents(request);
+        const result = unwrap(await request.result);
+        for (const ev of events) {
+            if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                toolUses.push({ id: ev.block.id, name: ev.block.name, input: ev.block.input });
+            }
+        }
 
         assert.equal(toolUses.length, 1);
         assert.equal(toolUses[0]!.id, "call_1");
@@ -240,7 +239,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
         assert.ok(toolBlock && toolBlock.type === "tool_use");
         assert.equal(toolBlock.name, "read");
         assert.equal((toolBlock as { input: Record<string, unknown> }).input.path, "/tmp/x");
-        assert.ok(done);
+        assert.ok(events.some((ev) => ev.type === "CHAT:BLOCK_END"));
     });
 });
 

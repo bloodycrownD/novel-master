@@ -25,12 +25,12 @@ export class AnthropicChatRequestBody {
     readonly output_config?: { readonly effort: Extract<ModelThinkingParams, { protocol: "anthropic" }>["anthropic"]["effort"] };
     private readonly extra: Readonly<object>;
 
-    /** `messages` 是已经转换好的 Anthropic 消息列表；工具名映射与请求上的其余字段都在这里取。 */
-    constructor(req: LlmChatRequest, messages: readonly AnthropicChatMessage[], toolNames?: AnthropicToolNameWire) {
+    /** `messages` 是已经转换好的 Anthropic 消息列表；工具名映射与请求上的其余字段都在这里取。`stream` 由入口定：`chat` 传 false，`streamChat` 传 true。 */
+    constructor(req: LlmChatRequest, messages: readonly AnthropicChatMessage[], stream: boolean, toolNames?: AnthropicToolNameWire) {
         this.model = req.vendorModelId;
         this.max_tokens = ANTHROPIC_SAMPLING_DEFAULTS.max_tokens;
         this.messages = messages;
-        this.stream = req.stream === true;
+        this.stream = stream;
         if (req.system != null && req.system !== "") {
             this.system = req.system;
         }

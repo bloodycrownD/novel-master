@@ -15,6 +15,7 @@ import {  GeminiMapper  } from "../../../src/internal/domain/component/llm/gemin
 import type { ToolUseBlock } from "../../../src/api/model/message/content-block.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { collectStreamEvents } from "../../helpers/stream-request.js";
 
 function chunkOf(parts: unknown[]): string {
     return `data: ${JSON.stringify({
@@ -32,18 +33,22 @@ async function driveGeminiStream(chunks: readonly string[]): Promise<Outcome<Llm
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new GeminiProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [], stream: true });
+    const request = repository.streamChat({ baseUrl: "https://x.googleapis.com/v1beta", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(new Completed(Result.ok(undefined)));
-    return request.result;
+    const outcome = await request.result;
+    await events;
+    return outcome;
 }
 
 describe("gemini 并行同名 functionCall", () => {

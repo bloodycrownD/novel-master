@@ -69,7 +69,7 @@ export class PromptUsageManager {
                 return Result.err(turnTools.error);
             }
             // 拼装是这份读数里唯一有检查点的活：握住它，按停时按下它的 abort()，等它落定后本侧已停就不交它的结果。
-            const building = this.promptInput.build(found.value, undefined, { definition: definition.value, tools: turnTools.value });
+            const building = this.promptInput.build(found.value, undefined, definition.value, turnTools.value);
             if (stopped) {
                 building.abort();
             } else {
@@ -97,7 +97,7 @@ export class PromptUsageManager {
             if (!model.ok) {
                 return Result.err(model.error);
             }
-            const usage = await this.sessionUsageManager.contextUsage(sessionId, built.value.input, model.value);
+            const usage = await this.sessionUsageManager.contextUsage(sessionId, built.value, model.value);
             if (!usage.ok) {
                 return Result.err(usage.error);
             }

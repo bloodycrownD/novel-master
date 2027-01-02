@@ -47,8 +47,6 @@ function evaluation(visibleMessageCount = 3, tools?: readonly unknown[]): Compac
         sessionId: "sess-compaction",
         model: MODEL,
         request: { system: "sys", messages: [], ...(tools != null ? { tools } : {}) },
-        layout: { system: "sys", persist: [], dynamic: [] },
-        ctx: { workplaceDisplay: "", messages: [] },
         visibleMessageCount,
     } as unknown as CompactionEvaluationContext;
 }

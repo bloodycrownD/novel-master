@@ -48,7 +48,7 @@ export class AgentStreamRowManager {
             state.lastFlushAtMs = Date.now();
             const pending = (async () => {
                 try {
-                    const message = NovelMasterChatMessage.builder().role("assistant").content(this.content(context, state)).build();
+                    const message = NovelMasterChatMessage.builder().role("assistant").content(this.queryBlocks(context, state)).build();
                     const begun = await this.messageManager.append(context.sessionId, message);
                     if (!begun.ok) {
                         state.beginFailed = true;
@@ -143,7 +143,7 @@ export class AgentStreamRowManager {
     private async writeLatest(context: AgentStreamContext, state: AgentStreamRowState): Promise<void> {
         state.dirty = false;
         state.lastFlushAtMs = Date.now();
-        const content = this.content(context, state);
+        const content = this.queryBlocks(context, state);
         const rowId = state.rowId;
         if (rowId == null || content.length === 0) {
             return;
@@ -158,8 +158,8 @@ export class AgentStreamRowManager {
         }
     }
 
-    /** 写进库的内容：按块位置排好的非空块，打上协议标记——和一步结束后的最终块同一个形状。正文 / 思考块的空判据与协议层收尾一致（只有签名的思考块算有内容）。 */
-    private content(context: AgentStreamContext, state: AgentStreamRowState): MessageContent {
+    /** 这一步到现在为止的内容块：按块位置排好的非空块，打上协议标记——写库用它，请求被按停时运行循环也拿它拼这一步的结果。正文 / 思考块的空判据与协议层收尾一致（只有签名的思考块算有内容）。 */
+    queryBlocks(context: AgentStreamContext, state: AgentStreamRowState): MessageContent {
         const blocks = [...state.blocks].sort((a, b) => a[0] - b[0]).map(([, block]) => block).filter((block) => {
             if (block.type === "text") return block.text !== "";
             if (block.type === "thinking") return block.text !== "" || block.signature != null;

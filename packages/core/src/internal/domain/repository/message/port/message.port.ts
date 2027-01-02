@@ -57,6 +57,9 @@ export interface MessagePort {
     /** 按条件查存储行（全列）；`descending: true` 按 seq 降序，否则升序。ids 传空数组返回空列表。 */
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
 
+    /** 按同样的条件数行数（SQL 里 COUNT，不拉行）；ids 传空数组得 0。 */
+    countByParams(params: MessageQuery): Promise<Result<number, AppError>>;
+
     /** 按 id 取一行；不存在返回 null。 */
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 

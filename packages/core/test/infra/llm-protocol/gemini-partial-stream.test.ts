@@ -1,12 +1,13 @@
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
 import assert from "node:assert/strict";
-import {  describe, it, mock  } from "node:test";
-import {  GeminiProtocolRepository  } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
-import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
-import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
+import { describe, it, mock } from "node:test";
+import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
+import { DefaultLlmHttpClient } from "../../../src/internal/infra/http/llm-http-client.js";
+import type { LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 import { userMessage } from "../../helpers/user-message.js";
+import { blocksFromStreamEvents } from "../../helpers/stream-request.js";
 
 describe("gemini partial stream", () => {
     it("abort mid-stream returns partial text blocks", async () => {
@@ -32,26 +33,21 @@ describe("gemini partial stream", () => {
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new GeminiProtocolRepository();
-        let endResult: LlmChatResult | undefined;
-        const inFlight = adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
             history: [userMessage("hi")],
-            stream: true,
-            onStream: (ev) => {
-                if (ev.type === "CHAT:TEXT_DELTA") {
-                    inFlight.abort();
-                }
-                if (ev.type === "CHAT:END") {
-                    endResult = ev.result;
-                }
-            },
         });
-        const outcome = await inFlight.result;
+        const events: LlmStreamEvent[] = [];
+        for (let next = await request.next(); !next.done; next = await request.next()) {
+            events.push(next.value);
+            if (next.value.type === "CHAT:TEXT_DELTA") {
+                request.abort();
+            }
+        }
+        const outcome = await request.result;
         assert.equal(outcome.kind, "cancelled");
-        assert.ok(
-            endResult!.blocks.some((b) => b.type === "text" && b.text === "Par"),
-        );
+        assert.ok(blocksFromStreamEvents(events).some((b) => b.type === "text" && b.text === "Par"));
     });
 });

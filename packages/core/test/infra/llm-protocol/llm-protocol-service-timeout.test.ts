@@ -29,6 +29,7 @@ import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-htt
 import { FetchTransportForTests } from "../../helpers/fetch-transport.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 import { userMessage } from "../../helpers/user-message.js";
+import { collectStreamEvents } from "../../helpers/stream-request.js";
 
 /** 等待微任务/nextTick 链排空（fetch 读循环的 noteActivity 需要跑完）。 */
 async function settleAsync(): Promise<void> {
@@ -75,19 +76,20 @@ describe("llm-protocol-service-timeout（driver-system：超时映射跟传输�
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const service = new AnthropicProtocolRepository();
-        const request = service.chat({
+        const request = service.streamChat({
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
             history: [userMessage("hi")],
-            stream: true,
         });
+        const events = collectStreamEvents(request);
         await settleAsync();
 
         // 首帧正常投递后 transport 抛超时错误 → 外壳按已有数据判 idle 分级
         bodyControl.error(nameTimeoutError());
 
         const outcome = await request.result;
+        await events;
         assert.equal(outcome.kind, "failed");
         if (outcome.kind === "failed") {
             assert.ok(

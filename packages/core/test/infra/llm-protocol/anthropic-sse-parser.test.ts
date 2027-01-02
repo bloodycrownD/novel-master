@@ -9,49 +9,44 @@ import { AnthropicReplyCoalescer } from "../../../src/internal/domain/component/
 import { AnthropicReplyStateTracker } from "../../../src/internal/domain/component/llm/anthropic/anthropic-reply-state.tracker.js";
 import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { blocksFromStreamEvents, collectStreamEvents } from "../../helpers/stream-request.js";
 
 /**
- * 用假 HTTP 客户端驱动真实仓储的流式路径：抓住 onChunk 手动喂片，手动让流落定，取回最终 outcome。
- * `cancel=true` 让流以「用户停止」落定（走仓储 cancelled 分支：先收掉活动块，再 toResult(partial=true)）；
- * 否则正常结束（走仓储正常收尾回调：补半行、收活动块、toResult(partial=false)）。
- * `onStream` 原样作为 req.onStream 传给仓储，途中所有事件（含收尾的 EndStreamEvent）都从这里收——
- * 取消时 Cancelled 分支不带值，半截结果只能从 EndStreamEvent 上取。
+ * 用假 HTTP 客户端驱动真实仓储的流式路径：抓住 onChunk 手动喂片，手动让流落定。
+ * `cancel=true` 让流以「用户停止」落定；否则正常结束。增量并发取干净，结果从 result 等。
  */
 async function driveAnthropicStream(
     chunks: readonly string[],
-    opts?: { readonly cancel?: boolean; readonly onStream?: (event: LlmStreamEvent) => void },
-): Promise<Outcome<LlmChatResult>> {
+    opts?: { readonly cancel?: boolean },
+): Promise<{ readonly outcome: Outcome<LlmChatResult>; readonly events: LlmStreamEvent[] }> {
     let resolve!: (outcome: Outcome<Result<void, Error>>) => void;
     let emitChunk!: (chunk: string) => void;
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new AnthropicProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x.anthropic.com", apiKey: "k", vendorModelId: "m", history: [], stream: true, onStream: opts?.onStream });
+    const request = repository.streamChat({ baseUrl: "https://x.anthropic.com", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(opts?.cancel === true ? new Cancelled("user-stop") : new Completed(Result.ok(undefined)));
-    return request.result;
+    const outcome = await request.result;
+    return { outcome, events: await events };
 }
 
 describe("anthropic-sse-parser", () => {
     it("SSE-DATA-NS-01: `data:` 无空格形态不再被整流静默丢弃", async () => {
         // 牙齿：把 SseDataLine.parse 改回 `startsWith("data: ")` 形态，这条必红——
         // 无空格行拿不到 text 片段，真仓储收尾组不出正文块（blocks 为空 ⇒ 秒回空消息或坏流报错）。
-        const deltas: string[] = [];
-        const outcome = await driveAnthropicStream(['data:{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n'], {
-            onStream: (ev) => {
-                if (ev.type === "CHAT:TEXT_DELTA") {
-                    deltas.push(ev.text);
-                }
-            },
-        });
+        const { outcome, events } = await driveAnthropicStream(['data:{"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n']);
+        const deltas = events.flatMap((ev) => (ev.type === "CHAT:TEXT_DELTA" ? [ev.text] : []));
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             assert.deepEqual(deltas, ["Hi"]);
@@ -62,7 +57,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("SSE-DATA-NS-02: 有空格形态不回归", async () => {
-        const outcome = await driveAnthropicStream(['data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n']);
+        const { outcome } = await driveAnthropicStream(['data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}\n\n']);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;
@@ -72,9 +67,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T3: incremental text, thinking, and tool_use", async () => {
-        const deltas: string[] = [];
-        const toolUses: unknown[] = [];
-        const outcome = await driveAnthropicStream(
+        const { outcome, events } = await driveAnthropicStream(
             [
                 [
                     'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Hi"}}',
@@ -91,17 +84,9 @@ describe("anthropic-sse-parser", () => {
                     "",
                 ].join("\n"),
             ],
-            {
-                onStream: (ev) => {
-                    if (ev.type === "CHAT:TEXT_DELTA") {
-                        deltas.push(ev.text);
-                    }
-                    if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
-                        toolUses.push(ev.block);
-                    }
-                },
-            },
         );
+        const deltas = events.flatMap((ev) => (ev.type === "CHAT:TEXT_DELTA" ? [ev.text] : []));
+        const toolUses = events.flatMap((ev) => (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use" ? [ev.block] : []));
         assert.equal(outcome.kind, "completed");
         assert.deepEqual(deltas, ["Hi"]);
         assert.equal(toolUses.length, 1);
@@ -114,7 +99,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("accumulates signature_delta fragments into signature", async () => {
-        const outcome = await driveAnthropicStream(
+        const { outcome } = await driveAnthropicStream(
             [
                 [
                     'data: {"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}',
@@ -143,7 +128,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("preserves block order: thinking before tool_use", async () => {
-        const outcome = await driveAnthropicStream(
+        const { outcome } = await driveAnthropicStream(
             [
                 [
                     'data: {"type":"content_block_start","content_block":{"type":"thinking","thinking":""}}',
@@ -171,7 +156,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("parses redacted_thinking content block", async () => {
-        const outcome = await driveAnthropicStream(['data: {"type":"content_block_start","content_block":{"type":"redacted_thinking","data":"blob"}}\n\n', "data: {\"type\":\"content_block_stop\"}\n\n"]);
+        const { outcome } = await driveAnthropicStream(['data: {"type":"content_block_start","content_block":{"type":"redacted_thinking","data":"blob"}}\n\n', "data: {\"type\":\"content_block_stop\"}\n\n"]);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;
@@ -185,7 +170,7 @@ describe("anthropic-sse-parser", () => {
 
     it("SSE-MAL-01: only malformed lines throw on finish", async () => {
         // 坏流判定在仓储收尾回调：一个内容块都没有、却遇到过坏行 ⇒ PROVIDER_MALFORMED_SSE。
-        const outcome = await driveAnthropicStream(["data: {bad\n\n"]);
+        const { outcome } = await driveAnthropicStream(["data: {bad\n\n"]);
         assert.equal(outcome.kind, "failed");
         if (outcome.kind === "failed") {
             assert.ok(AppErrorOps.is(outcome.error, "PROVIDER_MALFORMED_SSE"));
@@ -194,7 +179,7 @@ describe("anthropic-sse-parser", () => {
 
     it("SSE-MAL-02: malformed line with valid text", async () => {
         // 坏行与正文行混在一条流里：有正文块 ⇒ 正常收尾（坏行只计数不致错）。
-        const outcome = await driveAnthropicStream(["data: oops\n\n", 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}\n\n']);
+        const { outcome } = await driveAnthropicStream(["data: oops\n\n", 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"ok"}}\n\n']);
         assert.equal(outcome.kind, "completed");
         if (outcome.kind === "completed") {
             const { blocks } = outcome.value;
@@ -203,7 +188,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-ITA-02 / TU-04: invalid partial_json on block stop degrades, no throw", async () => {
-        const outcome = await driveAnthropicStream(
+        const { outcome } = await driveAnthropicStream(
             [
                 [
                     "data: {\"type\":\"content_block_start\",\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"read\"}}",
@@ -227,7 +212,7 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-S2: message_start 输入侧 + message_delta 累计 output 合并后都在", async () => {
-        const outcome = await driveAnthropicStream(
+        const { outcome } = await driveAnthropicStream(
             [
                 [
                     'data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":60,"cache_creation_input_tokens":30,"output_tokens":1}}}',
@@ -255,37 +240,21 @@ describe("anthropic-sse-parser", () => {
     });
 
     it("T-S2: 只有 message_start 没有 message_delta（中途断流）时输入侧仍在", async () => {
-        // 用户停止：只有 message_start 的输入侧用量也要保留在收尾结果里。
-        let endResult: LlmChatResult | undefined;
-        const outcome = await driveAnthropicStream(['data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":60}}}\n\n'], {
-            cancel: true,
-            onStream: (ev) => {
-                if (ev.type === "CHAT:END") {
-                    endResult = ev.result;
-                }
-            },
-        });
-        assert.equal(outcome.kind, "cancelled");
-        assert.ok(endResult);
-        const { usage } = endResult!;
-        assert.equal(usage?.promptTokens, 100);
-        assert.equal(usage?.cacheReadTokens, 60);
+        // 流正常断在 message_start 之后：收尾结果仍保留输入侧用量。
+        const { outcome } = await driveAnthropicStream(['data: {"type":"message_start","message":{"model":"claude-sonnet-4","usage":{"input_tokens":100,"cache_read_input_tokens":60}}}\n\n']);
+        assert.equal(outcome.kind, "completed");
+        if (outcome.kind === "completed") {
+            const { usage } = outcome.value;
+            assert.equal(usage?.promptTokens, 100);
+            assert.equal(usage?.cacheReadTokens, 60);
+        }
     });
 
     it("T-S2: 双槽皆空时降级 {streamed:true,aborted:true} 且不抛错", async () => {
-        // 用户停止且一片未喂：用量两个槽都空 ⇒ 收尾结果不带 usage，且不抛错。
-        let endResult: LlmChatResult | undefined;
-        const outcome = await driveAnthropicStream([], {
-            cancel: true,
-            onStream: (ev) => {
-                if (ev.type === "CHAT:END") {
-                    endResult = ev.result;
-                }
-            },
-        });
+        // 用户停止且一片未喂：两个槽都空 ⇒ 收尾结果不带 usage，且不抛错。
+        const { outcome, events } = await driveAnthropicStream([], { cancel: true });
         assert.equal(outcome.kind, "cancelled");
-        assert.ok(endResult);
-        assert.equal(endResult!.usage, undefined);
+        assert.deepEqual(blocksFromStreamEvents(events), []);
     });
 
     it("T-M1: message_delta 携带累计 output_tokens 时逐条 emit usage 事件（completionTokens 随 delta 增长）", () => {

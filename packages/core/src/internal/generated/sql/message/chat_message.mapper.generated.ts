@@ -23,6 +23,19 @@ export const ChatMessageSql = {
     <if test="limit == null and offset != null">LIMIT -1</if>
     <if test="offset != null">OFFSET #{offset}</if>
 `,
+    countByParams: `SELECT COUNT(*) AS count
+    FROM chat_message
+    <where>
+      <if test="sessionId != null"> AND session_id = #{sessionId}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)</if>
+      <if test="role != null"> AND role = #{role}</if>
+      <if test="hidden === false"> AND hidden = 0</if>
+      <if test="hidden === true"> AND hidden = 1</if>
+      <if test="fromSeq != null"> AND seq >= #{fromSeq}</if>
+      <if test="toSeq != null"> AND seq <= #{toSeq}</if>
+      <if test="beforeSeq != null"> AND seq < #{beforeSeq}</if>
+    </where>
+`,
     queryById: `SELECT id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version
     FROM chat_message
     WHERE id = #{id}
@@ -142,11 +155,23 @@ export const ChatMessageSqlFragments = {
 `,
     insertColumns: `id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version
 `,
+    queryByParamsWhere: `<where>
+      <if test="sessionId != null"> AND session_id = #{sessionId}</if>
+      <if test="ids != null and ids.length != 0"> AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)</if>
+      <if test="role != null"> AND role = #{role}</if>
+      <if test="hidden === false"> AND hidden = 0</if>
+      <if test="hidden === true"> AND hidden = 1</if>
+      <if test="fromSeq != null"> AND seq >= #{fromSeq}</if>
+      <if test="toSeq != null"> AND seq <= #{toSeq}</if>
+      <if test="beforeSeq != null"> AND seq < #{beforeSeq}</if>
+    </where>
+`,
 } as const;
 
 /** 各语句的 #{param} 参数名清单（按出现序，供调用处对参与测试断言）。 */
 export const ChatMessageSqlParams = {
     queryByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq", "limit", "offset"],
+    countByParams: ["sessionId", "id", "role", "fromSeq", "toSeq", "beforeSeq"],
     queryById: ["id"],
     queryLastBySession: ["sessionId"],
     listSnapshotCuts: [],

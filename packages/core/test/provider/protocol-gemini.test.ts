@@ -8,6 +8,7 @@ import {  GeminiProtocolRepository  } from "../../src/internal/domain/repository
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  FetchTransportForTests  } from "../helpers/fetch-transport.js";
 import { userMessage } from "../helpers/user-message.js";
+import { collectStreamEvents } from "../helpers/stream-request.js";
 
 after(() => {
     TransportRegistry.clear();
@@ -173,13 +174,14 @@ describe("GeminiProtocolRepository HTTP", () => {
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new GeminiProtocolRepository();
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://generativelanguage.googleapis.com/v1beta",
             apiKey: "gem-key",
             vendorModelId: "gemini-2.0-flash",
             history: [userMessage("hi")],
-            stream: true,
-        }).result);
+        });
+        await collectStreamEvents(request);
+        const result = unwrap(await request.result);
 
         assert.match(calls[0]!.url, /streamGenerateContent/);
         assert.match(calls[0]!.url, /alt=sse/);

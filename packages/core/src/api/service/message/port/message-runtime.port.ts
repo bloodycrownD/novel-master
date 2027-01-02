@@ -20,6 +20,9 @@ export interface MessageRuntimeService {
     /** 按条件查询会话消息（投影全列；降序取尾后由调用方自行 reverse）。立即返回在途请求，结果从 result 取，abort() 在最近检查点中断。 */
     queryByParams(params: MessageQuery): Promise<Result<NovelMasterChatMessage[], AppError>>;
 
+    /** 按同样的条件数行数（SQL 里 COUNT，不拉行）；ids 传空数组得 0。 */
+    countByParams(params: MessageQuery): Promise<Result<number, AppError>>;
+
     /** 按 id 取消息；不存在返回 null。 */
     queryById(id: string): Promise<Result<NovelMasterChatMessage | null, AppError>>;
 

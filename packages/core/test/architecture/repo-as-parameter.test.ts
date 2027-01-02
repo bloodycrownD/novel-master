@@ -53,6 +53,8 @@ const TYPED_LEDGER = new Set<string>([
 
 /** 规则二的存量欠账：类型上还带着异步函数成员的纯逻辑层文件。 */
 const ASYNC_MEMBER_LEDGER = new Set<string>([
+    // 负责人 2026-01-02 拍板：工具描述改成「给会话、自己查」的函数（技能 / 站点 / 可派生的 agent 由各工具自己查），声明上因此带一个异步成员。
+    "internal/domain/model/tool/tool.ts",
 ]);
 
 /** 规则三的存量欠账：没写类型的解构参数里还收着仓储字段的文件。 */

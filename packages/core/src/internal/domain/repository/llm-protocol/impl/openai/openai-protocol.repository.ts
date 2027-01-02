@@ -7,7 +7,8 @@
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
-import { BlockEndStreamEvent, EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, LlmChatResult, type LlmStreamEvent, type LlmStreamRequest } from "@/api/model/llm/index.js";
+import { StreamQueue } from "@/api/common/cancel/stream-queue.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { HttpRequest } from "@/api/common/net/http-request.js";
@@ -53,33 +54,39 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
     }
 
     chat(req: LlmChatRequest): InFlightRequest<LlmChatResult> {
-        const mapped = OpenaiContentMapper.chatMessagesTo(req.history);
+        const contents = OpenaiContentMapper.chatMessagesTo(req.history);
         // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
-        if (!mapped.ok) {
-            return { result: Promise.resolve(new Failed(mapped.error)), abort: () => {} };
+        if (!contents.ok) {
+            return { result: Promise.resolve(new Failed(contents.error)), abort: () => {} };
         }
-        const messages = mapped.value;
+        const messages = contents.value;
         if (req.system != null && req.system !== "") {
             messages.unshift(new OpenaiSystemMessage(req.system));
         }
         const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
-        const target = new HttpRequest(url, JSON.stringify(new OpenaiChatRequestBody(req, messages))).header("Authorization", `Bearer ${req.apiKey}`).json().extraHeaders(req.extraHeaders);
-        if (req.stream === true) {
-            return this.chatStream(req, target);
-        }
-        return this.chatJson(target);
+        return this.chatJson(new HttpRequest(url, JSON.stringify(new OpenaiChatRequestBody(req, messages, false))).header("Authorization", `Bearer ${req.apiKey}`).json().extraHeaders(req.extraHeaders));
     }
 
-    // nm-style: keep-local — 流式是一条独立的请求管线，chat 只负责路由
-    private chatStream(req: LlmChatRequest, target: HttpRequest): InFlightRequest<LlmChatResult> {
+    streamChat(req: LlmChatRequest): LlmStreamRequest {
+        const contents = OpenaiContentMapper.chatMessagesTo(req.history);
+        // nm-style: keep-branch — 把上一步的错原样交还的提前返回；外层是在途请求的壳，不是 Result.err 形态
+        if (!contents.ok) {
+            return { result: Promise.resolve(new Failed(contents.error)), abort: () => {}, next: () => Promise.resolve({ done: true, value: undefined as never }) };
+        }
+        const messages = contents.value;
+        if (req.system != null && req.system !== "") {
+            messages.unshift(new OpenaiSystemMessage(req.system));
+        }
+        const url = HttpUtil.joinUrl(req.baseUrl, "/chat/completions");
         const state = new OpenaiReplyStateTracker();
-        const request = this.http.startPostSse(target, (chunk) => OpenaiReplyCoalescer.absorb(state, chunk, req.onStream));
-        return LlmProtocolOutcomeMapper.fromClient(
+        const queue = new StreamQueue<LlmStreamEvent>();
+        const request = this.http.startPostSse(new HttpRequest(url, JSON.stringify(new OpenaiChatRequestBody(req, messages, true))).header("Authorization", `Bearer ${req.apiKey}`).json().extraHeaders(req.extraHeaders), (chunk) => OpenaiReplyCoalescer.absorb(state, chunk, queue.push));
+        const mapped = LlmProtocolOutcomeMapper.fromClient(
             request,
             () => {
                 // 流可能在行中间结束：把最后半行补一个换行再读一遍
                 if (state.pendingLine !== "") {
-                    OpenaiReplyCoalescer.absorb(state, "\n", req.onStream);
+                    OpenaiReplyCoalescer.absorb(state, "\n", queue.push);
                 }
                 const text = state.text;
                 const thinking = state.thinking;
@@ -88,30 +95,29 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 if (thinking.trim() !== "") {
                     const block = new ThinkingBlock(thinking);
                     blocks.push(block);
-                    req.onStream?.(new BlockEndStreamEvent(0, block));
+                    queue.push(new BlockEndStreamEvent(0, block));
                 }
                 if (text.trim() !== "") {
                     const block = new TextBlock(text);
                     blocks.push(block);
-                    req.onStream?.(new BlockEndStreamEvent(1, block));
+                    queue.push(new BlockEndStreamEvent(1, block));
                 }
                 // 一个内容块都没有、却遇到过坏行，说明服务商返回的是一条坏流
                 if (blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = OpenaiReplyCoalescer.toResult(state, blocks, req.onStream, false);
-                    req.onStream?.(new EndStreamEvent(result));
-                    return Result.ok(result);
+                    return Result.ok(OpenaiReplyCoalescer.toResult(state, blocks, queue.push, false));
                 }
                 return Result.err(new AppError("PROVIDER_MALFORMED_SSE", { detail: `openai: stream ended with no content after ${state.diagnostics.malformedLineCount} malformed SSE line(s)` }));
             },
             () => {
                 if (state.pendingLine !== "") {
-                    OpenaiReplyCoalescer.absorb(state, "\n", req.onStream);
+                    OpenaiReplyCoalescer.absorb(state, "\n", queue.push);
                 }
-                // 用户主动停止：不校验，攒到多少算多少
-                const blocks = StreamPartialBlocksBuilder.build({ text: state.text, thinking: state.thinking }, req.onStream);
-                req.onStream?.(new EndStreamEvent(OpenaiReplyCoalescer.toResult(state, blocks, req.onStream, true)));
+                // 用户主动停止：不校验，攒到多少算多少；攒下的块连同工具调用一起交给流，结果由运行循环从流里拼
+                OpenaiReplyCoalescer.toResult(state, StreamPartialBlocksBuilder.build({ text: state.text, thinking: state.thinking }, queue.push), queue.push, true);
             },
         );
+        // 收尾里交出的定型块先入队，队列再关：循环取完最后一个增量才看到结束
+        return { result: mapped.result.then((outcome) => { queue.close(); return outcome; }), abort: mapped.abort, next: () => queue.next() };
     }
 
     // nm-style: keep-local — 非流式是一条独立的请求管线，chat 只负责路由

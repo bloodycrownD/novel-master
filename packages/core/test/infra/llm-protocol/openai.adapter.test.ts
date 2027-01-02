@@ -5,10 +5,10 @@ import {  OpenaiProtocolRepository  } from "../../../src/internal/domain/reposit
 import {  DefaultLlmHttpClient  } from "../../../src/internal/infra/http/llm-http-client.js";
 import {  TransportRegistry  } from "../../../src/api/driver/transport.js";
 import type { SsePostParams } from "../../../src/api/driver/transport.js";
-import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import { unwrap } from "../../helpers/result-unwrap.js";
 import { userMessage } from "../../helpers/user-message.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { collectStreamEvents } from "../../helpers/stream-request.js";
 
 const sseChunks = [
     'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n',
@@ -38,31 +38,20 @@ after(() => {
 });
 
 describe("OpenAiProtocolService chatStream", () => {
-    it("ADAPTER-01: mock postSse delivers incremental onStream and final done with blocks/usage", async () => {
-        const textDeltas: string[] = [];
-        let doneEvent:
-            | { readonly type: "CHAT:END"; readonly result: LlmChatResult }
-            | undefined;
-
+    it("ADAPTER-01: mock postSse delivers incremental stream events and final result with blocks/usage", async () => {
         ensureCoreContainerBound();
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
 
-        const result = unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             history: [userMessage("hi")],
-            stream: true,
-            onStream: (ev) => {
-                if (ev.type === "CHAT:TEXT_DELTA") {
-                    textDeltas.push(ev.text);
-                }
-                if (ev.type === "CHAT:END") {
-                    doneEvent = ev;
-                }
-            },
-        }).result);
+        });
+        const events = await collectStreamEvents(request);
+        const result = unwrap(await request.result);
+        const textDeltas = events.flatMap((ev) => (ev.type === "CHAT:TEXT_DELTA" ? [ev.text] : []));
 
         assert.equal(postSseMock.mock.calls.length, 1);
         const call = postSseMock.mock.calls[0]!.arguments[0] as { url: string; init: RequestInit; onChunk: unknown };
@@ -90,10 +79,9 @@ describe("OpenAiProtocolService chatStream", () => {
             totalTokens: 12,
         });
 
-        assert.ok(doneEvent);
-        assert.equal(doneEvent!.type, "CHAT:END");
-        assert.equal(MessageBodyText.fromBlocks(doneEvent!.result.blocks), "Hello");
-        assert.deepEqual(doneEvent!.result, result);
+        const blockEnd = events.find((ev) => ev.type === "CHAT:BLOCK_END" && ev.index === 1);
+        assert.ok(blockEnd && blockEnd.type === "CHAT:BLOCK_END");
+        assert.equal(MessageBodyText.fromBlocks([blockEnd.block]), "Hello");
     });
 });
 
@@ -113,15 +101,16 @@ describe("OpenAiProtocolService extraBody 合并", () => {
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
 
-        unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
             history: [userMessage("hi")],
-            stream: true,
             tools: [...sampleTools],
             extraBody: { tool_stream: true, enable_thinking: false, custom_top_k: 5 },
-        }).result);
+        });
+        await collectStreamEvents(request);
+        unwrap(await request.result);
 
         assert.equal(postSseMock.mock.calls.length, 1);
         const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
@@ -139,15 +128,16 @@ describe("OpenAiProtocolService extraBody 合并", () => {
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
 
-        unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://api.example.com/v1",
             apiKey: "sk-test",
             vendorModelId: "gpt-4o",
             history: [userMessage("hi")],
-            stream: true,
             sampling: { protocol: "openai", openai: { temperature: 0.5 } },
             extraBody: { temperature: 0.9 },
-        }).result);
+        });
+        await collectStreamEvents(request);
+        unwrap(await request.result);
 
         const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as { temperature?: number };
@@ -161,14 +151,15 @@ describe("OpenAiProtocolService extraBody 合并", () => {
         registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
         const adapter = new OpenaiProtocolRepository();
 
-        unwrap(await adapter.chat({
+        const request = adapter.streamChat({
             baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
             apiKey: "sk-test",
             vendorModelId: "glm-5.2",
             history: [userMessage("hi")],
-            stream: true,
             tools: [...sampleTools],
-        }).result);
+        });
+        await collectStreamEvents(request);
+        unwrap(await request.result);
 
         const init = (postSseMock.mock.calls[0]!.arguments[0] as SsePostParams).init;
         const body = JSON.parse(String(init.body)) as Record<string, unknown>;

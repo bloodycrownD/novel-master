@@ -1,13 +1,12 @@
 /**
- * 提示词输入拼装：把外部给的取值函数按需调用，按 agent 的提示词布局渲染成一步请求的模型输入
- * （system + messages + tools）。取值怎么算、算完记不记，都在取值函数的实现那边；这里只管用和拼。
+ * 提示词输入拼装：把外部给的取值函数按需调用，备齐一步请求的渲染上下文（工作区展示文本、水合后的可见消息、
+ * 结构化文件清单）。取值怎么算、算完记不记，都在取值函数的实现那边；这里只管用和拼。
  * 布局没用到 `$filetree` 就不调 `getFiletree`。
  *
  * @module domain/component/prompt/prompt-input-builder
  */
 
 import type { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
-import type { LlmRequestContent, LlmToolDefinition } from "@/api/model/llm/index.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { PromptRenderContext } from "@/api/model/prompt/prompt-render-context.js";
 import type { Interrupt, Outcome } from "@/api/common/errors/outcome.js";
@@ -25,24 +24,7 @@ export interface PromptInputSource {
     readonly getWorkplace: () => InFlightRequest<Result<PromptWorkplace, AppError>>;
     /** 水合后的可见消息（附件与技能全文已回填）。 */
     readonly getMessages: () => InFlightRequest<Result<readonly NovelMasterChatMessage[], AppError>>;
-    /** 模型看到的工具声明：描述已按会话求值。 */
-    readonly getTools: () => Promise<readonly LlmToolDefinition[]>;
     readonly getFiletree: () => InFlightRequest<Result<string, AppError>>;
-}
-
-export interface PromptInputBuildParams {
-    readonly layout: AgentPromptLayout;
-    readonly source: PromptInputSource;
-    /** 布局 → 逻辑输入（system + messages）的渲染器。 */
-    readonly render: (layout: AgentPromptLayout, renderContext: PromptRenderContext, options: { readonly agentStepIndex: number }) => Promise<Result<LlmRequestContent, AppError>>;
-    /** 本步在回合里的序号，决定 once 类动态块是否渲染。 */
-    readonly agentStepIndex: number;
-}
-
-/** 拼装产物：渲染上下文（预览卡片与用量缓存用）与最终的模型输入。 */
-export interface SessionPromptInput {
-    readonly renderContext: PromptRenderContext;
-    readonly input: LlmRequestContent;
 }
 
 export const PromptInputBuilder = {
@@ -52,13 +34,13 @@ export const PromptInputBuilder = {
     },
 
     /**
-     * 拼一步请求的模型输入。同步交出在途请求：已知失败是 `Result.err`；调用方 `abort()` 把本侧置为已停、
+     * 备齐一步请求的渲染上下文。同步交出在途请求：已知失败是 `Result.err`；调用方 `abort()` 把本侧置为已停、
      * 按下正握着的取值请求，本侧走到检查点时结果落中断分支。
      */
-    build(params: PromptInputBuildParams): InFlightRequest<Result<SessionPromptInput, AppError>> {
+    prepare(params: { readonly layout: AgentPromptLayout; readonly source: PromptInputSource }): InFlightRequest<Result<PromptRenderContext, AppError>> {
         let stopped = false;
         let inner: InFlightRequest<unknown> | null = null;
-        const { layout, source, render, agentStepIndex } = params;
+        const { layout, source } = params;
         // 握住并等一个取值请求落定：本侧已停就立刻按下它；它落定前本侧被停，就按下它。
         // 完成分支拆出 Result，失败分支转成 Result.err，取消 / 替换分支原样交还；
         // 取值函数自己停不下来、按停后仍交回了结果的，这里也不放行——本侧已停就交还中断。
@@ -84,7 +66,7 @@ export const PromptInputBuilder = {
         };
         return {
             // 先交句柄再起工：调用方拿到句柄前按下，拦在任何取值函数被叫之前。
-            result: Promise.resolve().then(async (): Promise<Outcome<Result<SessionPromptInput, AppError>>> => {
+            result: Promise.resolve().then(async (): Promise<Outcome<Result<PromptRenderContext, AppError>>> => {
                 // nm-style: keep-branch — 起工前的取消检查点：已按停就原样交还中断，不碰任何取值函数。
                 if (stopped) {
                     return new Cancelled("user-stop");
@@ -125,16 +107,7 @@ export const PromptInputBuilder = {
                     filetree,
                     messages: messages.value,
                 };
-                const built = await render(layout, renderContext, { agentStepIndex });
-                // 渲染没有检查点：按停落在它里面的，等它跑完在这里交还中断、不交结果。
-                if (stopped) {
-                    return new Cancelled("user-stop");
-                }
-                if (!built.ok) {
-                    return new Completed(Result.err(built.error));
-                }
-                const tools = await source.getTools();
-                return new Completed(Result.ok({ renderContext, input: tools.length > 0 ? { ...built.value, tools } : built.value }));
+                return new Completed(Result.ok(renderContext));
             }),
             abort: () => {
                 stopped = true;

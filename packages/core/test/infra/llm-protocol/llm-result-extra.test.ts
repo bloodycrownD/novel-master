@@ -18,7 +18,9 @@ import { DefaultLlmHttpClient } from "../../../src/internal/infra/http/llm-http-
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
 import type { TdbcConnection } from "../../../src/api/driver/tdbc.js";
-import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
+import type { LlmChatResult, LlmStreamRequest } from "../../../src/api/model/llm/index.js";
+import type { Outcome } from "../../../src/api/common/errors/outcome.js";
+import { collectStreamEvents } from "../../helpers/stream-request.js";
 import type { MessageExtra } from "../../../src/api/model/message/message-extra.js";
 import { Session } from "../../../src/api/model/session/session.js";
 import {TextBlock} from "../../../src/api/model/message/content-block.js";
@@ -43,6 +45,15 @@ function registerSseTransport(chunks: readonly string[]): void {
     TransportRegistry.register({ name: "extra-sse", fetch: fetchFn as typeof fetch, postSse });
 }
 
+/** 流式走 streamChat 并把增量取干净，结果只从 result 等；非流式走 chat。 */
+async function settledChat(repository: { chat(req: { baseUrl: string; apiKey: string; vendorModelId: string; history: readonly unknown[] }): { result: Promise<Outcome<LlmChatResult>> }; streamChat(req: { baseUrl: string; apiKey: string; vendorModelId: string; history: readonly unknown[] }): LlmStreamRequest }, stream: boolean, request: { baseUrl: string; apiKey: string; vendorModelId: string }): Promise<LlmChatResult> {
+    const attempt = stream ? repository.streamChat({ ...request, history: [userMessage("hi")] }) : null;
+    if (attempt != null) {
+        await collectStreamEvents(attempt);
+    }
+    return unwrap(await (attempt ?? repository.chat({ ...request, history: [userMessage("hi")] })).result);
+}
+
 async function openaiChat(stream: boolean, params: { response?: unknown; chunks?: readonly string[] }): Promise<LlmChatResult> {
     if (stream) {
         registerSseTransport(params.chunks ?? []);
@@ -51,8 +62,7 @@ async function openaiChat(stream: boolean, params: { response?: unknown; chunks?
     }
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
-    const repo = new OpenaiProtocolRepository();
-    return unwrap(await repo.chat({ baseUrl: "https://api.example.com/v1", apiKey: "sk-test", vendorModelId: "gpt-4o", history: [userMessage("hi")], stream }).result);
+    return settledChat(new OpenaiProtocolRepository(), stream, { baseUrl: "https://api.example.com/v1", apiKey: "sk-test", vendorModelId: "gpt-4o" });
 }
 
 async function anthropicChat(stream: boolean, params: { response?: unknown; chunks?: readonly string[] }): Promise<LlmChatResult> {
@@ -63,8 +73,7 @@ async function anthropicChat(stream: boolean, params: { response?: unknown; chun
     }
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
-    const repo = new AnthropicProtocolRepository();
-    return unwrap(await repo.chat({ baseUrl: "https://api.anthropic.com", apiKey: "sk-test", vendorModelId: "claude-sonnet-4-5", history: [userMessage("hi")], stream }).result);
+    return settledChat(new AnthropicProtocolRepository(), stream, { baseUrl: "https://api.anthropic.com", apiKey: "sk-test", vendorModelId: "claude-sonnet-4-5" });
 }
 
 async function geminiChat(stream: boolean, params: { response?: unknown; chunks?: readonly string[] }): Promise<LlmChatResult> {
@@ -75,8 +84,7 @@ async function geminiChat(stream: boolean, params: { response?: unknown; chunks?
     }
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", new DefaultLlmHttpClient());
-    const repo = new GeminiProtocolRepository();
-    return unwrap(await repo.chat({ baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "gem-key", vendorModelId: "gemini-2.0-flash", history: [userMessage("hi")], stream }).result);
+    return settledChat(new GeminiProtocolRepository(), stream, { baseUrl: "https://generativelanguage.googleapis.com/v1beta", apiKey: "gem-key", vendorModelId: "gemini-2.0-flash" });
 }
 
 async function openMemoryConnection(): Promise<TdbcConnection> {

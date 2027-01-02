@@ -16,7 +16,8 @@ import type { SessionRepository } from "../../../src/internal/domain/repository/
 import type { SessionPromptInputManager } from "../../../src/internal/domain/manager/chat/session-prompt-input.manager.js";
 import type { SessionUsageManager } from "../../../src/internal/domain/manager/usage/session-usage.manager.js";
 import type { TokenEstimatorStateManager } from "../../../src/internal/domain/manager/usage/token-estimator-state.manager.js";
-import type { SessionPromptInputBundle } from "../../../src/api/model/chat/session-prompt-input-bundle.js";
+/** 夹具形状：与历史上提示词拼装产物的外壳同形（这两个用例在更早的接口变更后就已失效，这里只保证 import 存在）。 */
+type SessionPromptInputBundle = { readonly definition: Record<string, unknown>; readonly layout: unknown; readonly ctx: { readonly workplaceDisplay: string; readonly messages: readonly NovelMasterChatMessage[] }; readonly input: { readonly messages: readonly NovelMasterChatMessage[] } };
 import type { NovelMasterChatMessage } from "../../../src/api/model/message/message.js";
 import { Session } from "../../../src/api/model/session/session.js";
 import { Result } from "../../../src/api/common/errors/result.js";

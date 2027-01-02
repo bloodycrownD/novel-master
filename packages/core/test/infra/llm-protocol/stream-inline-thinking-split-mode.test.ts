@@ -4,11 +4,12 @@ import { describe, it } from "node:test";
 import { Result } from "../../../src/api/common/errors/result.js";
 import { Completed, type Outcome } from "../../../src/api/common/errors/outcome.js";
 import type { ContentBlock } from "../../../src/api/model/message/content-block.js";
-import type { LlmChatResult, LlmStreamEvent } from "../../../src/api/model/llm/index.js";
+import type { LlmStreamEvent } from "../../../src/api/model/llm/index.js";
 import { OpenaiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/openai/openai-protocol.repository.js";
 import { OpenaiReplyCoalescer } from "../../../src/internal/domain/component/llm/openai/openai-reply.coalescer.js";
 import { OpenaiReplyStateTracker } from "../../../src/internal/domain/component/llm/openai/openai-reply-state.tracker.js";
 import { ensureCoreContainerBound, registerInternalRow } from "../../helpers/fresh-core.js";
+import { collectStreamEvents } from "../../helpers/stream-request.js";
 
 /** 一片 SSE 线上格式数据：把 delta 包成解析器认的 data 行。 */
 function deltaChunk(delta: Record<string, unknown>): string {
@@ -22,18 +23,21 @@ async function finishBlocks(chunks: readonly string[]): Promise<ContentBlock[]> 
     const http = {
         startPostSse: (_request: HttpRequest, onChunk: (chunk: string) => void) => {
             emitChunk = onChunk;
-            return { result: new Promise<Outcome<Result<void, Error>>>((r) => { resolve = r; }), abort: () => {} };
+            const result: Promise<Outcome<Result<void, Error>>> = new Promise((r) => { resolve = r; });
+            return { result, abort: () => {} };
         },
     };
     ensureCoreContainerBound();
     registerInternalRow("llmHttpClient", http as never);
     const repository = new OpenaiProtocolRepository();
-    const request = repository.chat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [], stream: true });
+    const request = repository.streamChat({ baseUrl: "https://x/v1", apiKey: "k", vendorModelId: "m", history: [] });
+    const events = collectStreamEvents(request);
     for (const chunk of chunks) {
         emitChunk(chunk);
     }
     resolve(new Completed(Result.ok(undefined)));
     const outcome = await request.result;
+    await events;
     if (outcome.kind !== "completed") {
         throw new Error("stream should complete");
     }

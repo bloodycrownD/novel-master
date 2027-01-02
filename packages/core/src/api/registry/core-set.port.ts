@@ -127,7 +127,7 @@ import type { OAuthClientPort } from "@/internal/infra/oauth/port/oauth-client.p
 import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/impl/mcp-protocol.repository.js";
 import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
-import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import type { ToolRepository } from "@/internal/domain/repository/tool/impl/tool.repository.js";
 import type { TurnToolManager } from "@/internal/domain/manager/tool/core/turn-tool.manager.js";
 import type { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import type { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
@@ -409,8 +409,8 @@ export interface CoreContainerRows {
     // —— 以下为「构造参数整改」线新增内部行：manager 树内被别的文件 new 的管理器类逐个托管
     //（「管理器全部托管」负责人 2026-12-12 定稿），行名 = 类名小驼峰，行体 () => new 类()；
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——
-    /** 工具登记表管理器（tool-registry.manager 的 ToolRegistry；全局唯一那张表——名字 → 工具实体——住它的取值属性，注册 / 注销 / 按名查 / 列出是对表的方法）。 */
-    readonly toolRegistry: ToolRegistry;
+    /** 工具登记仓储（tool.repository 的 ToolRepository；进程内那张全局唯一的表——名字 → 工具实体；常驻行，事务范围容器里取到的也是同一份）。 */
+    readonly toolRepository: ToolRepository;
     /** 回合工具管理器（turn-tool.manager 的 TurnToolManager；给会话与定义查出这一步能用的工具实体）。 */
     readonly turnToolManager: TurnToolManager;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字在本轮工具实体数组里取实体执行）。 */

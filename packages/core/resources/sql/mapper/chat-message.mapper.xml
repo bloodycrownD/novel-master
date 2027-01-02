@@ -19,10 +19,8 @@
   <!-- 写侧 18 列，与读投影同列。列顺序与 message.repository.ts 的 toParams 对象键顺序一一对应，改一处必须同步另一处。 -->
   <sql id="insertColumns">id, session_id, seq, role, content_json, created_at_ms, hidden, attachments_json, prompt_tokens, completion_tokens, total_tokens, cache_read_tokens, cache_creation_tokens, model_name, first_token_ms, duration_ms, extra_json, snapshot_version</sql>
 
-  <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。 -->
-  <select id="queryByParams">
-    SELECT <include ref="selectColumns"/>
-    FROM chat_message
+  <!-- 条件查询的 WHERE：字段都可省略，传了才作为条件；hidden 缺省不过滤（含隐藏行），false 只看未隐藏，true 只看隐藏。查询与计数共用。 -->
+  <sql id="queryByParamsWhere">
     <where>
       <if test="sessionId != null"> AND session_id = #{sessionId}</if>
       <if test="ids != null and ids.length != 0"> AND id IN (<foreach collection="ids" item="id" separator=", ">#{id}</foreach>)</if>
@@ -33,10 +31,24 @@
       <if test="toSeq != null"> AND seq &lt;= #{toSeq}</if>
       <if test="beforeSeq != null"> AND seq &lt; #{beforeSeq}</if>
     </where>
+  </sql>
+
+  <!-- 条件查询：字段都可省略，传了才作为 WHERE 条件；投影列固定取全。 -->
+  <select id="queryByParams">
+    SELECT <include ref="selectColumns"/>
+    FROM chat_message
+    <include ref="queryByParamsWhere"/>
     ORDER BY seq <choose><when test="descending === true">DESC</when><otherwise>ASC</otherwise></choose>
     <if test="limit != null">LIMIT #{limit}</if>
     <if test="limit == null and offset != null">LIMIT -1</if>
     <if test="offset != null">OFFSET #{offset}</if>
+  </select>
+
+  <!-- 按同样的条件数行数：只回一个数，不拉行。 -->
+  <select id="countByParams">
+    SELECT COUNT(*) AS count
+    FROM chat_message
+    <include ref="queryByParamsWhere"/>
   </select>
 
   <select id="queryById">

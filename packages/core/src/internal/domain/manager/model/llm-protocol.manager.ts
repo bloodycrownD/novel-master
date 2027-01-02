@@ -5,7 +5,7 @@
  */
 
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { DEFAULT_LLM_PROTOCOL, type LlmChatResult, type LlmListModelsResult, type LlmProtocolKind } from "@/api/model/llm/index.js";
+import { DEFAULT_LLM_PROTOCOL, type LlmChatResult, type LlmListModelsResult, type LlmProtocolKind, type LlmStreamRequest } from "@/api/model/llm/index.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import type { LlmChatRequest } from "@/internal/domain/model/llm/llm-chat-request.js";
 import type { LlmEndpoint, LlmProtocolPort } from "@/internal/domain/repository/llm-protocol/port/llm-protocol.port.js";
@@ -21,6 +21,10 @@ export class LlmProtocolManager extends BaseManager {
 
     chat(kind: LlmProtocolKind, req: LlmChatRequest): InFlightRequest<LlmChatResult> {
         return this.protocolRepository(kind).chat(req);
+    }
+
+    streamChat(kind: LlmProtocolKind, req: LlmChatRequest): LlmStreamRequest {
+        return this.protocolRepository(kind).streamChat(req);
     }
 
     listModels(kind: LlmProtocolKind, endpoint: LlmEndpoint): InFlightRequest<LlmListModelsResult> {

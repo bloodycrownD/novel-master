@@ -2,8 +2,8 @@
  * 真实提示词预览编排管理器（R6 · desktop prompt-preview.service 与 mobile
  * prompt-preview.service 的合并单源）：agent prompts + structured turns。
  *
- * 链路（§二 R6）：AgentManager.queryDefinitionBySession → TurnToolManager.queryTurnTools →
- * PromptInputManager.build（只拼提示词，与 run-agent-turn 同源）→
+ * 链路（§二 R6）：AgentManager.queryDefinitionBySession →
+ * PromptInputManager.render（只备渲染上下文，与 run-agent-turn 的 build 同源）→
  * 会话当前模型（ModelManager.queryBySession）→ previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
@@ -73,14 +73,11 @@ export class PreviewThinkingContext {
 
 /** 真实提示词预览编排管理器。 */
 export class PromptPreviewManager {
-    /** 提示词输入（内部行 promptInputManager）：预览经它的读口入口 build 取到拼好的输入。 */
+    /** 提示词输入（内部行 promptInputManager）：预览经它的读口 render 取到渲染上下文。 */
     private get promptInput() { return CoreContainer.get("promptInputManager"); }
 
-    /** 回合工具解析（内部行 turnToolManager）：按会话解析定义与这一步的工具实体。 */
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-// nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get agentManager() { return CoreContainer.get("agentManager"); }
-    private get turnToolManager() { return CoreContainer.get("turnToolManager"); }
 
 
     /** 会话仓储（预览入口按 sessionId 读一次会话行）。 */
@@ -109,26 +106,23 @@ export class PromptPreviewManager {
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(session: Session): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
-        // ① 会话提示词输入组装（预览没有中止点，产物一定非空）：先按会话解析定义，再解析这一步的工具实体，最后拼装。
-        // 预览从不按停，build 只会交回完成分支；交回了别的分支说明拼装侧违约。
+        // ① 会话提示词输入组装（预览没有中止点，产物一定非空）：按会话解析定义，再备齐渲染上下文。预览只出展示，不需要工具实体。
+        // 预览从不按停，render 只会交回完成分支；交回了别的分支说明拼装侧违约。
         const definition = await this.agentManager.queryDefinitionBySession(session);
         if (!definition.ok) {
             return Result.err(definition.error);
         }
-        const turnTools = await this.turnToolManager.queryTurnTools(session, definition.value);
-        if (!turnTools.ok) {
-            return Result.err(turnTools.error);
-        }
-        const outcome = await this.promptInput.build(session, undefined, { definition: definition.value, tools: turnTools.value }).result;
+        const outcome = await this.promptInput.render(session, undefined, definition.value).result;
         // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
         if (outcome.kind !== "completed") {
-            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));
+            return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input render settled without completing"}));
         }
-        const built = outcome.value;
-        if (!built.ok) {
-            return Result.err(built.error);
+        const rendered = outcome.value;
+        if (!rendered.ok) {
+            return Result.err(rendered.error);
         }
-        const { layout, renderContext } = built.value;
+        const layout = definition.value.prompts;
+        const renderContext = rendered.value;
         // ④ 会话现在该用的模型（思考档位读数）；没有模型时按默认思考上下文继续。
         const model = await this.modelManager.queryBySession(session);
         if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
