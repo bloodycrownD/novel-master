@@ -94,18 +94,24 @@ export class TurnRunFailedEvent implements AgentRunFailedPayload {
 export interface AgentStreamTextDeltaPayload {
     readonly sessionId: string;
     readonly runId: string;
+    /** 这段增量属于第几个内容块（模型输出里的块位置）：正文和思考可能分成多块交错，界面按它归位。 */
+    readonly blockIndex: number;
     readonly text: string;
 }
 
 export interface AgentStreamThinkingDeltaPayload {
     readonly sessionId: string;
     readonly runId: string;
+    /** 同 AgentStreamTextDeltaPayload.blockIndex。 */
+    readonly blockIndex: number;
     readonly text: string;
 }
 
 export interface AgentStreamToolUsePayload {
     readonly sessionId: string;
     readonly runId: string;
+    /** 这个工具调用块在模型输出里的位置。 */
+    readonly blockIndex: number;
     readonly id: string;
     readonly name: string;
     readonly input: Record<string, unknown>;

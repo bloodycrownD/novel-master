@@ -118,7 +118,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                 }
                 AnthropicReplyCoalescer.flushActiveBlock(state, req.onStream);
                 if (state.blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
-                    const result = AnthropicReplyCoalescer.toResult(state, req.onStream, false);
+                    const result = AnthropicReplyCoalescer.toResult(state, false);
                     req.onStream?.(new EndStreamEvent(result));
                     return Result.ok(result);
                 }
@@ -129,7 +129,7 @@ export class AnthropicProtocolRepository implements LlmProtocolPort {
                     AnthropicReplyCoalescer.absorb(state, "\n", req.onStream, target.toolNames);
                 }
                 AnthropicReplyCoalescer.flushActiveBlock(state, req.onStream);
-                req.onStream?.(new EndStreamEvent(AnthropicReplyCoalescer.toResult(state, req.onStream, true)));
+                req.onStream?.(new EndStreamEvent(AnthropicReplyCoalescer.toResult(state, true)));
             },
         );
     }

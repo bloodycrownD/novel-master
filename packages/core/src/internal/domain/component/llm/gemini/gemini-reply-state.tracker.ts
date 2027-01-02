@@ -15,11 +15,12 @@ export class GeminiReplyStateTracker {
     /** 上一片数据没切完的半行，留给下一片拼上。 */
     pendingLine = "";
     readonly diagnostics: SseParseDiagnostics = { malformedLineCount: 0 };
-    readonly textParts: string[] = [];
-    readonly thinkingParts: string[] = [];
+    /** 到目前为止的正文 / 思考全文：文本只在跟踪器里累积一次，增量事件带的快照就是它。 */
+    text = "";
+    thinking = "";
     signature: string | undefined;
     readonly functionCalls = new Map<string, GeminiFunctionCallAccumulator>();
-    /** 已经通知过界面 `CHAT:TOOL_USE` 的函数调用 key。 */
+    /** 已经把定型块交给流的函数调用 key。 */
     readonly emittedFunctionCallKeys = new Set<string>();
     usage: MessageUsage | undefined;
     /** 最近一个数据块里的内容片段。 */
@@ -42,11 +43,11 @@ export class GeminiReplyStateTracker {
     }
 
     appendText(text: string): void {
-        this.textParts.push(text);
+        this.text += text;
     }
 
     appendThinking(text: string): void {
-        this.thinkingParts.push(text);
+        this.thinking += text;
     }
 
     // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联

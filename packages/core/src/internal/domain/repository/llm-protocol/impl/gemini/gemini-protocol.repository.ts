@@ -8,7 +8,7 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
 import { Result } from "@/api/common/errors/result.js";
-import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { HttpRequest } from "@/api/common/net/http-request.js";
 import { Coerce } from "@/api/common/util/coerce.js";
@@ -89,14 +89,19 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                 if (state.pendingLine !== "") {
                     GeminiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
-                const text = state.textParts.join("");
-                const thinking = state.thinkingParts.join("");
+                const text = state.text;
+                const thinking = state.thinking;
                 const blocks: ContentBlock[] = [];
+                // 块索引是它在结果里的位置：思考 0、正文 1、第 n 个函数调用 2+n（缺的空着）。定型时把同一个块交给流，流里的块与结果同源。
                 if (thinking !== "" || state.signature != null) {
-                    blocks.push(new ThinkingBlock(thinking, { signature: state.signature }));
+                    const block = new ThinkingBlock(thinking, { signature: state.signature });
+                    blocks.push(block);
+                    req.onStream?.(new BlockEndStreamEvent(0, block));
                 }
                 if (text !== "") {
-                    blocks.push(new TextBlock(text));
+                    const block = new TextBlock(text);
+                    blocks.push(block);
+                    req.onStream?.(new BlockEndStreamEvent(1, block));
                 }
                 if (blocks.length > 0 || state.functionCalls.size > 0 || state.diagnostics.malformedLineCount === 0) {
                     const result = GeminiReplyCoalescer.toResult(state, blocks, req.onStream, false);
@@ -109,7 +114,7 @@ export class GeminiProtocolRepository implements LlmProtocolPort {
                 if (state.pendingLine !== "") {
                     GeminiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
-                const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join(""), signature: state.signature }, req.onStream);
+                const blocks = StreamPartialBlocksBuilder.build({ text: state.text, thinking: state.thinking, signature: state.signature }, req.onStream);
                 req.onStream?.(new EndStreamEvent(GeminiReplyCoalescer.toResult(state, blocks, req.onStream, true)));
             },
         );

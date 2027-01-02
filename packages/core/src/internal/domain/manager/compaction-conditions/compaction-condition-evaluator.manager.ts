@@ -38,6 +38,11 @@ export class CompactionConditionEvaluator {
             if (!usage.ok) return Result.err(usage.error);
             const { tokenCount, contextWindow, source } = usage.value;
             const safetyFactor = source === "estimated" ? DEFAULT_ESTIMATED_SAFETY_FACTOR : 1;
+            // 模型没设上下文窗口时读不出占比，不按 0 算（否则等于必定触发）。
+            // nm-style: keep-branch — 窗口未知不触发，一行守卫提前返回。
+            if (contextWindow == null) {
+                return Result.ok(false);
+            }
             if (tokenCount > Math.floor(contextWindow * config.tokenRatio * safetyFactor)) return Result.ok(true);
         }
         if (config.visibleFloor != null) {

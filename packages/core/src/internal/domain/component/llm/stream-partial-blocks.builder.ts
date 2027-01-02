@@ -8,7 +8,7 @@
  */
 
 import { ContentBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
-import { LlmStreamEvent, ToolUseStreamEvent } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 
 type StreamPartialToolUse = {
     readonly id: string;
@@ -49,16 +49,21 @@ export const StreamPartialBlocksBuilder = {
         // （`anthropic-sse-parser` / `gemini-sse-parser` 的 finish 路径），
         // 而「只有签名、没有文本」正是 Claude 4+ 的常态形态——不拓宽守卫，partial 侧
         // 对这类块根本不 push，两条路就此不对称。
+        // 块索引是它在结果里的位置（思考 0、正文 1、第 n 个工具调用 2+n，缺的空着）；传了 onStream 就把定型块逐个交给流。
         if (thinking.trim() !== "" || input.signature != null) {
-            blocks.push(new ThinkingBlock(thinking, { signature: input.signature }));
+            const block = new ThinkingBlock(thinking, { signature: input.signature });
+            blocks.push(block);
+            onStream?.(new BlockEndStreamEvent(0, block));
         }
         if (text.length > 0) {
-            blocks.push(new TextBlock(text));
+            const block = new TextBlock(text);
+            blocks.push(block);
+            onStream?.(new BlockEndStreamEvent(1, block));
         }
-        for (const tu of input.toolUses ?? []) {
-            blocks.push(new ToolUseBlock(tu));
-            // 流事件侧不带签名：`LlmStreamEvent` 的 CHAT:TOOL_USE 变体没有该字段（不扩它）。
-            onStream?.(new ToolUseStreamEvent(tu));
+        for (const [ordinal, tu] of (input.toolUses ?? []).entries()) {
+            const block = new ToolUseBlock(tu);
+            blocks.push(block);
+            onStream?.(new BlockEndStreamEvent(2 + ordinal, block));
         }
         return blocks;
     },

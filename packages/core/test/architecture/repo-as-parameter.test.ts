@@ -53,13 +53,6 @@ const TYPED_LEDGER = new Set<string>([
 
 /** 规则二的存量欠账：类型上还带着异步函数成员的纯逻辑层文件。 */
 const ASYNC_MEMBER_LEDGER = new Set<string>([
-    // 2026-12-14 对账清账：22 键已逐条对照源码核实归位——留址的成员已改纯数据/同步探针；
-    // 其余整迁登记在案（abort→api/common/cancel、kkv→api/common、persistent-state→
-    // repo 端口、sksp→api/driver、vfs 历史绑定→service 端口、触发器→api/service/impl、
-    // tool/kkv-reader/vfs/workplace 能力接口→manager、纯数据留 api/model），键已删。
-    // 2026-12-25 随 agent 流式半行合并器登记：coalescer 类型带 async 写会话成员
-    // （节流落库是 IO），归位欠账由收口清偿。
-    "internal/domain/component/agent/agent-stream-row.coalescer.ts",
 ]);
 
 /** 规则三的存量欠账：没写类型的解构参数里还收着仓储字段的文件。 */

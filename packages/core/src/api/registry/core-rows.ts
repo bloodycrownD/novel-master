@@ -102,6 +102,7 @@ import { ComposerSendScan } from "@/internal/domain/manager/chat/composer-send-s
 import { PromptAssembler } from "@/internal/domain/manager/chat/prompt-assembler.manager.js";
 import { PreviewThinkingContext } from "@/internal/domain/manager/chat/prompt-preview.manager.js";
 import { MessageManager } from "@/internal/domain/manager/message/message.manager.js";
+import { AgentStreamRowManager } from "@/internal/domain/manager/agent/agent-stream-row.manager.js";
 import { UsageRecordManager } from "@/internal/domain/manager/usage/usage-record.manager.js";
 import { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
 import { TokenEstimatorStateManager } from "@/internal/domain/manager/usage/token-estimator-state.manager.js";
@@ -384,6 +385,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 登记，行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState
     // 先例去除）。行体只剩 new；原来在取值属性里 / 服务实现字段里 new 出来的依赖改经行取。
     messageManager: () => new MessageManager(),
+    agentStreamRowManager: () => new AgentStreamRowManager(),
     usageRecordManager: () => new UsageRecordManager(),
     // 会话累计读口（manager/usage 域，启发式 token 估算线）：可见消息数、工具调用数现算、上下文占用。
     sessionUsageManager: () => new SessionUsageManager(),

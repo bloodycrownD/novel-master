@@ -78,6 +78,10 @@ describe("CompactionConditionEvaluator.shouldRequestCompaction", () => {
         assert.equal(await shouldTrigger({ tokenCount: 67_000, contextWindow: 100_000, source: "estimated" }, TOKEN_ONLY), false, "落在保守阈值之下不触发");
     });
 
+    it("模型没设上下文窗口时不知道占比，不触发", async () => {
+        assert.equal(await shouldTrigger({ tokenCount: 999_999, contextWindow: null, source: "measured" }, TOKEN_ONLY), false);
+    });
+
     it("token 没超但可见条数超了：触发（两条任一命中）", async () => {
         assert.equal(await shouldTrigger({ tokenCount: 1, contextWindow: 100_000, source: "measured" }, BOTH, 13), true);
         assert.equal(await shouldTrigger({ tokenCount: 1, contextWindow: 100_000, source: "measured" }, BOTH, 12), false, "可见条数恰好等于上限不触发");

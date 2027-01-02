@@ -102,6 +102,7 @@ import type { WebsiteSiteRepository } from "@/internal/domain/repository/website
 import type { WebsiteManager } from "@/internal/domain/manager/website/website.manager.js";
 import type { WebsiteApiKeyManager } from "@/internal/domain/manager/website/website-api-key.manager.js";
 import type { WebsiteOauthManager } from "@/internal/domain/manager/website/website-oauth.manager.js";
+import type { AgentStreamRowManager } from "@/internal/domain/manager/agent/agent-stream-row.manager.js";
 import type { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import type { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
@@ -286,6 +287,8 @@ export interface CoreContainerRows {
     // 行名 = 类名的小驼峰（Default 前缀按 PersistentStateRepository → persistentState 先例去除）——
     /** 消息管理器（messageRuntime 服务门面）。 */
     readonly messageManager: MessageManager;
+    /** 流式行（运行循环每步的半截回复节流落库与最终写入；无构造函数零参托管）。 */
+    readonly agentStreamRowManager: AgentStreamRowManager;
     /** 用量账本写口（运行循环在模型消息落库后记一行账本）。 */
     readonly usageRecordManager: UsageRecordManager;
     /** 会话累计读口（可见消息数、工具调用数现算、上下文占用；弹窗 / 指标条 / 压缩阈值共用）。 */

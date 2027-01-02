@@ -181,7 +181,7 @@ describe("AnthropicProtocolRepository HTTP", () => {
             stream: true,
             tools: [{ name: "read", description: "d", inputSchema: {} }],
             onStream: (ev) => {
-                if (ev.type === "CHAT:TOOL_USE") toolUses.push(ev);
+                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") toolUses.push(ev.block);
             },
         }).result);
 
@@ -223,8 +223,8 @@ describe("AnthropicProtocolRepository HTTP", () => {
             stream: true,
             tools: [{ name: "read", description: "read", inputSchema: {} }],
             onStream: (ev) => {
-                if (ev.type === "CHAT:TOOL_USE") {
-                    toolUses.push({ id: ev.id, name: ev.name, input: ev.input });
+                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                    toolUses.push({ id: ev.block.id, name: ev.block.name, input: ev.block.input });
                 }
                 if (ev.type === "CHAT:END") {
                     done = true;

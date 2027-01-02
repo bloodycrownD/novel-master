@@ -4,7 +4,7 @@
  * @module internal/domain/component/llm/anthropic/anthropic-reply.coalescer
  */
 
-import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { MessageExtra } from "@/api/model/message/message-extra.js";
@@ -23,11 +23,13 @@ function flushActiveBlock(state: AnthropicReplyStateTracker, onStream: OnStream)
         return;
     }
 
+    // 定型的块按它进入 blocks 的位置索引，同一个块实例交给流：流里的块与结果同源。
+    let block: ContentBlock | undefined;
     switch (active.type) {
         case "text": {
             const text = active.parts.join("");
             if (text !== "") {
-                state.appendBlock(new TextBlock(text));
+                block = new TextBlock(text);
             }
             break;
         }
@@ -35,12 +37,12 @@ function flushActiveBlock(state: AnthropicReplyStateTracker, onStream: OnStream)
             const text = active.text.join("");
             const signature = active.signature.join("");
             if (text !== "" || signature !== "") {
-                state.appendBlock(new ThinkingBlock(text, { signature: signature === "" ? undefined : signature }));
+                block = new ThinkingBlock(text, { signature: signature === "" ? undefined : signature });
             }
             break;
         }
         case "redacted_thinking": {
-            state.appendBlock(new RedactedThinkingBlock(active.data));
+            block = new RedactedThinkingBlock(active.data);
             break;
         }
         case "tool_use": {
@@ -48,11 +50,14 @@ function flushActiveBlock(state: AnthropicReplyStateTracker, onStream: OnStream)
             if (tu != null) {
                 const parsed = ToolArguments.parse(tu.inputJson);
                 const input = parsed.ok ? parsed.value : {};
-                state.appendBlock(new ToolUseBlock({ id: tu.id, name: tu.name, input, invalidArguments: parsed.ok ? undefined : tu.inputJson }));
-                onStream?.(new ToolUseStreamEvent(tu.id, tu.name, input));
+                block = new ToolUseBlock({ id: tu.id, name: tu.name, input, invalidArguments: parsed.ok ? undefined : tu.inputJson });
             }
             break;
         }
+    }
+    if (block != null) {
+        state.appendBlock(block);
+        onStream?.(new BlockEndStreamEvent(state.blocks.length - 1, block));
     }
 
     state.setActive(null);
@@ -112,13 +117,15 @@ export const AnthropicReplyCoalescer = {
                         state.setActive({ type: "text", parts: [] });
                     }
                     state.appendActiveText(piece.text);
-                    onStream?.(new TextDeltaStreamEvent(piece.text));
+                    const active = state.active;
+                    onStream?.(new TextDeltaStreamEvent(state.blocks.length, piece.text, active?.type === "text" ? active.parts.join("") : ""));
                     break;
                 }
                 case "thinking": {
                     ensureActiveThinking(state, onStream);
                     state.appendActiveThinking(piece.text);
-                    onStream?.(new ThinkingDeltaStreamEvent(piece.text));
+                    const active = state.active;
+                    onStream?.(new ThinkingDeltaStreamEvent(state.blocks.length, piece.text, active?.type === "thinking" ? active.text.join("") : ""));
                     break;
                 }
                 case "signature": {
@@ -142,9 +149,9 @@ export const AnthropicReplyCoalescer = {
 
     /**
      * 把状态里已组好的内容块连同用量、额外字段组装成结果。
-     * `partial` 为 true（用户主动停止）时按旧规则用累积的内容块重建 partial 块并补发 `CHAT:TOOL_USE`。
+     * `partial` 为 true（用户主动停止）时按旧规则用累积的内容块重建 partial 块并不再往流里发定型事件（工具调用在块刷新时已经交过）。
      */
-    toResult(state: AnthropicReplyStateTracker, onStream: OnStream, partial: boolean): LlmChatResult {
+    toResult(state: AnthropicReplyStateTracker, partial: boolean): LlmChatResult {
         const blocks = state.blocks;
         let resultBlocks = blocks;
         if (partial) {
@@ -157,7 +164,8 @@ export const AnthropicReplyCoalescer = {
                 .filter((b): b is Extract<ContentBlock, { type: "tool_use" }> => b.type === "tool_use")
                 .map((b) => ({ id: b.id, name: b.name, input: b.input, ...(b.signature != null ? { signature: b.signature } : {}) }));
             const otherBlocks = blocks.filter((b) => b.type !== "text" && b.type !== "thinking" && b.type !== "tool_use");
-            resultBlocks = StreamPartialBlocksBuilder.build({ text, thinking, signature, toolUses }, onStream);
+            // 工具调用在块刷新时已经定型交给流（索引是真实块位），这里重建的扁块不再往流里发。
+            resultBlocks = StreamPartialBlocksBuilder.build({ text, thinking, signature, toolUses });
             resultBlocks.push(...otherBlocks);
         }
 

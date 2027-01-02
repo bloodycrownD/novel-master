@@ -7,7 +7,7 @@
  * @module api/model/llm
  */
 
-import type { ContentBlock, ToolUseData } from "@/api/model/message/content-block.js";
+import type { ContentBlock } from "@/api/model/message/content-block.js";
 import type { MessageExtra } from "@/api/model/message/message-extra.js";
 import type { MessageUsage } from "@/api/model/message/message-usage.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
@@ -41,39 +41,28 @@ export interface LlmRequestContent {
     readonly tools?: readonly LlmToolDefinition[];
 }
 
-/** 流式正文增量。 */
+/**
+ * 流式正文增量：第 `index` 个内容块（它在最终 blocks 里的位置）长了一截；
+ * `snapshot` 是这个块到目前为止的全文（文本只在协议层的跟踪器里累积一次）。
+ */
 export class TextDeltaStreamEvent {
     readonly type = "CHAT:TEXT_DELTA" as const;
-    constructor(readonly text: string) {}
+    constructor(readonly index: number, readonly text: string, readonly snapshot: string) {}
 }
 
-/** 流式思考增量。 */
+/** 流式思考增量：语义同 {@link TextDeltaStreamEvent}。 */
 export class ThinkingDeltaStreamEvent {
     readonly type = "CHAT:THINKING_DELTA" as const;
-    constructor(readonly text: string) {}
+    constructor(readonly index: number, readonly text: string, readonly snapshot: string) {}
 }
 
 /**
- * 流式对话中，当某次 tool call 的 input 对象已完整且 JSON 解析成功时 emit，
- * 每种协议每个 tool call 至多一次。Anthropic 在 content block 结束；
- * OpenAI/Gemini 在 arguments 字符串首次成为合法 JSON 时。
- * Stream 正常结束前可能已收到 `CHAT:TOOL_USE`；`CHAT:END` 事件仍携带完整 `blocks`。
+ * 第 `index` 个内容块定型：带定型的块。思考块（带签名）、加密思考块、工具调用块都在这里交出；
+ * 正文 / 思考块在协议层收尾时也会发一次，让流里的块与最终结果同源。
  */
-export class ToolUseStreamEvent {
-    readonly type = "CHAT:TOOL_USE" as const;
-    readonly id: string;
-    readonly name: string;
-    readonly input: Record<string, unknown>;
-
-    /** 已有一份现成的工具调用数据时整个传入（签名等其余字段不带上）。 */
-    constructor(data: ToolUseData);
-    constructor(id: string, name: string, input: Record<string, unknown>);
-    constructor(idOrData: string | ToolUseData, name = "", input: Record<string, unknown> = {}) {
-        const data = typeof idOrData === "string" ? { id: idOrData, name, input } : idOrData;
-        this.id = data.id;
-        this.name = data.name;
-        this.input = data.input;
-    }
+export class BlockEndStreamEvent {
+    readonly type = "CHAT:BLOCK_END" as const;
+    constructor(readonly index: number, readonly block: ContentBlock) {}
 }
 
 /**
@@ -94,8 +83,11 @@ export class EndStreamEvent {
     constructor(readonly result: LlmChatResult) {}
 }
 
-/** 流式对话中协议层发给界面的五种事件，五个分支都是只有构造的数据类。 */
-export type LlmStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | ToolUseStreamEvent | UsageStreamEvent | EndStreamEvent;
+/** 流式对话中协议层发给界面的五种事件：内容块的增量与定型、用量、结束，都是只有构造的数据类。 */
+export type LlmStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | BlockEndStreamEvent | UsageStreamEvent | EndStreamEvent;
+
+/** 会改动内容块的三种流事件；流式行只收这三种。 */
+export type LlmBlockStreamEvent = TextDeltaStreamEvent | ThinkingDeltaStreamEvent | BlockEndStreamEvent;
 
 /** 一次模型回复的结果：内容块、用量、厂商的非内容字段。 */
 export class LlmChatResult {

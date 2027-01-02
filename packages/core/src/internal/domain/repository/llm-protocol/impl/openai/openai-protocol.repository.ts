@@ -7,7 +7,7 @@
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Failed } from "@/api/common/errors/outcome.js";
-import { EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, EndStreamEvent, LlmChatResult } from "@/api/model/llm/index.js";
 import { Result } from "@/api/common/errors/result.js";
 import { HttpUtil } from "@/api/common/net/http-util.js";
 import { HttpRequest } from "@/api/common/net/http-request.js";
@@ -81,14 +81,19 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                 if (state.pendingLine !== "") {
                     OpenaiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
-                const text = state.textParts.join("");
-                const thinking = state.thinkingParts.join("");
+                const text = state.text;
+                const thinking = state.thinking;
                 const blocks: ContentBlock[] = [];
+                // 块索引是它在结果里的位置：思考 0、正文 1、第 n 个工具调用 2+n（缺的空着）。定型时把同一个块交给流，流里的块与结果同源。
                 if (thinking.trim() !== "") {
-                    blocks.push(new ThinkingBlock(thinking));
+                    const block = new ThinkingBlock(thinking);
+                    blocks.push(block);
+                    req.onStream?.(new BlockEndStreamEvent(0, block));
                 }
                 if (text.trim() !== "") {
-                    blocks.push(new TextBlock(text));
+                    const block = new TextBlock(text);
+                    blocks.push(block);
+                    req.onStream?.(new BlockEndStreamEvent(1, block));
                 }
                 // 一个内容块都没有、却遇到过坏行，说明服务商返回的是一条坏流
                 if (blocks.length > 0 || state.diagnostics.malformedLineCount === 0) {
@@ -103,7 +108,7 @@ export class OpenaiProtocolRepository implements LlmProtocolPort {
                     OpenaiReplyCoalescer.absorb(state, "\n", req.onStream);
                 }
                 // 用户主动停止：不校验，攒到多少算多少
-                const blocks = StreamPartialBlocksBuilder.build({ text: state.textParts.join(""), thinking: state.thinkingParts.join("") }, req.onStream);
+                const blocks = StreamPartialBlocksBuilder.build({ text: state.text, thinking: state.thinking }, req.onStream);
                 req.onStream?.(new EndStreamEvent(OpenaiReplyCoalescer.toResult(state, blocks, req.onStream, true)));
             },
         );

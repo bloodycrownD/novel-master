@@ -96,8 +96,8 @@ describe("anthropic-sse-parser", () => {
                     if (ev.type === "CHAT:TEXT_DELTA") {
                         deltas.push(ev.text);
                     }
-                    if (ev.type === "CHAT:TOOL_USE") {
-                        toolUses.push(ev);
+                    if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                        toolUses.push(ev.block);
                     }
                 },
             },

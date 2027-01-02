@@ -140,8 +140,8 @@ describe("openai-sse-parser", () => {
         const chunk2 = { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: '"/tmp/x"}' } }] } }] };
         const outcome = await driveOpenaiStream([`data: ${JSON.stringify(chunk1)}\n\n`, `data: ${JSON.stringify(chunk2)}\n\n`], {
             onStream: (ev) => {
-                if (ev.type === "CHAT:TOOL_USE") {
-                    toolUses.push({ name: ev.name, input: ev.input });
+                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                    toolUses.push({ name: ev.block.name, input: ev.block.input });
                 }
             },
         });
@@ -185,8 +185,8 @@ describe("openai-sse-parser", () => {
         const state = new OpenaiReplyStateTracker();
         const toolUses: unknown[] = [];
         const onStream = (ev: LlmStreamEvent) => {
-            if (ev.type === "CHAT:TOOL_USE") {
-                toolUses.push(ev);
+            if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                toolUses.push(ev.block);
             }
         };
         const chunk1 = JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", function: { name: "read", arguments: "{\"path\":" } }] } }] });

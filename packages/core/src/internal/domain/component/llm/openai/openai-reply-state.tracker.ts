@@ -11,17 +11,18 @@ import { SseMalformedLineTracker, type SseParseDiagnostics } from "@/internal/do
 /** 按序号累积中的一个工具调用。 */
 export type ToolCallAccumulator = { id: string; name: string; argumentsJson: string };
 
-/** 工具调用的参数首次拼成合法 JSON 时，随 `appendToolArguments` 交回、供调用方发 `CHAT:TOOL_USE`。 */
+/** 工具调用的参数首次拼成合法 JSON 时，随 `appendToolArguments` 交回、供调用方发定型事件。 */
 export type ToolCallReady = { id: string; name: string; input: Record<string, unknown> };
 
 export class OpenaiReplyStateTracker {
     /** 上一片数据没切完的半行，留给下一片拼上。 */
     pendingLine = "";
     readonly diagnostics: SseParseDiagnostics = { malformedLineCount: 0 };
-    readonly textParts: string[] = [];
-    readonly thinkingParts: string[] = [];
+    /** 到目前为止的正文 / 思考全文：文本只在跟踪器里累积一次，增量事件带的快照就是它。 */
+    text = "";
+    thinking = "";
     readonly toolCalls = new Map<number, ToolCallAccumulator>();
-    /** 已经通知过界面 `CHAT:TOOL_USE` 的工具调用序号。 */
+    /** 已经把定型块交给流的工具调用序号。 */
     readonly emittedToolIndices = new Set<number>();
     usage: MessageUsage | undefined;
     usageRaw: Record<string, unknown> | undefined;
@@ -51,12 +52,12 @@ export class OpenaiReplyStateTracker {
 
     // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     appendText(text: string): void {
-        this.textParts.push(text);
+        this.text += text;
     }
 
     // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联
     appendThinking(text: string): void {
-        this.thinkingParts.push(text);
+        this.thinking += text;
     }
 
     // nm-style: keep-public — 状态写口，absorb 循环里单点写入，状态类目标形状，不内联

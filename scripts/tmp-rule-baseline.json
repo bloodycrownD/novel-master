@@ -763,10 +763,10 @@
     "util-file-name|packages/core/src/api/common/util/front-matter.ts#front-matter.ts（「front-matter」不是一个词）": {
       "line": 1
     },
-    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#finishRunFailure": {
-      "line": 337
-    },
     "manager-publish|packages/core/src/internal/domain/manager/agent/agent-turn.manager.ts#scheduleStreamPublish": {
+      "line": 1063
+    },
+    "manager-publish|packages/core/src/internal/domain/manager/agent/agent-stream-row.manager.ts#flushPending": {
       "line": 1063
     }
   }

@@ -149,8 +149,8 @@ describe("gemini-sse-parser", () => {
         const toolUses: unknown[] = [];
         const outcome = await driveGeminiStream([chunkOf([{ functionCall: { name: "write", args: { path: "/a" }, id: "c1" } }]), chunkOf([{ functionCall: { name: "write", args: { path: "/a", content: "hello" }, id: "c1" } }])], {
             onStream: (ev) => {
-                if (ev.type === "CHAT:TOOL_USE") {
-                    toolUses.push(ev);
+                if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                    toolUses.push(ev.block);
                 }
             },
         });
@@ -204,8 +204,8 @@ describe("gemini-sse-parser", () => {
         const state = new GeminiReplyStateTracker();
         const toolUses: unknown[] = [];
         const onStream = (ev: LlmStreamEvent) => {
-            if (ev.type === "CHAT:TOOL_USE") {
-                toolUses.push(ev);
+            if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+                toolUses.push(ev.block);
             }
         };
         GeminiReplyCoalescer.absorb(state, chunkOf([{ functionCall: { name: "write", args: { path: "/a" }, id: "c1" } }]), onStream);

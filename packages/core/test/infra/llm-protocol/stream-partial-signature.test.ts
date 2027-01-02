@@ -218,13 +218,13 @@ describe("中断 partial 与正常收尾的 signature 对称性", () => {
                 functionCall: { name: "read", args: { path: "/a" }, thought_signature: "SIG2" },
             },
         ])], onStream);
-        const toolUseEvents = events.filter((e) => e["type"] === "CHAT:TOOL_USE");
+        const toolUseEvents = events.filter((e) => e["type"] === "CHAT:BLOCK_END");
         assert.ok(toolUseEvents.length >= 1);
         for (const e of toolUseEvents) {
             assert.equal(
                 Object.prototype.hasOwnProperty.call(e, "signature"),
                 false,
-                "LlmStreamEvent 的 tool-use 变体不扩该字段",
+                "定型事件不拍平字段：签名在块上，事件本身没有",
             );
         }
     });

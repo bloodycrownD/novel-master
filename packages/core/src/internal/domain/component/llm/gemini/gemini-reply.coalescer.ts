@@ -5,7 +5,7 @@
  */
 
 import { ToolArguments } from "@/api/common/net/tool-arguments.js";
-import { LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, ToolUseStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
+import { BlockEndStreamEvent, LlmChatResult, TextDeltaStreamEvent, ThinkingDeltaStreamEvent, UsageStreamEvent, type LlmStreamEvent } from "@/api/model/llm/index.js";
 import { ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { ContentBlock } from "@/api/model/message/content-block.js";
 import { GeminiExtraMapper } from "./gemini-extra.mapper.js";
@@ -41,9 +41,9 @@ export const GeminiReplyCoalescer = {
                 case "finish_reason": state.setFinishReason(piece.reason); break;
                 case "finish_message": state.setFinishMessage(piece.message); break;
                 case "candidate_safety_ratings": state.setCandidateSafetyRatings(piece.ratings); break;
-                case "thinking": state.appendThinking(piece.text); onStream?.(new ThinkingDeltaStreamEvent(piece.text)); break;
+                case "thinking": state.appendThinking(piece.text); onStream?.(new ThinkingDeltaStreamEvent(0, piece.text, state.thinking)); break;
                 case "thought_signature": state.setSignature(piece.signature); break;
-                case "text": state.appendText(piece.text); onStream?.(new TextDeltaStreamEvent(piece.text)); break;
+                case "text": state.appendText(piece.text); onStream?.(new TextDeltaStreamEvent(1, piece.text, state.text)); break;
                 case "function_call": {
                     state.setFunctionCall(piece.key, piece.name, piece.argsJson, piece.signature);
                     const acc = state.functionCalls.get(piece.key);
@@ -56,7 +56,7 @@ export const GeminiReplyCoalescer = {
                         }
                         if (input != null) {
                             state.markFunctionCallEmitted(piece.key);
-                            onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
+                            onStream?.(new BlockEndStreamEvent(2 + [...state.functionCalls.keys()].indexOf(piece.key), new ToolUseBlock(acc.id, acc.name, input)));
                         }
                     }
                     break;
@@ -67,7 +67,7 @@ export const GeminiReplyCoalescer = {
 
     /**
      * 把状态连同已组好的正文 / 思考块组装成结果：补上函数调用块，正常结束严格解析参数、只给首个调用块带签名，
-     * 没发过 `CHAT:TOOL_USE` 的调用补发；`partial` 为 true（用户主动停止）时宽松解析参数、全部通知界面。
+     * 没发过定型事件的调用补发；`partial` 为 true（用户主动停止）时宽松解析参数、全部通知界面。
      */
     toResult(state: GeminiReplyStateTracker, blocks: ContentBlock[], onStream: OnStream, partial: boolean): LlmChatResult {
         const extra = GeminiExtraMapper.build({
@@ -79,7 +79,7 @@ export const GeminiReplyCoalescer = {
             thoughtsTokenCount: state.thoughtsTokenCount,
         });
         if (partial) {
-            for (const acc of state.functionCalls.values()) {
+            for (const [ordinal, acc] of [...state.functionCalls.values()].entries()) {
                 let input: Record<string, unknown> = {};
                 if (acc.argsJson !== "") {
                     try {
@@ -88,13 +88,14 @@ export const GeminiReplyCoalescer = {
                         input = {};
                     }
                 }
-                blocks.push(new ToolUseBlock({ id: acc.id, name: acc.name, input, signature: acc.signature }));
-                onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
+                const block = new ToolUseBlock({ id: acc.id, name: acc.name, input, signature: acc.signature });
+                blocks.push(block);
+                onStream?.(new BlockEndStreamEvent(2 + ordinal, block));
             }
             return new LlmChatResult({ blocks, usage: state.usage, extra });
         }
         let signatureEmitted = false;
-        for (const acc of state.functionCalls.values()) {
+        for (const [ordinal, acc] of [...state.functionCalls.values()].entries()) {
             let input: Record<string, unknown> = {};
             let invalidArguments: string | undefined;
             if (acc.argsJson !== "") {
@@ -109,10 +110,11 @@ export const GeminiReplyCoalescer = {
             if (signature != null) {
                 signatureEmitted = true;
             }
-            blocks.push(new ToolUseBlock({ id: acc.id, name: acc.name, input, signature, invalidArguments }));
+            const block = new ToolUseBlock({ id: acc.id, name: acc.name, input, signature, invalidArguments });
+            blocks.push(block);
             if (!state.emittedFunctionCallKeys.has(acc.id)) {
                 state.markFunctionCallEmitted(acc.id);
-                onStream?.(new ToolUseStreamEvent(acc.id, acc.name, input));
+                onStream?.(new BlockEndStreamEvent(2 + ordinal, block));
             }
         }
         if (blocks.length === 0 && state.lastParts != null) {

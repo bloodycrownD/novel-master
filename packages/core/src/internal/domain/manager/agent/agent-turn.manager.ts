@@ -15,9 +15,10 @@ import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {Cancelled, Completed, Failed, type Outcome, type Interrupt} from "@/api/common/errors/outcome.js";
 import type {InFlightRequest} from "@/api/common/cancel/in-flight-request.js";
 import {Result} from "@/api/common/errors/result.js";
-import {TextBlock, RedactedThinkingBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock} from "@/api/model/message/content-block.js";
-import {NovelMasterChatMessage, type MessageContent} from "@/api/model/message/message.js";
-import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, PreludeRunFinishedEvent, TurnRunFailedEvent, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_TOOL_USE, EVENT_AGENT_STREAM_USAGE} from "@/api/model/events/event-types.js";
+import {TextBlock, ToolResultBlock, ToolUseBlock} from "@/api/model/message/content-block.js";
+import {NovelMasterChatMessage} from "@/api/model/message/message.js";
+import {BlockProtocolMapper} from "@/internal/domain/component/llm/block-protocol.mapper.js";
+import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, PreludeRunFinishedEvent, TurnRunFailedEvent, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TOOL_USE, EVENT_AGENT_STREAM_USAGE} from "@/api/model/events/event-types.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {UserInput} from "@/api/model/agent/user-input.js";
@@ -39,9 +40,11 @@ import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";
 import type {CompactionEvaluationContext} from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 import type {MessageStreamChanges} from "@/api/model/message/message-changes.js";
 import type {UsageRecordManager} from "@/internal/domain/manager/usage/usage-record.manager.js";
-import {AgentStreamRowCoalescer} from "@/internal/domain/component/agent/agent-stream-row.coalescer.js";
+import {AgentStreamRowState} from "@/internal/domain/model/agent/agent-stream-row-state.js";
+import type {AgentStreamContext} from "@/internal/domain/model/agent/agent-stream-context.js";
 import type {LlmChatResult, LlmRequestContent, LlmStreamEvent} from "@/api/model/llm/index.js";
 import {Random} from "@/api/common/util/random.js";
+import {RequestAbort} from "@/api/common/cancel/request-abort.js";
 
 const log = LogFactory.create("agent.turn");
 
@@ -54,7 +57,7 @@ const RETRY_MAX_DELAY_MS = 2_000;
 const RETRY_JITTER_RATIO = 0.2;
 
 /** 这些事件到了，说明这次尝试已经给用户吐过字，失败后不再重试。 */
-const VISIBLE_STREAM_EVENT_TYPES: ReadonlySet<LlmStreamEvent["type"]> = new Set(["CHAT:TEXT_DELTA", "CHAT:THINKING_DELTA", "CHAT:TOOL_USE"]);
+const VISIBLE_STREAM_EVENT_TYPES: ReadonlySet<LlmStreamEvent["type"]> = new Set(["CHAT:TEXT_DELTA", "CHAT:THINKING_DELTA", "CHAT:BLOCK_END"]);
 
 
 /** {@link AgentRunner.wrapStreamForBus} 的参数对象（>4 参收口）。 */
@@ -74,7 +77,8 @@ type StreamBusWrapParams = {
 /** 流式事件监听回调（bus 合批包装与 userOnStream 共用同一形状）。 */
 type StreamEventListener = (event: LlmStreamEvent) => void;
 
-/** 流式事件的单微任务合批包装：纯函数集合，无依赖无状态，不进登记表。 */
+/** 流式事件的微任务合批包装：只管工具调用与用量这两类要立刻发的事件；文本与思考增量走流式行，按节拍发。 */
+
 export class AgentRunner {
     /**
    * @internal Exposed for stream-bus deferral unit tests.
@@ -117,30 +121,17 @@ export class AgentRunner {
 
     // nm-style: keep-closure — 逃逸闭包：它就是 wrapStreamForBus 返回的 StreamEventListener（API 契约要求闭包形态），拆成模块函数后返回点仍需一层包装闭包，闭包只是换位置。
     const scheduleStreamPublish = (ev: LlmStreamEvent): void => {
-        if (ev.type === "CHAT:TEXT_DELTA") {
-            enqueuePublish(() =>
-                bus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
-                    sessionId,
-                    runId,
-                    text: ev.text,
-                })
-            );
-        } else if (ev.type === "CHAT:THINKING_DELTA") {
-            enqueuePublish(() =>
-                bus.publish(EVENT_AGENT_STREAM_THINKING_DELTA, {
-                    sessionId,
-                    runId,
-                    text: ev.text,
-                })
-            );
-        } else if (ev.type === "CHAT:TOOL_USE") {
+        if (ev.type === "CHAT:BLOCK_END" && ev.block.type === "tool_use") {
+            const { index, block } = ev;
+            const { id, name, input } = block;
             enqueuePublish(() =>
                 bus.publish(EVENT_AGENT_STREAM_TOOL_USE, {
                     sessionId,
                     runId,
-                    id: ev.id,
-                    name: ev.name,
-                    input: ev.input,
+                    blockIndex: index,
+                    id,
+                    name,
+                    input,
                 })
             );
         } else if (ev.type === "CHAT:USAGE") {
@@ -178,6 +169,7 @@ export class AgentTurnManager extends BaseManager {
     // —— 依赖取值属性：条目与行在用的时候才经容器取 ——
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get messageManager() { return this.container.get("messageManager"); }
+    private get agentStreamRowManager() { return CoreContainer.get("agentStreamRowManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get messageCheckpointManager() { return this.container.get("messageCheckpointManager"); }
     private get eventBus() { return this.container.get("eventBus"); }
@@ -361,11 +353,12 @@ export class AgentTurnManager extends BaseManager {
             let stopReason: AgentRunResult["stop"] = "max_steps";
             /** 最后一轮模型的回复，随结果交回。 */
             let last: LlmChatResult | undefined;
+            /** 本次运行是否改过工作区文件：结束事件要带，外层 catch 的取消收口也要带。 */
+            let vfsMutatedInRun = false;
+            /** 在途流式行（环境 + 状态）：循环外层的 catch 够不着循环内的局部量，靠它在异常退出时把半截内容冲进去；第一步开始前为 null。 */
+            let streaming: {context: AgentStreamContext; state: AgentStreamRowState} | null = null;
             /** 本轮 run 是否已有 assistant 消息落库（含流式插行与 abort partial）；空回复占位据此避免重复落条。 */
             let assistantAppendedInRun = false;
-            /** 当前 step 流式行的收尾前冲刷（失败 / 取消早退时停掉定时器并等已排队写入落地）；无流式行时为 null。 */
-            let stopStreamingRowOnStop: (() => Promise<void>) | null = null;
-            let vfsMutatedInRun = false;
 
             const maxSteps = definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
             // 死循环检测器按 run 建一个：跨轮窗口状态收在实例里，主循环不用手动维护。
@@ -412,49 +405,6 @@ export class AgentTurnManager extends BaseManager {
             // （thinkingLevel !== "off" 时才写 body.thinking）。
             const requestThinkingEnabled = savedModel.settings.thinkingLevel !== "off";
 
-            // nm-style: keep-closure — 变异捕获 stopReason 是 本函数局部 let（收尾装进 Result，另有 completed / max_steps 两处直接赋值）：该闭包唯一职责是给 11 个取消检查点统一写哨兵值（_branch 参数纯文档），参数化需 {current} 槽或把赋值穿透 11 个 await 点，收益为零且丢检查点标签。
-            /**
-                * 统一 abort 处理：置 stopReason，保留已写入的 partial assistant。
-                *
-                * 所有检测点与 catch 分支命中 AbortError 都走这里，保证 abort 后 stopReason 一致；
-                * 已写入的 assistant 消息保留（用户能看到模型刚吐出的内容）。
-                */
-            const handleAbort = async (_branch: string): Promise<void> => {
-                stopReason = "cancelled";
-            };
-
-            // 已知失败的统一收尾（自主 catch else 分支提取，10 处解包点与两处内层 catch 共用）。
-            // 入口先做取消优先路由（原主 catch 的首条判定随提取搬入）：现状任何冒到主 catch
-            // 的异常——包括失败恰逢用户已点停止——只要本侧已被按停都会被路由进 handleAbort，
-            // 走 FINISHED(cancelled) 而非 FAILED；提取后该判定随函数走，全部调用点行为不变。
-            // - 取消分支：handleAbort + 内联取消收尾（FINISHED 事件、KKV 失效、Result.ok 取消
-            //   形态，与 break 落出主 try 后的正常收尾段逐项等价），不落失败消息、不发 FAILED；
-            // - 失败分支：流式行收尾 → FAILED 事件 → 错误沿 Result.err 交回；非 AppError 的
-            //   未知异常包成 INFRA_UNEXPECTED_ERROR，原始值挂在 cause 上。
-            // 两条分支互斥，终态事件恰好一条。
-            const finishRunFailure = async (e: unknown): Promise<Outcome<AgentRunResult>> => {
-                if (signal.aborted || (e instanceof Error && e.name === "AbortError")) {
-                    await stopStreamingRowOnStop?.();
-                    stopStreamingRowOnStop = null;
-                    await handleAbort("catch_abort");
-                    bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: stopReason, vfsMutated: vfsMutatedInRun });
-                    return new Completed({ stop: stopReason, last });
-                }
-                const runError = e instanceof Error ? e.message : String(e);
-                // 失败不落假消息：已吐过的半截内容留在库里，一个字没吐就什么都不落；
-                // 两端输入框守卫改读「上一次运行是否失败」，不再靠尾部 assistant 解锁。
-                await stopStreamingRowOnStop?.();
-                stopStreamingRowOnStop = null;
-                bus.publish(EVENT_AGENT_RUN_FAILED, {
-                    sessionId,
-                    projectId,
-                    runId,
-                    error: runError,
-                });
-                // 收尾（FAILED 事件）已在上完成，失败沿返回值交回。
-                return new Failed(AppErrorOps.fromUnknown(e));
-            };
-
             // STARTED 下移落点：紧贴主 try 之前，与主 try 的 FAILED /
             // FINISHED 构成「要么都发、要么都不发」的配对（细因见上方 runId 生成
             // 处的注释）。紧邻 try 也保证 publish 与随后的失败处理之间没有其他 await
@@ -464,8 +414,8 @@ export class AgentTurnManager extends BaseManager {
             try {
                 for (let step = 0; step < maxSteps; step++) {
                     if (signal.aborted) {
-                        await handleAbort("loop_start");
-                        break;
+                        bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                        return new Completed({ stop: "cancelled", last });
                     }
                     let stepCompactionEmitted = false;
 
@@ -473,32 +423,35 @@ export class AgentTurnManager extends BaseManager {
                     // 压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条解压是大会话上的秒级卡顿源。
                     const visibleRead = await this.messageManager.queryByParams({ sessionId, hidden: false });
                     if (!visibleRead.ok) {
-                        return finishRunFailure(visibleRead.error);
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: visibleRead.error.message });
+                        return new Failed(visibleRead.error);
                     }
                     const visible = visibleRead.value;
                     const visibleMessageCount = visible.length;
                     if (signal.aborted) {
-                        await handleAbort("after_session_list");
-                        break;
+                        bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                        return new Completed({ stop: "cancelled", last });
                     }
 
                     // 提示词输入（system + messages + tools）与能直接执行的工具实体，与预览 / token 读口同一个入口：
                     // 会话行、agent、可见消息、工作区归属、工具名单与实体都由 promptInput 按会话解析（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
                     // 时间与工具实体按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
-                    // 本轮运行终止时连带掐断这一步拼装，取值函数在文件边界自己停下——非完成分支在此显式路由进
-                    // handleAbort，不能依赖下方 catch 的停止状态兜底判定。
-                    // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆；task 的运行期数据只有主会话需要（子会话名单里没有 task）。
-                    const building = this.promptInput.build(session, step, { definition, ...(session.parentSessionId == null ? { taskContext: { savedModelId } } : {}) });
+                    // 本轮运行终止时连带掐断这一步拼装，取值函数在文件边界自己停下——非完成分支在此按取消就地收口，
+                    // 不能依赖下方 catch 的停止状态兜底判定。
+                    // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。task 的运行期数据整份带上：
+                    // 子会话的工具名单本来就没有 task（getToolNames 按 isChild 摘掉），用不到它。
+                    const building = this.promptInput.build(session, step, { definition, taskContext: { savedModelId } });
                     // 按停连带掐断这一步拼装：把它的 abort 挂到停止信号上，落定后解绑。
                     signal.addEventListener("abort", building.abort, { once: true });
                     building.result.then(() => signal.removeEventListener("abort", building.abort));
                     const built: Outcome<Result<SessionPromptInputBundle, AppError>> = await building.result;
                     if (built.kind !== "completed") {
-                        await handleAbort("after_prompt_input_build");
-                        break;
+                        bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                        return new Completed({ stop: "cancelled", last });
                     }
                     if (!built.value.ok) {
-                        return finishRunFailure(built.value.error);
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: built.value.error.message });
+                        return new Failed(built.value.error);
                     }
                     const { layout, renderContext: promptRenderCtx, input: promptInput, tools: turnTools } = built.value.value;
 
@@ -516,18 +469,20 @@ export class AgentTurnManager extends BaseManager {
                     };
                     const evaluated = await this.compactionConditionEvaluator.shouldRequestCompaction(compactionEvaluation);
                     if (!evaluated.ok) {
-                        return finishRunFailure(evaluated.error);
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: evaluated.error.message });
+                        return new Failed(evaluated.error);
                     }
                     const shouldCompact = evaluated.value;
                     if (signal.aborted) {
-                        await handleAbort("after_compaction_eval");
-                        break;
+                        bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                        return new Completed({ stop: "cancelled", last });
                     }
                     if (shouldCompact && !stepCompactionEmitted) {
                         // 条件压缩直接调压缩 ops（无状态协作类，会话 KKV 与消息在其类内取）。
                         const hiddenDepth = await this.compactionConditionEvaluator.getHideStartDepth();
                         if (!hiddenDepth.ok) {
-                            return finishRunFailure(hiddenDepth.error);
+                            bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: hiddenDepth.error.message });
+                            return new Failed(hiddenDepth.error);
                         }
                         const hideStartDepth = hiddenDepth.value;
                         await this.compactionOps.run({ sessionId, hideStartDepth });
@@ -557,12 +512,13 @@ export class AgentTurnManager extends BaseManager {
                     // 拿它拟合会让权重随工具数漂移）。attempt 之间请求相同，构造一次。
                     const requestContent: LlmRequestContent = { system: llmInput.system, messages: llmMessages, tools: promptInput.tools };
 
-                    // 流式 semi-row：首个内容增量到达时插 assistant 行，之后节流写进同一行；一步结束前 settle。
-                    const streamRow = new AgentStreamRowCoalescer(this.messageManager, { sessionId, projectId }, () => { assistantAppendedInRun = true; }, protocol);
-                    stopStreamingRowOnStop = () => streamRow.settle(true);
+                    // 流式行：一步流式回复的惟一出口——攒增量、按节拍发事件并写库；一步结束前 settle。
+                    const streamContext: AgentStreamContext = {sessionId, projectId, runId, protocol};
+                    const streamRow = new AgentStreamRowState();
+                    streaming = {context: streamContext, state: streamRow};
 
                     // 计时采集（spec 指标口径）：requestStartedAtMs 为请求发起时刻；
-                    // 首个内容事件（CHAT:TEXT_DELTA / CHAT:THINKING_DELTA）到达时记 firstContentAtMs。
+                    // 首个内容增量（CHAT:TEXT_DELTA / CHAT:THINKING_DELTA）到达时记 firstContentAtMs。
                     // 非流式（无 onStream）时 firstContentAtMs 保持 null，TTFT 取完成时刻。
                     const requestStartedAtMs = Date.now();
                     let firstContentAtMs: number | null = null;
@@ -581,13 +537,18 @@ export class AgentTurnManager extends BaseManager {
                         onStream = (ev: LlmStreamEvent) => {
                             if (ev.type === "CHAT:END") {
                                 stepResult ??= ev.result;
-                            } else {
-                                if (ev.type === "CHAT:TEXT_DELTA" || ev.type === "CHAT:THINKING_DELTA") {
-                                    if (firstContentAtMs == null) {
-                                        firstContentAtMs = Date.now();
-                                    }
-                                    streamRow.push(ev.type === "CHAT:TEXT_DELTA" ? "text" : "thinking", ev.text);
+                            } else if (ev.type === "CHAT:TEXT_DELTA" || ev.type === "CHAT:THINKING_DELTA") {
+                                if (firstContentAtMs == null) {
+                                    firstContentAtMs = Date.now();
                                 }
+                                // 增量只进流式行，由它按节拍发上总线；不在这里逐个发。
+                                this.agentStreamRowManager.push(streamContext, streamRow, ev);
+                            } else if (ev.type === "CHAT:BLOCK_END") {
+                                // 定型的块进流式行；工具调用这类要立刻上总线的，先把它前面的增量发完，顺序不乱。
+                                this.agentStreamRowManager.push(streamContext, streamRow, ev);
+                                this.agentStreamRowManager.flushPending(streamContext, streamRow);
+                                emitToInner?.(ev);
+                            } else {
                                 emitToInner?.(ev);
                             }
                         };
@@ -649,29 +610,34 @@ export class AgentTurnManager extends BaseManager {
                             }
                             break;
                         }
-                        // 失败交统一失败收尾；流式时结果从结束事件上取，被取消也带着已输出的内容，存下来之后再退出。
+                        // 请求失败：先把流式行的半截内容冲进去再退出；流式时结果从结束事件上取，被取消也带着已输出的内容。
                         if (requested.kind === "failed") {
-                            return finishRunFailure(requested.error);
+                            await this.agentStreamRowManager.settle(streamContext, streamRow, true);
+                            if (signal.aborted) {
+                                bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                                return new Completed({ stop: "cancelled", last });
+                            }
+                            bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: requested.error.message });
+                            return new Failed(requested.error);
                         }
                         const value = requested.kind === "completed" ? requested.value : undefined;
                         interrupted = requested.kind !== "completed";
                         const streamed = stepResult ?? value;
                         if (streamed == null) {
-                            await stopStreamingRowOnStop?.();
-                            stopStreamingRowOnStop = null;
-                            await handleAbort("model_request_catch");
-                            break;
+                            await this.agentStreamRowManager.settle(streamContext, streamRow, true);
+                            bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                            return new Completed({ stop: "cancelled", last });
                         }
                         result = streamed;
                     } catch (e: unknown) {
-                        if (signal.aborted || (e instanceof Error && e.name === "AbortError")) {
-                            await stopStreamingRowOnStop?.();
-                            stopStreamingRowOnStop = null;
-                            await handleAbort("model_request_catch");
-                            break;
+                        await this.agentStreamRowManager.settle(streamContext, streamRow, true);
+                        if (signal.aborted || RequestAbort.isAbortLikeError(e)) {
+                            bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                            return new Completed({ stop: "cancelled", last });
                         }
-                        // 非取消异常交统一失败收尾（FAILED 事件 / 失败消息落库 / AppError 分流）。
-                        return finishRunFailure(e);
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: e instanceof Error ? e.message : String(e) });
+                        // 非 AppError 的未知异常包成 INFRA_UNEXPECTED_ERROR，原始值挂在 cause 上。
+                        return new Failed(AppErrorOps.fromUnknown(e));
                     }
 
                     // 总时长取请求返回的时刻。
@@ -716,7 +682,7 @@ export class AgentTurnManager extends BaseManager {
                     // abort 时仍写入 partial assistant（用户能看到模型刚吐出的内容），然后退出
                     const aborted = signal.aborted || interrupted;
                     if (aborted) {
-                        await handleAbort("post_model");
+                        stopReason = "cancelled";
                     }
 
                     // 拟合观测（T-RN3 口径）：每个成功的 API 返回恰好一次——失败、中止、
@@ -730,16 +696,8 @@ export class AgentTurnManager extends BaseManager {
 
                     let assistantStored: NovelMasterChatMessage | undefined;
                     if (result.blocks.length > 0 && meaningful) {
-                        // 落库前先停掉节流定时器、等在途写落地，最终内容以 result.blocks 为准。
-                        await streamRow.settle(false);
-                        stopStreamingRowOnStop = null;
-                        const assistantContent: MessageContent = result.blocks.map((block) => {
-                                if (block.type === "text") return new TextBlock(block.text, { protocol });
-                                if (block.type === "thinking") return new ThinkingBlock(block.text, { protocol, signature: block.signature });
-                                if (block.type === "redacted_thinking") return new RedactedThinkingBlock(block.data, { protocol });
-                                if (block.type === "tool_use") return new ToolUseBlock(block.id, block.name, block.input, { protocol, signature: block.signature, invalidArguments: block.invalidArguments });
-                                return block;
-                            })
+                        // 最终内容以 result.blocks 为准：先停掉节流写、等在途写落地，再把流式行改成最终内容。
+                        const assistantContent = BlockProtocolMapper.tag(result.blocks, protocol);
                         // 来源快照（modelName）由 MessageManager 在 append / begin / complete
                         // 落库时按会话自己解析；这里只带正文、用量与 extra。耗时随 usage 一并落库；result.usage 缺失时仅含两个
                         // 耗时字段，token 统计仍由 USAGE_NOT_NULL_SQL 把关（缺失行不计入）。
@@ -750,17 +708,12 @@ export class AgentTurnManager extends BaseManager {
                             ...(assistantUsage !== undefined ? { usage: assistantUsage } : {}),
                             ...(result.extra !== undefined ? { extra: result.extra } : {}),
                         };
-                        if (streamRow.id != null) {
-                            const completed = await this.messageManager.updateByParams(sessionId, streamRow.id, completeChanges);
-                            if (!completed.ok) {
-                                return finishRunFailure(completed.error);
-                            }
-                            const begun = streamRow.message;
-                            if (completed.value && begun != null) {
-                                // 流式行建行时没有用量：把本轮用量补到落库后的那条消息上，账本记的是这一份。
-                                assistantStored = NovelMasterChatMessage.builder().id(begun.id).sessionId(begun.sessionId).seq(begun.seq).role("assistant").modelName(begun.modelName).createdAtMs(begun.createdAtMs).usage(assistantUsage).build();
-                            }
+                        const completed = await this.agentStreamRowManager.complete(streamContext, streamRow, completeChanges);
+                        if (!completed.ok) {
+                            bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: completed.error.message });
+                            return new Failed(completed.error);
                         }
+                        assistantStored = completed.value ?? undefined;
                         if (assistantStored == null) {
                             const assistantMessage = NovelMasterChatMessage.builder()
                                 .role("assistant")
@@ -770,7 +723,8 @@ export class AgentTurnManager extends BaseManager {
                                 .build();
                             const appended = await this.messageManager.append(sessionId, assistantMessage);
                             if (!appended.ok) {
-                                return finishRunFailure(appended.error);
+                                bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: appended.error.message });
+                                return new Failed(appended.error);
                             }
                             assistantStored = appended.value;
                         }
@@ -783,7 +737,8 @@ export class AgentTurnManager extends BaseManager {
                             modelName: savedModel.vendorModelId,
                         });
                         if (!usageRecorded.ok) {
-                            return finishRunFailure(usageRecorded.error);
+                            bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: usageRecorded.error.message });
+                            return new Failed(usageRecorded.error);
                         }
                         assistantAppendedInRun = true;
                         bus.publish(EVENT_AGENT_STEP_COMMITTED, {
@@ -796,21 +751,17 @@ export class AgentTurnManager extends BaseManager {
                             messageId: assistantMessageId,
                         });
                     } else {
-                        await streamRow.settle(false);
-                        stopStreamingRowOnStop = null;
-                        if (!aborted && streamRow.id != null) {
-                            const completed = await this.messageManager.updateByParams(sessionId, streamRow.id, { content: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], extra: result.extra });
+                        if (streamRow.rowId != null) {
+                            assistantAppendedInRun = true;
+                        }
+                        // 取消时半截内容留在行里，不盖成占位。
+                        if (!aborted) {
+                            const completed = await this.agentStreamRowManager.complete(streamContext, streamRow, { content: [new TextBlock("（本次生成无内容输出）", { protocol })], extra: result.extra });
                             if (!completed.ok) {
-                                log.error("empty_reply_placeholder_complete_failed", {
-                                    stage: "empty_reply_placeholder_complete",
-                                    sessionId,
-                                    projectId,
-                                    messageId: streamRow.id,
-                                    error: completed.error,
-                                });
-                            } else if (completed.value) {
-                                assistantAppendedInRun = true;
+                                log.error("empty_reply_placeholder_complete_failed", { stage: "empty_reply_placeholder_complete", sessionId, projectId, messageId: streamRow.rowId, error: completed.error });
                             }
+                        } else {
+                            await this.agentStreamRowManager.settle(streamContext, streamRow, false);
                         }
                     }
 
@@ -861,12 +812,13 @@ export class AgentTurnManager extends BaseManager {
                     // 检测器只回报结果（不抛）：run 循环的收口语义靠这里直接交失败收尾。
                     const doomLoopResult = doomLoop.checkStep(result.blocks);
                     if (!doomLoopResult.ok) {
-                        return finishRunFailure(doomLoopResult.error);
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: doomLoopResult.error.message });
+                        return new Failed(doomLoopResult.error);
                     }
 
                     if (signal.aborted) {
-                        await handleAbort("before_tool_run");
-                        break;
+                        bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                        return new Completed({ stop: "cancelled", last });
                     }
 
                     const outcomes: Array<ParallelToolOutcome | null> = [];
@@ -913,12 +865,13 @@ export class AgentTurnManager extends BaseManager {
                     });
 
                     if (signal.aborted) {
-                        await handleAbort("after_tool_checkpoint");
-                        break;
+                        bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                        return new Completed({ stop: "cancelled", last });
                     }
                     const appendedResults = await this.messageManager.append(sessionId, NovelMasterChatMessage.builder().role("user").content(toolResults).build());
                     if (!appendedResults.ok) {
-                        return finishRunFailure(appendedResults.error);
+                        bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: appendedResults.error.message });
+                        return new Failed(appendedResults.error);
                     }
                     bus.publish(EVENT_AGENT_STEP_COMMITTED, {
                         sessionId,
@@ -934,25 +887,21 @@ export class AgentTurnManager extends BaseManager {
                     }
                 }
             } catch (e: unknown) {
-                if (signal.aborted || (e instanceof Error && e.name === "AbortError")) {
-                    // catch 命中 AbortError：走统一 abort 处理（保留 partial）。
-                    // 已知失败交收尾的路径不进这里——finishRunFailure 入口自带同款取消
-                    // 优先路由，两处取消入口互斥，不会双发 FINISHED。
-                    await stopStreamingRowOnStop?.();
-                    stopStreamingRowOnStop = null;
-                    await handleAbort("catch_abort");
-                } else {
-                    return finishRunFailure(e);
+                // 中途抛出的未知异常：在途流式行的半截内容先冲进去；被按停（失败恰逢用户点停止也算）按取消收口，否则发 FAILED。
+                // 失败不落假消息：已吐过的半截内容留在库里，一个字没吐就什么都不落。
+                if (streaming != null) {
+                    await this.agentStreamRowManager.settle(streaming.context, streaming.state, true);
                 }
+                if (signal.aborted || RequestAbort.isAbortLikeError(e)) {
+                    bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
+                    return new Completed({ stop: "cancelled", last });
+                }
+                bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: e instanceof Error ? e.message : String(e) });
+                // 非 AppError 的未知异常包成 INFRA_UNEXPECTED_ERROR，原始值挂在 cause 上。
+                return new Failed(AppErrorOps.fromUnknown(e));
             }
 
-            bus.publish(EVENT_AGENT_RUN_FINISHED, {
-                sessionId,
-                projectId,
-                runId,
-                stop: stopReason,
-                vfsMutated: vfsMutatedInRun,
-            });
+            bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: stopReason, vfsMutated: vfsMutatedInRun });
 
             return new Completed({ stop: stopReason, last });
         } catch (error) {
@@ -963,4 +912,5 @@ export class AgentTurnManager extends BaseManager {
             return new Failed(failure);
         }
     }
+
 }
