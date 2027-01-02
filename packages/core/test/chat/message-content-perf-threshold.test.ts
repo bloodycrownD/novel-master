@@ -20,7 +20,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import { MessageRepository } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -93,7 +93,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
                 sessionId: plainSession.id,
                 seq: i,
                 role: roleAt(i),
-                content: TextBlocks.fromText(body),
+                content: TextBlock.fromText(body),
                 provider: null,
                 createdAtMs: Date.now() + i,
                 hidden: false,
@@ -106,7 +106,7 @@ describe("稳态读性能护栏（T-MP-P0：明文 tail 加载绝对预算）", 
 
         // 内容深比对：读回同一份正文，防「护栏量的是一个空/错结果的库」
         // （空 blocks / 内容错位必须红——原护栏同款口径）。读回的 blocks 是 JSON 往返的
-        // 纯对象，与写入口的 TextBlocks 实例不同原型，比到 blocks 层为止。
+        // 纯对象，与写入口的 TextBlock 实例不同原型，比到 blocks 层为止。
         const tail = await tailOf(repo, plainSession.id);
         assert.deepEqual(
             tail.map((message) => message.content),

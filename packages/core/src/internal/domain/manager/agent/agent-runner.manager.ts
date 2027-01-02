@@ -9,7 +9,6 @@ import { Text } from "@/api/common/util/text.js";
 import { NovelMasterChatMessage, type MessageContent } from "@/api/model/message/message.js";
 import { RedactedThinkingBlock, TextBlock, ThinkingBlock, ToolResultBlock, ToolUseBlock } from "@/api/model/message/content-block.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
-import type { AgentSession } from "./chat-agent-session.manager.js";
 import { DoomLoopDetector } from "@/internal/domain/component/agent/doom-loop-detector.js";
 import { ToolUseMutation } from "@/internal/domain/component/tool/tool-use-workspace-mutation-policy.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
@@ -31,7 +30,6 @@ import { LogFactory } from "@/api/common/log/log-factory.js";
 import { Cancelled } from "@/api/common/errors/outcome.js";
 import type { Interrupt } from "@/api/common/errors/outcome.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
-import { EphemeralOverlayAgentSession } from "./ephemeral-overlay-agent-session.manager.js";
 import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
 
@@ -81,10 +79,6 @@ export interface AgentRunOptions {
     readonly projectId: string;
     /** Resolved saved model UUID (host reads state/flags; Core does not). */
     readonly savedModelId: string;
-    /** Workspace current model id. */
-    readonly workspaceModelId: string;
-    /** 本 run 的会话（构造参数整改：原构造参数收成 run 方法参数，运行器本身登记内部行 agentRunner）。 */
-    readonly session: AgentSession;
     /** task 工具的执行接线（只有服务层拿得到：abort 登记表、子运行闭包、模型解析）；子运行手里没有 task，不传。 */
     readonly taskWiring?: TaskRunWiring;
     /** 对话轨 / 事件轨差异（原构造参数）：true 时压缩链依赖（compactionConditions / messages）可取，事件轨（子代理）恒不可取。 */
@@ -92,9 +86,6 @@ export interface AgentRunOptions {
     readonly maxSteps?: number;
     readonly stream?: boolean;
     readonly onStream?: (event: LlmStreamEvent) => void;
-    /** When false, assistant/tool turns are kept in an ephemeral overlay only
-   * ({@link EphemeralOverlayAgentSession}); default true. */
-    readonly persistMessages?: boolean;
     /** When false, skip `agent.run.*` / stream bus events; default true. */
     readonly publishRunLifecycle?: boolean;
 }
@@ -137,6 +128,7 @@ export class DefaultAgentRunner {
 
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }
+    private get messageManager() { return CoreContainer.get("messageManager"); }
 
     run(options: AgentRunOptions): AgentRunHandle {
         let stopped = false;
@@ -173,10 +165,8 @@ export class DefaultAgentRunner {
         const { sessionId, projectId } = options;
         // 压缩条件评估器（对话轨可取；事件轨 undefined——原 compactionConditions() 私有方法内联，取值随 includeCompactionOrchestrator 参数定）。
         const compactionConditions = options.includeCompactionOrchestrator ? CoreContainer.get("compactionConditionsService") : undefined;
-        const persistMessages = options.persistMessages !== false;
         const publishRunLifecycle = options.publishRunLifecycle !== false;
         const bus = this.eventBus;
-        const session = persistMessages ? options.session : new EphemeralOverlayAgentSession(options.session, sessionId);
 
         const runId = Random.uuid();
 
@@ -184,8 +174,21 @@ export class DefaultAgentRunner {
         // 若在 `runId` 生成后立刻发，本段到主 try 之间（savedModels.findById /
         // preferences 读 / wt 解析）抛错时「STARTED 已发、终态一个都没有」
         // ——desktop 侧 refcount 永久泄漏、后续全部 AGENT_BUSY。
-        // 下移后这条窗口里的抛错不发 STARTED，由入口壳 run-agent-turn 的收口
-        // try 补 FAILED(runId:'')——STARTED 与终态天然配对。
+        // 下移后这条窗口里不发 STARTED：已知失败由 failBeforeStart 发 FAILED(runId:'')，
+        // 抛出的异常由调用方收口补发——STARTED 与终态天然配对。
+
+        /**
+         * STARTED 之前的已知失败收尾：还没发过「运行开始」，终态带空 runId（两端按
+         * 「没有 STARTED 的前奏终态」收口）。运行器阶段的已知失败都在这里或
+         * finishRunFailure 发终态，调用方不观测总线补发。
+         */
+        // nm-style: keep-tmp-rule — 运行生命周期事件由运行器发全（STARTED 前的已知失败也发终态），与同函数已登记的 finishRunFailure 同族。
+        const failBeforeStart = (error: AppError): Result<AgentRunResult, AppError> => {
+            if (publishRunLifecycle) {
+                bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId: "", error: error.message });
+            }
+            return Result.err(error);
+        };
 
         let stopReason: AgentRunResult["stop"] = "max_steps";
         /** 最后一轮模型的回复，随结果交回。 */
@@ -211,28 +214,28 @@ export class DefaultAgentRunner {
         // 运行时检查（fail-fast，无回落）：悬空引用与已关闭的模型在发任何请求前
         // 直接失败——旧「查不到降级 append 不带 model_name」的口径已随模型启用
         // 开关收紧；前奏发生在任何请求发出之前，「不存在」「已关闭」统一本码，
-        // 不走 request() 的双轨。主 try 之前的前置失败沿返回值交入口壳
-        // （STARTED 未发，入口壳补 FAILED('')）。
+        // 不走 request() 的双轨。主 try 之前的已知失败经 failBeforeStart 发终态后沿返回值交回。
         const savedModelFound = await this.modelRepository.queryById({ id: options.savedModelId, enabled: true });
         if (!savedModelFound.ok) {
-            return Result.err(savedModelFound.error);
+            return failBeforeStart(savedModelFound.error);
         }
         if (savedModelFound.value == null) {
-            return Result.err(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: options.savedModelId }));
+            return failBeforeStart(new AppError("PROVIDER_MODEL_UNAVAILABLE", { modelId: options.savedModelId, model_label: options.savedModelId }));
         }
         const savedModel = savedModelFound.value;
         // 发请求要用的服务商、密钥、采样与思考参数一轮只解析一次；循环里每一步只换消息。
         const providerFound = await this.providerManager.queryById(savedModel.providerId);
         if (!providerFound.ok) {
-            return Result.err(providerFound.error);
+            return failBeforeStart(providerFound.error);
         }
         if (providerFound.value == null) {
-            return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${savedModel.providerId}`, providerId: savedModel.providerId }));
+            return failBeforeStart(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${savedModel.providerId}`, providerId: savedModel.providerId }));
         }
         const provider = providerFound.value;
         const apiKeyFound = await this.providerManager.queryApiKeyByProvider(provider);
+        // nm-style: keep-branch — 把上一步的错原样交还的提前返回，只是先经 failBeforeStart 发终态。
         if (!apiKeyFound.ok) {
-            return Result.err(apiKeyFound.error);
+            return failBeforeStart(apiKeyFound.error);
         }
         const apiKey = apiKeyFound.value;
         const savedSampling = savedModel.settings.sampling;
@@ -245,16 +248,11 @@ export class DefaultAgentRunner {
 
         // 思考上下文偏好（每 run 一次快照，对齐 savedModel 的读法）：
         // run 中途切换开关不影响进行中的 run，同 run 内各 step 口径一致。
-        // KKV 存了坏值（如手工写入 not-a-bool）时 PREFERENCES_INVALID_VALUE 不炸 run：
-        // 回退 false（跟随默认关，与旧版「思考不进上下文」行为一致、无兼容风险）
-        // 并记标签日志；GUI 无自愈入口，用户重置偏好后自然恢复。
+        // 读失败（存了坏值或读口报错）不炸 run：回退 false（默认关）并记日志；用户重置偏好后自然恢复。
         let thinkingContextEnabled = false;
         if (this.preferences != null) {
             const pref = await this.preferences.getThinkingContextEnabled();
             if (!pref.ok) {
-                if (!AppErrorOps.is(pref.error, "PREFERENCES_INVALID_VALUE")) {
-                    return Result.err(pref.error);
-                }
                 log.error("thinking_context_pref_read_failed", {
                     stage: "thinking_context_pref",
                     key: "chat.thinkingContext",
@@ -288,8 +286,8 @@ export class DefaultAgentRunner {
         // 走 FINISHED(cancelled) 而非 FAILED；提取后该判定随函数走，全部调用点行为不变。
         // - 取消分支：handleAbort + 内联取消收尾（FINISHED 事件、KKV 失效、Result.ok 取消
         //   形态，与 break 落出主 try 后的正常收尾段逐项等价），不落失败消息、不发 FAILED；
-        // - 失败分支：失败消息落库（幂等守卫）→ KKV 失效 → FAILED 事件 → AppError 沿
-        //   Result.err 交回；非 AppError 的未知异常保持 throw（转码矩阵「未知 throw」行，策略不动）。
+        // - 失败分支：流式行收尾 → FAILED 事件 → 错误沿 Result.err 交回；非 AppError 的
+        //   未知异常包成 INFRA_UNEXPECTED_ERROR，原始值挂在 cause 上。
         // 两条分支互斥，终态事件恰好一条。
         const finishRunFailure = async (e: unknown): Promise<Result<AgentRunResult, AppError>> => {
             if (stop.isStopped() || (e instanceof Error && e.name === "AbortError")) {
@@ -314,13 +312,8 @@ export class DefaultAgentRunner {
                     error: runError,
                 });
             }
-            // 已知失败沿返回值交入口壳（五期门⑦）：收尾（FAILED 事件）已在上完成；
-            // 非 AppError 的未知异常保持 throw（转码矩阵「未知 throw」行）。
-            if (e instanceof AppError) {
-                return Result.err(e);
-            }
-            // nm-throw: keep — 主收尾出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。
-            throw e;
+            // 收尾（FAILED 事件）已在上完成，失败沿返回值交回。
+            return Result.err(AppErrorOps.fromUnknown(e));
         };
 
         // STARTED 下移落点：紧贴主 try 之前，与主 try 的 FAILED /
@@ -339,9 +332,13 @@ export class DefaultAgentRunner {
                 }
                 let stepCompactionEmitted = false;
 
-                let visible = await session.list();
-                // 压缩评估要的只是「可见条数」；VisibleFloorTrigger 自己再 list() 一次
-                // 就是每 step 的第二次全会话读。条数在此处定死并透传，触发器零读取。
+                // 可见-only 走 SQL 层过滤（`AND hidden = 0`，不解压隐藏行正文）。本读每 step 一次，
+                // 压缩/置位后的会话里 hidden 行常占多数——全量拉回再逐条解压是大会话上的秒级卡顿源。
+                const visibleRead = await this.messageManager.queryByParams({ sessionId, hidden: false });
+                if (!visibleRead.ok) {
+                    return finishRunFailure(visibleRead.error);
+                }
+                const visible = visibleRead.value;
                 const visibleMessageCount = visible.length;
                 if (stop.isStopped()) {
                     await handleAbort("after_session_list");
@@ -365,7 +362,7 @@ export class DefaultAgentRunner {
                 }
                 const { layout, renderContext: promptRenderCtx, input: promptInput, tools: turnTools } = built.value.value;
 
-                if (persistMessages && compactionConditions != null) {
+                if (compactionConditions != null) {
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
                         model: savedModel,
@@ -375,10 +372,10 @@ export class DefaultAgentRunner {
                         // 与 API 口径可比；sessionKkv 不进评估入参（仓储不当参数传）：token-ratio 触发器
                         // 经内部行 sessionKkv 自取，同代同实例，读口照旧命中落库 API 值。
                         request: promptInput,
-                        // 本 step 开头那次 session.list() 的条数，供 VisibleFloorTrigger 零读取复用。
+                        // 本 step 开头读到的可见消息条数，透传给 VisibleFloorTrigger，触发器不再读会话。
                         visibleMessageCount,
                     };
-                    const evaluated = await compactionConditions!.shouldRequestCompaction(options.session, compactionEvaluation);
+                    const evaluated = await compactionConditions!.shouldRequestCompaction(compactionEvaluation);
                     if (!evaluated.ok) {
                         return finishRunFailure(evaluated.error);
                     }
@@ -430,7 +427,7 @@ export class DefaultAgentRunner {
                 const requestContent: LlmRequestContent = { system: llmInput.system, messages: llmMessages, tools: promptInput.tools };
 
                 // 流式 semi-row：首个内容增量到达时插 assistant 行，之后节流写进同一行；一步结束前 settle。
-                const streamRow = new AgentStreamRowCoalescer(session, { sessionId, projectId }, () => { assistantAppendedInRun = true; }, protocol);
+                const streamRow = new AgentStreamRowCoalescer(this.messageManager, { sessionId, projectId }, () => { assistantAppendedInRun = true; }, protocol);
                 stopStreamingRowOnStop = () => streamRow.settle(true);
 
                 // 计时采集（spec 指标口径）：requestStartedAtMs 为请求发起时刻；
@@ -588,8 +585,7 @@ export class DefaultAgentRunner {
                 }
 
                 // 拟合观测（T-RN3 口径）：每个成功的 API 返回恰好一次——失败、中止、
-                // 空回复、无 usage 都不观测；persistMessages=false 的 overlay run 同样
-                // 贡献样本。写入是旁路（best-effort），await 但失败不抛、不影响运行。
+                // 空回复、无 usage 都不观测。写入是旁路（best-effort），await 但失败不抛、不影响运行。
                 if (!aborted && meaningful && result.usage != null) {
                     const inputTokens = TokenEstimatorSolver.normalizeInputTokens(protocol, result.usage);
                     if (inputTokens != null) {
@@ -621,7 +617,7 @@ export class DefaultAgentRunner {
                         ...(result.extra !== undefined ? { extra: result.extra } : {}),
                     };
                     if (streamRow.id != null) {
-                        const completed = await session.updateByParams(streamRow.id, completeChanges);
+                        const completed = await this.messageManager.updateByParams(sessionId, streamRow.id, completeChanges);
                         if (!completed.ok) {
                             return finishRunFailure(completed.error);
                         }
@@ -638,7 +634,7 @@ export class DefaultAgentRunner {
                             .usage(assistantUsage)
                             .extra(result.extra)
                             .build();
-                        const appended = await session.append(assistantMessage);
+                        const appended = await this.messageManager.append(sessionId, assistantMessage);
                         if (!appended.ok) {
                             return finishRunFailure(appended.error);
                         }
@@ -646,16 +642,14 @@ export class DefaultAgentRunner {
                     }
                     const assistantMessageId = assistantStored.id;
                     // 用量账本与写消息分开：消息落库后再记，直接把落库后的那条消息交给账本（不按 id 回读）。协议 / 服务商配置 id / 模型名
-                    // 取本轮运行解析出的快照（不走已删的 chat_message.provider，服务商后续改名/删除不回写历史行）。不落库的会话不记。
-                    if (persistMessages) {
-                        const usageRecorded = await this.usageRecords.record(assistantStored, {
-                            provider: provider.protocol,
-                            providerId: savedModel.providerId,
-                            modelName: savedModel.vendorModelId,
-                        });
-                        if (!usageRecorded.ok) {
-                            return finishRunFailure(usageRecorded.error);
-                        }
+                    // 取本轮运行解析出的快照（不走已删的 chat_message.provider，服务商后续改名/删除不回写历史行）。
+                    const usageRecorded = await this.usageRecords.record(assistantStored, {
+                        provider: provider.protocol,
+                        providerId: savedModel.providerId,
+                        modelName: savedModel.vendorModelId,
+                    });
+                    if (!usageRecorded.ok) {
+                        return finishRunFailure(usageRecorded.error);
                     }
                     assistantAppendedInRun = true;
                     if (publishRunLifecycle) {
@@ -672,8 +666,8 @@ export class DefaultAgentRunner {
                 } else {
                     await streamRow.settle(false);
                     stopStreamingRowOnStop = null;
-                    if (!aborted && persistMessages && streamRow.id != null) {
-                        const completed = await session.updateByParams(streamRow.id, { content: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], extra: result.extra });
+                    if (!aborted && streamRow.id != null) {
+                        const completed = await this.messageManager.updateByParams(sessionId, streamRow.id, { content: [new TextBlock("（本次生成无内容输出）", { protocol: protocol })], extra: result.extra });
                         if (!completed.ok) {
                             log.error("empty_reply_placeholder_complete_failed", {
                                 stage: "empty_reply_placeholder_complete",
@@ -697,15 +691,14 @@ export class DefaultAgentRunner {
                 // assistant 内容（blocks 为空或全空白文本）时，run 虽以 FINISHED
                 // 收尾，但会话尾部停在 user——双端 composer 的连续 user 守卫
                 // （lastMessageIsPlainUserText）恒真、输入框锁死。落一条 assistant
-                // 占位消息让尾部变 assistant，守卫自然解锁。豁免与失败落消息同款：
-                // ① persistMessages=false（EphemeralOverlay run 落了不可见）；
-                // ② 本轮已有 assistant 落库（assistantAppendedInRun——多步 run 中途
+                // 占位消息让尾部变 assistant，守卫自然解锁。豁免：本轮已有 assistant 落库
+                // （assistantAppendedInRun——多步 run 中途
                 //    空回合时尾部是 tool_results user，本就不锁，再落会双条）。
                 // 占位不带 usage——模型没有产出可统计的内容，避免脏统计行。
                 // 能走到这里且未置位，本 step 必无 tool_use，后继必然 finished。
-                if (persistMessages && !assistantAppendedInRun) {
+                if (!assistantAppendedInRun) {
                     try {
-                        const appended = await session.append(NovelMasterChatMessage.builder()
+                        const appended = await this.messageManager.append(sessionId, NovelMasterChatMessage.builder()
                             .role("assistant")
                             .content([new TextBlock("（本次生成无内容输出）", { protocol: protocol })])
                             .extra(result.extra)
@@ -788,7 +781,7 @@ export class DefaultAgentRunner {
                     await handleAbort("after_tool_checkpoint");
                     break;
                 }
-                const appendedResults = await session.append(NovelMasterChatMessage.builder().role("user").content(toolResults).build());
+                const appendedResults = await this.messageManager.append(sessionId, NovelMasterChatMessage.builder().role("user").content(toolResults).build());
                 if (!appendedResults.ok) {
                     return finishRunFailure(appendedResults.error);
                 }

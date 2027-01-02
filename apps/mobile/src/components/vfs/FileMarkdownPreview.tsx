@@ -16,6 +16,7 @@ import {TranscriptRichHtml} from '@/lib/logic/rich-content/prepare-transcript-ri
 import {RichContentLimits} from '@/lib/logic/rich-content/rich-content-limits';
 import {MessageEditModal} from '@/components/chat/MessageEditModal';
 import {FrontMatterDocumentHtml} from '../../lib/logic/vfs/build-front-matter-document-html';
+import {FileAnnotateSourceLines} from '@/lib/logic/vfs/file-annotate-source-lines';
 import {Container} from '@/lib/container';
 import type {RichDocumentAnnotationMark, RichDocumentRecogitoCreatePayload} from '@/ui/webview-host/rich-document/RichDocumentBridge';
 import {AnnotatePickModal} from '@/ui/vfs-file-manager/AnnotatePickModal';
@@ -178,11 +179,13 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
             }
             const range = pendingRenderRange;
             // 写失败不收尾：订阅收不到变更信号，列表维持原状（弹窗由 onClose 收口）。
+            const lines = FileAnnotateSourceLines.locate(content, pendingOriginalText);
             await Container.get('annotateDraft').add(sessionId, new AnnotateDraft({
                 id: newAnnotateId(),
                 path,
                 originalText: pendingOriginalText,
                 userAnnotation,
+                ...(lines ? {startLine: lines.startLine, endLine: lines.endLine} : {}),
                 ...(range
                     ? {
                             renderStart: range.renderStart,
@@ -191,7 +194,7 @@ export function FileMarkdownPreview({path, content, tokens, previewFill = false,
                     : {}),
             }));
         },
-        [annotateEnabled, sessionId, path, pendingOriginalText, pendingRenderRange],
+        [annotateEnabled, sessionId, path, content, pendingOriginalText, pendingRenderRange],
     );
 
     const handleAnnotateOpen = useCallback(

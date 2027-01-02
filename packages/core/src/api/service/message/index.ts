@@ -8,7 +8,6 @@
  * @module api/service/message
  */
 
-export type { MessageCheckpointService } from "./port/message-checkpoint.port.js";
 // run 时段 runtime 读口（§5.2 切片门面）：messages 行的交付面类型，
 // 由登记表 messageRuntimeService 行交付的门面服务实例承担。
 export type { MessageRuntimeService } from "./port/message-runtime.port.js";

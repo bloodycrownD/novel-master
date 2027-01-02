@@ -20,7 +20,7 @@ import { Result } from "../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  beforeEach, describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { Agent } from "../../src/api/model/agent/agent.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
@@ -152,7 +152,7 @@ async function seedMsg(
         content:
             seed.blocks != null
                 ? seed.blocks
-                : TextBlocks.fromText("usage-stats-seed"),
+                : TextBlock.fromText("usage-stats-seed"),
         modelName: seed.modelName ?? null,
         createdAtMs: seed.createdAtMs,
         hidden: seed.hidden ?? false,
@@ -1586,7 +1586,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         // 会话绑定智能体与兜底模型（旧 agentConfig 嵌套形状已摊平成 agentId / modelId 两字段）。
         unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: snapshotAgentId, modelId: snapshotModel.id }));
 
-        const appended = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hello")).usage({
+        const appended = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hello")).usage({
             promptTokens: 100,
             completionTokens: 50,
             totalTokens: 150,
@@ -1637,11 +1637,11 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(Number(msgRow[0]?.prompt_tokens), 100);
 
         // 不入账本的三类：无 usage 的 assistant、带 usage 的 user、只有耗时无 token 真值。
-        const noUsage = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no usage")).build()));
-        const userWithUsage = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("user with usage")).merge({
+        const noUsage = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("no usage")).build()));
+        const userWithUsage = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("user with usage")).merge({
             usage: { promptTokens: 7, completionTokens: 3 },
         }).build()));
-        const timingOnly = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("timing only")).merge({
+        const timingOnly = unwrap(await messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("timing only")).merge({
             usage: { firstTokenMs: 5, durationMs: 10 },
         }).build()));
         const usageRecords = getInternalRow("usageRecordManager");

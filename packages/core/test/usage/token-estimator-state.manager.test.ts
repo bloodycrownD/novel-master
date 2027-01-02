@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from "@novel-master/core/model/message";
+import {TextBlock, NovelMasterChatMessage} from "@novel-master/core/model/message";
 import { TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets, type TokenEstimateRequestView } from "../../src/api/common/token-estimate/token-feature-buckets.js";
 import { Model } from "../../src/api/model/provider/model.js";
 import type { ModelChanges } from "../../src/internal/domain/repository/model/port/model.port.js";
@@ -54,7 +54,7 @@ function makeModel(): Model {
 }
 
 function view(text: string): TokenEstimateRequestView {
-    return { messages: [NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).build()] };
+    return { messages: [NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(text)).build()] };
 }
 
 /** 按起点权重现算与估算同量级的观测值（比率 ≈ 1，落在离群带宽内）。 */

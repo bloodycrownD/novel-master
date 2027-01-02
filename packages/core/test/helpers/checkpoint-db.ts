@@ -22,7 +22,7 @@ import type { SessionManager } from "../../src/internal/domain/manager/session/s
 import type { VfsVersionManager } from "../../src/internal/domain/manager/vfs/vfs-version.manager.js";
 import { freshCore, getInternalRow } from "./fresh-core.js";
 import { unwrap } from "./result-unwrap.js";
-import type { MessageCheckpointService } from "../../src/api/service/message/port/message-checkpoint.port.js";
+import type { MessageCheckpointManager } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 import type { SessionFsService } from "../../src/api/service/session-fs/port/session-fs.port.js";
 import { SqliteProjectRepository } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
@@ -47,7 +47,7 @@ export type CheckpointDb = {
     readonly versions: VfsVersionManager;
     readonly messages: MessageManager;
     readonly sessions: SessionManager;
-    readonly messageCheckpoint: MessageCheckpointService;
+    readonly messageCheckpoint: MessageCheckpointManager;
     readonly sessionFs: SessionFsService;
     createProject(projectId: string): Promise<Project>;
     createSession(projectId: string, sessionId: string): Promise<Session>;

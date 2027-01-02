@@ -84,7 +84,6 @@ export type MobileEntryRows =
     | 'messages'
     | 'messageTranscriptEffects'
     | 'sessionFs'
-    | 'messageCheckpoint'
     | 'eventBus'
     | 'notifications'
     | 'vfsIo'

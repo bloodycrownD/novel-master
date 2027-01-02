@@ -17,7 +17,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -31,7 +31,7 @@ function bulkMessages(sessionId: string, count: number, prefix: string): NovelMa
         sessionId,
         seq: i + 1,
         role: "user",
-        content: TextBlocks.fromText(`m${i}`),
+        content: TextBlock.fromText(`m${i}`),
         provider: null,
         modelName: null,
         createdAtMs: 1,
@@ -157,7 +157,7 @@ describe("message repository insertBatch 分片让步（T-R2）", () => {
         const project = unwrap(await ctx.projects.create(`P-tr2c-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         for (let i = 0; i < 60; i++) {
-            unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(`行 ${i}`)).build()));
+            unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(`行 ${i}`)).build()));
         }
 
         // desktop/cli 形态：构造缺省不传 yieldFn。现行 queryByParams 无解析与

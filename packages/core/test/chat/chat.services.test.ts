@@ -4,7 +4,7 @@ import {  describe, it  } from "node:test";
 import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 
 import { type MessageContent } from "@novel-master/core/model/message";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import type {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
@@ -170,7 +170,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        const m = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
         unwrap(await ctx.messages.delete(m.id));
         const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(list.length, 0);
@@ -185,9 +185,9 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        const m = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
         // 旧 messages.updateContent(id, content) 已并入 updateByParams(sessionId, id, changes)。
-        unwrap(await ctx.messages.updateByParams(session.id, m.id, { content: TextBlocks.fromText("edited") }));
+        unwrap(await ctx.messages.updateByParams(session.id, m.id, { content: TextBlock.fromText("edited") }));
         const loaded = unwrap(await ctx.messages.queryById(m.id));
         assert.equal(firstTextBlock(loaded.content), "edited");
     });
@@ -196,8 +196,8 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hey")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hey")).build()));
         const list = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(list.length, 2);
         assert.equal(list[0]!.seq, 1);
@@ -209,7 +209,7 @@ describe("Chat services", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         for (let i = 1; i <= 8; i += 1) {
-            unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(`m${i}`)).build()));
+            unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(`m${i}`)).build()));
         }
         const all = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         // 旧 listBySessionTail / listBySessionPage 读口已并入条件查询：取「最靠近
@@ -237,9 +237,9 @@ describe("Chat services", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const notePath = `${sessionWorkplaceRoot(project.id, session.id)}/note.md`;
         await svfs.write(notePath, "edited");
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("2")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("3")).build()));
 
         const forked = unwrap(await ctx.sessions.fork(session.id, m2.id));
         assert.equal(forked.title, "会话_fork_1");
@@ -258,7 +258,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "新会话1"}));
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
 
         const first = unwrap(await ctx.sessions.fork(session.id, m1.id));
         assert.equal(first.title, "新会话1_fork_1");
@@ -271,7 +271,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
         // 先设一个非默认配置（agentId + modelId 都改掉），再 fork 验证继承。
         // 旧 agentConfig 嵌套形状已摊平成会话行上的 agentId / modelId 两列。
         unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "agent-fk-src", modelId: "model-fk-x" }));
@@ -286,7 +286,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
         // 先设非空再经 service 层清空（updateByParams 对 agentId / modelId 传 null 即
         // 清列；chat_session.agent_config_json 列已随 agentConfig 形状摊平退役）。
         unwrap(await ctx.sessions.updateByParams({ id: session.id, agentId: "tmp-agent", modelId: "tmp-model" }));
@@ -303,12 +303,12 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("3")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("2")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("3")).build()));
 
         const forked = unwrap(await ctx.sessions.fork(session.id, m2.id));
-        unwrap(await ctx.messages.append(forked.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("fork-only")).build()));
+        unwrap(await ctx.messages.append(forked.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("fork-only")).build()));
 
         const sourceMsgs = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(sourceMsgs.length, 3);
@@ -331,7 +331,7 @@ describe("Chat services", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("checkpoint")).build()));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const snapshotBefore = await snapshotVersionOf(ctx.conn, assistant.id);
@@ -347,7 +347,7 @@ describe("Chat services", () => {
         // capture 空树不建点——先给会话写一个文件，锚点行才真实存在，「数据仍在」才有断言对象。
         const project2 = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session2 = unwrap(await ctx.sessions.create(project2.id));
-        const msg2 = unwrap(await ctx.messages.append(session2.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
+        const msg2 = unwrap(await ctx.messages.append(session2.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("checkpoint")).build()));
         await ctx.sessionVfs(project2.id, session2.id).write(`${sessionWorkplaceRoot(project2.id, session2.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session2.id, project2.id, msg2.id));
         unwrap(await ctx.projects.deleteByIds([project2.id]));
@@ -361,7 +361,7 @@ describe("Chat services", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("checkpoint")).build()));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const snapshotBefore = await snapshotVersionOf(ctx.conn, assistant.id);
@@ -381,7 +381,7 @@ describe("Chat services", () => {
         const s1 = unwrap(await ctx.sessions.create(project.id));
         const s2 = unwrap(await ctx.sessions.create(project.id));
         for (const session of [s1, s2]) {
-            const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("checkpoint")).build()));
+            const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("checkpoint")).build()));
             await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
             unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         }
@@ -435,7 +435,7 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     const session = unwrap(await ctx.sessions.create(project.id));
     await ctx.projectVfs(project.id).write(`${projectWorkplaceRoot(project.id)}/tpl.md`, "T");
     await ctx.projectVfs(project.id).write(`/projects/${project.id}/meta/skill.md`, "S");
-    const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hello")).build()));
+    const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hello")).build()));
     await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
@@ -491,7 +491,7 @@ describe("project soft delete", () => {
         const a = unwrap(await ctx.projects.create(`A-${suffix}`));
         const b = unwrap(await ctx.projects.create(`B-${suffix}`));
         const sessionB = unwrap(await ctx.sessions.create(b.id));
-        unwrap(await ctx.messages.append(sessionB.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("keep")).build()));
+        unwrap(await ctx.messages.append(sessionB.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("keep")).build()));
 
         unwrap(await ctx.projects.deleteByIds([a.id]));
         const stale = unwrapErr(await ctx.projects.deleteByIds([b.id, a.id]));
@@ -528,7 +528,7 @@ describe("project soft delete", () => {
         const project = unwrap(await ctx.projects.create(`Evt-${testIsolationSuffix()}`));
         const parent = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(parent.id, project.id));
-        unwrap(await ctx.messages.append(parent.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        unwrap(await ctx.messages.append(parent.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
 
         const eventBus = getInternalRow("eventBus");
         const published: { payload: ProjectDeletePayload; markedAtFire: boolean }[] = [];
@@ -697,7 +697,7 @@ describe("session soft delete / sync copy", () => {
     async function seedSessionWithData(ctx: ReturnType<typeof getNovelMasterTestContext>, suffix: string): Promise<{ project: { id: string }; session: { id: string } }> {
         const project = unwrap(await ctx.projects.create(`P-SSD-${suffix}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hello")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hello")).build()));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         await ctx.sessionKkv.set(session.id, "test", "k", "v");
@@ -739,7 +739,7 @@ describe("session soft delete / sync copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(session.id, project.id));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("keep")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("keep")).build()));
         const releaseParent = markRunActive(session.id);
 
         const busy = unwrapErr(await ctx.sessions.deleteByParams({ ids: [session.id] }));
@@ -817,11 +817,11 @@ describe("session soft delete / sync copy", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         // 把活动时间拨回固定旧值再断言前进——依赖 Date.now() 的毫秒差会让断言空转。
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [session.id]);
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("plain")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("plain")).build()));
         assert.ok((unwrap(await ctx.sessions.queryById(session.id))).updatedAtMs > 1000, "普通分支触碰活动时间");
 
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [session.id]);
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("with usage")).merge({ usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } }).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("with usage")).merge({ usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 } }).build()));
         assert.ok((unwrap(await ctx.sessions.queryById(session.id))).updatedAtMs > 1000, "带用量分支触碰活动时间");
     });
 
@@ -833,7 +833,7 @@ describe("session soft delete / sync copy", () => {
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [parent.id]);
         await ctx.conn.execute("UPDATE chat_session SET updated_at_ms = 1000 WHERE id = ?", [child.id]);
 
-        unwrap(await ctx.messages.append(child.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("to child")).build()));
+        unwrap(await ctx.messages.append(child.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("to child")).build()));
 
         assert.equal((unwrap(await ctx.sessions.queryById(parent.id))).updatedAtMs, 1000, "子会话消息不冒泡到父会话");
         assert.ok((unwrap(await ctx.sessions.queryById(child.id))).updatedAtMs > 1000);
@@ -843,7 +843,7 @@ describe("session soft delete / sync copy", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "编号源"}));
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
         const deleted = unwrap(await ctx.sessions.create(project.id, {title: "编号源_fork_7"}));
         unwrap(await ctx.sessions.deleteByParams({ ids: [deleted.id] }));
 
@@ -864,8 +864,8 @@ describe("session soft delete / sync copy", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "源"}));
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("1")).build()));
-        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("2")).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("1")).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("2")).build()));
         const before = {
             sessions: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_session WHERE project_id = ?", [project.id]),
             messages: await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message"),

@@ -15,8 +15,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import {  TextBlocks  } from "@/api/model/message/text-blocks.js";
-import {  ChatAgentSession  } from "../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
+import {TextBlock} from "@/api/model/message/content-block.js";
 // di 测试改道（对象装配拍板）：原模块级单例 DefaultCompactionRunService 退役为内部行
 // compactionRunService（两参兼容面收成单参 options，deps 改由 CompactionOps 类内取值
 // 属性行间取），测试直调改道本行；deps 桩（boomKkv / throwingMessages）经
@@ -51,11 +50,9 @@ async function appendMany(
     sessionId: string,
     roles: readonly string[],
 ): Promise<void> {
-    // 对象装配拍板②：ChatAgentSession 构造签名改 sessionId 在前（messages 切片
-    // 改类内取值属性经 messages 行间取），deps 形参退役。
-    const session = new ChatAgentSession(sessionId);
+    const ctx = getNovelMasterTestContext();
     for (const role of roles) {
-        unwrap(await session.append(NovelMasterChatMessage.builder().role(role).content(TextBlocks.fromText(`${role}-${Math.random()}`)).build()));
+        unwrap(await freshCore(ctx.conn).get("messageManager").append(sessionId, NovelMasterChatMessage.builder().role(role).content(TextBlock.fromText(`${role}-${Math.random()}`)).build()));
     }
 }
 

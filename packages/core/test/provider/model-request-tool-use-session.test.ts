@@ -12,7 +12,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it, mock  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import {  TransportRegistry  } from "../../src/api/driver/transport.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  AnthropicProtocolRepository  } from "../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
@@ -45,7 +45,7 @@ describe("tool_use session round-trip（协议仓储 → 落库）", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("find foo")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("find foo")).build()));
 
         const history = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => !m.hidden,

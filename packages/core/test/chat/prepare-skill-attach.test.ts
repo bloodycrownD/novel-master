@@ -11,7 +11,7 @@ import {  Result  } from "../../src/api/common/errors/result.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
@@ -54,7 +54,7 @@ function userMsg(
         sessionId: options?.sessionId ?? "s1",
         seq: 1,
         role: "user",
-        content: TextBlocks.fromText(text),
+        content: TextBlock.fromText(text),
         provider: null,
         raw: null,
         createdAtMs: 0,

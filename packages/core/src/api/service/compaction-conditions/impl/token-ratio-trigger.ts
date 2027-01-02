@@ -15,7 +15,7 @@ import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
 import type { SessionUsageManager } from "@/internal/domain/manager/usage/session-usage.manager.js";
 import type { CompactionEvaluationContext } from "@/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import type { CompactionConditionTrigger, CompactionTriggerSession } from "./composite-trigger.js";
+import type { CompactionConditionTrigger } from "./composite-trigger.js";
 
 export interface TokenRatioTriggerOptions {
     readonly tokenRatio: number;
@@ -39,7 +39,7 @@ export class TokenRatioConditionTrigger implements CompactionConditionTrigger {
 
     constructor(private readonly options: TokenRatioTriggerOptions) {}
 
-    async shouldTrigger(_session: CompactionTriggerSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
+    async shouldTrigger(evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
         const usage = await this.sessionUsageManager.contextUsage(evaluation.sessionId, evaluation.request, evaluation.model);
         if (!usage.ok) {
             return Result.err(usage.error);

@@ -17,7 +17,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  after, before, describe, it  } from "node:test";
 
-import { TextBlocks } from "@novel-master/core/model/message"
+import {TextBlock} from "@novel-master/core/model/message";
 import {  openSqlCountingNovelMasterTestConnection  } from "../helpers/sql-counting-connection.js";
 import type { NovelMasterTestContext } from "../helpers/novel-master.js";
 import {  testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -84,7 +84,7 @@ describe("T-FK2 fork/copy 消息批量化", () => {
         // 准备阶段：append 40 条消息。这段 SQL 不计入统计。
         let lastId = "";
         for (let i = 0; i < MSG_COUNT; i++) {
-            const m = unwrap(await c.messages.append(session.id, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlocks.fromText(`m${i}`)).build()));
+            const m = unwrap(await c.messages.append(session.id, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlock.fromText(`m${i}`)).build()));
             lastId = m.id;
         }
 

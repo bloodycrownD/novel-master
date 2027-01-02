@@ -188,7 +188,7 @@ export class ComposerDraftManager extends BaseManager {
         if (!ChatMessageClassifier.isUndoSendEligible(message)) {
             return this.clear(sessionId);
         }
-        const drafts = (message.attachments ?? []).filter((a): a is AnnotateDraft => a.kind === "annotate");
+        const drafts = (message.attachments ?? []).filter((a) => a.kind === "annotate");
         if (drafts.length === 0) {
             return Result.ok(undefined);
         }

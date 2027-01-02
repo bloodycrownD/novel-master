@@ -220,10 +220,8 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
         if (!resolvedModel.ok) {
             return Result.err(resolvedModel.error);
         }
-        const { savedModelId, workspaceModelId } = resolvedModel.value;
         const runInput = {
-            savedModelId,
-            workspaceModelId,
+            savedModelId: resolvedModel.value,
             maxSteps: def.runtime?.maxSteps,
             prompt: input.prompt,
             ...(attachments != null ? { attachments } : {}),

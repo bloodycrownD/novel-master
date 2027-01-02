@@ -39,7 +39,7 @@ export {WorkplaceEval} from '../../../packages/core/dist/api/common/workplace/wo
 export {DEFAULT_WORKPLACE_DIR_RULE} from '../../../packages/core/dist/api/model/workplace/default-dir-rule.js';
 // WorkplaceDirRule / WorkplaceRuleRow 类型随 workplace 域归位退役（WorkplaceRuleRow
 // 现住 api/model/workplace/workplace.ts 且零消费），shim 不再转出。
-export {TextBlocks} from '../../../packages/core/dist/api/model/message/text-blocks.js';
+export {TextBlock} from '../../../packages/core/dist/api/model/message/content-block.js';
 // 维护任务调度口（后台维护收敛 Step 7）：useChatTabScope 的删除流经它安排
 // purge-deleted 任务。shim 给 no-op stub——dist 窗口（workplace/agent 域暂红挡
 // build）收口后可切真实 re-export（maintenance-registry.js 窄文件），测试只关心

@@ -1,7 +1,7 @@
 /**
  * 压缩评估入参（runner 填充的数据形状）。
  *
- * 触发器契约（CompactionConditionTrigger / CompactionTriggerSession）原住本文件，
+ * 触发器契约（CompactionConditionTrigger）原住本文件，
  * repo-as-parameter 规则二判定纯逻辑层类型上不许声明返回 Promise 的函数成员，随实现
  * 迁 api/service/compaction-conditions/impl/composite-trigger.ts（服务端口旁）；
  * sessionKkv 成员随「仓储不当参数传」撤下入参，触发器经内部行 sessionKkv 自取。
@@ -15,7 +15,7 @@ import type { LlmRequestContent } from "@/api/model/llm/index.js";
 import type { Model } from "@/api/model/provider/model.js";
 
 export interface CompactionEvaluationContext {
-    /** 与展示共用的会话分桶键；runner 填入，禁止从 AgentSession 推断。 */
+    /** 与展示共用的会话分桶键；runner 填入。 */
     readonly sessionId: string;
     /** 本 step 正在跑的模型（runner 填入）：占用读口按它取窗口、权重与账本基线。 */
     readonly model: Model;
@@ -29,11 +29,8 @@ export interface CompactionEvaluationContext {
     readonly layout: AgentPromptLayout;
     readonly ctx: PromptRenderContext;
     /**
-   * runner 本 step 已从 `AgentSession.list()` 拿到的可见消息条数。
-   *
-   * 有了它 {@link VisibleFloorTrigger} 直接复用，不再发第二次全会话读；
-   * 缺省（非 runner 调用方 / 既有测试）回落到触发器自己 `session.list()`，
-   * 因此这条对所有既有调用方与测试**零行为变化**。
-   */
-    readonly visibleMessageCount?: number;
+     * runner 本 step 开头读到的可见消息条数（SQL 层已按 `hidden = 0` 过滤）。
+     * {@link VisibleFloorTrigger} 直接复用，不再发第二次全会话读。
+     */
+    readonly visibleMessageCount: number;
 }

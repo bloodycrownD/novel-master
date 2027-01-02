@@ -20,7 +20,6 @@ import { DEFAULT_HIDE_START_DEPTH } from "@/api/model/compaction-conditions/comp
 import type { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { CoreContainer } from "@/api/registry/core-container.js";
-import type { AgentSession } from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import type { CompactionConditionsService } from "../port/conditions.service.port.js";
 
 /**
@@ -43,7 +42,7 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
     }
 
     // nm-style: keep-public — 端口成员：生产调用方是 agent-runner 管理器经注入端口与 mobile runtime 条目，评估组合（触发器按当次 conditions 动态装配）在本方法体内自持，不是可内联的单点转调。
-    async shouldRequestCompaction(session: AgentSession, evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
+    async shouldRequestCompaction(evaluation: CompactionEvaluationContext): Promise<Result<boolean, AppError>> {
         const conditions = await this.store.getConditions();
         if (!conditions.ok) return Result.err(conditions.error);
         if (conditions.value == null || !conditions.value.enabled) {
@@ -61,7 +60,7 @@ export class DefaultCompactionConditionsService implements CompactionConditionsS
         if (triggers.length === 0) {
             return Result.ok(false);
         }
-        return new CompositeConditionTrigger(triggers).shouldTrigger(session, evaluation);
+        return new CompositeConditionTrigger(triggers).shouldTrigger(evaluation);
     }
 
     async getHideStartDepth(): Promise<Result<number, AppError>> {

@@ -12,7 +12,7 @@ import { ChatMessageClassifier } from "../../component/message/chat-message.clas
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import type { MessageLike } from "../../../../api/common/i18n/index.js";
 import { Text } from "../../../../api/common/util/text.js";
-import { TextBlocks } from "@/api/model/message/text-blocks.js";
+import {TextBlock} from "@/api/model/message/content-block.js";
 import { MessageBodyText, flushTextCard } from "@/internal/domain/component/message/message-body-text-formatter.js";
 import type { ContentBlock, ToolResultBlock as ChatToolResultBlock } from "@/api/model/message/content-block.js";
 import { AgentPromptLayout } from "@/api/model/prompt/agent-prompt-layout.js";
@@ -73,7 +73,7 @@ function syntheticPromptMessage(id: string, role: string, body: string, ctx: Pro
         sessionId: ctx.messages[0]?.sessionId ?? "",
         seq: 0,
         role,
-        content: TextBlocks.fromText(body),
+        content: TextBlock.fromText(body),
         createdAtMs: 0,
         hidden: false,
     };

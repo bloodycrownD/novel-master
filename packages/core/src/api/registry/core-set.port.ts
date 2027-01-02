@@ -105,7 +105,7 @@ import type { WebsiteOauthManager } from "@/internal/domain/manager/website/webs
 import type { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import type { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
-import type { MessageCheckpointService } from "@/api/service/message/port/message-checkpoint.port.js";
+import type { MessageCheckpointManager } from "@/internal/domain/manager/message/message-checkpoint.manager.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
 import type { DefaultPromptService } from "@/api/service/prompt/impl/prompt.service.js";
 import type { PromptOrchestration } from "@/api/service/prompt/impl/prompt-orchestration.service.js";
@@ -200,7 +200,7 @@ export interface CoreRows {
     readonly chatAttachmentScanService: ChatAttachmentScanService;
     readonly chatPresentationService: ChatPresentationService;
     readonly messageTranscriptEffectsService: MessageTranscriptEffectsService;
-    readonly messageCheckpointManager: MessageCheckpointService;
+    readonly messageCheckpointManager: MessageCheckpointManager;
     readonly sessionFsService: SessionFsService;
     /** 会话缓存服务：清会话提示词缓存与文件缓存（行体转调 SessionPromptCaches）。 */
     readonly sessionCacheService: SessionCacheService;

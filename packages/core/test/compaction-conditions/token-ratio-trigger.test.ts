@@ -13,7 +13,6 @@ import { describe, it } from "node:test";
 import { TokenRatioConditionTrigger } from "../../src/api/service/compaction-conditions/impl/token-ratio-trigger.js";
 import type { SessionUsageManager } from "../../src/internal/domain/manager/usage/session-usage.manager.js";
 import type { CompactionEvaluationContext } from "../../src/internal/domain/model/compaction-conditions/compaction-condition-trigger.js";
-import type { CompactionTriggerSession } from "../../src/api/service/compaction-conditions/impl/composite-trigger.js";
 import type { TokenEstimateRequestView } from "../../src/api/common/token-estimate/token-feature-buckets.js";
 import type { LlmToolDefinition } from "../../src/api/model/llm/index.js";
 import { AppError } from "../../src/api/common/errors/app-error.js";
@@ -63,7 +62,7 @@ function makeEvaluation(tools?: readonly LlmToolDefinition[]): CompactionEvaluat
 async function triggerOutcome(usage: UsageFake, options?: { tokenRatio?: number; heuristicSafetyFactor?: number; tools?: readonly LlmToolDefinition[] }): Promise<Result<boolean, AppError>> {
     mountUsage(usage);
     const trigger = new TokenRatioConditionTrigger({ tokenRatio: options?.tokenRatio ?? 0.8, ...(options?.heuristicSafetyFactor != null ? { heuristicSafetyFactor: options.heuristicSafetyFactor } : {}) });
-    return trigger.shouldTrigger({} as CompactionTriggerSession, makeEvaluation(options?.tools));
+    return trigger.shouldTrigger(makeEvaluation(options?.tools));
 }
 
 describe("TokenRatioConditionTrigger", () => {

@@ -17,7 +17,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  Result  } from "../../src/api/common/errors/result.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 import {  getInternalRow  } from "../helpers/fresh-core.js";
@@ -75,7 +75,7 @@ async function seedSession(
     const ids: string[] = [];
     const seqs: number[] = [];
     for (let i = 0; i < count; i++) {
-        const m = unwrap(await ctx.messages.append(sessionId, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlocks.fromText(`消息 ${i}`)).build()));
+        const m = unwrap(await ctx.messages.append(sessionId, NovelMasterChatMessage.builder().role(i % 2 === 0 ? "user" : "assistant").content(TextBlock.fromText(`消息 ${i}`)).build()));
         ids.push(m.id);
         seqs.push(m.seq);
         if (i % 7 === 3) {

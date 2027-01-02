@@ -13,7 +13,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from "@novel-master/core/model/message";
+import {TextBlock, NovelMasterChatMessage} from "@novel-master/core/model/message";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap, unwrapErr } from "../helpers/result-unwrap.js";
 
@@ -22,7 +22,7 @@ novelMasterTestFixture();
 type Ctx = ReturnType<typeof getNovelMasterTestContext>;
 
 const appendUser = (ctx: Ctx, sessionId: string, text: string) =>
-    ctx.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).build());
+    ctx.messages.append(sessionId, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(text)).build());
 
 const messageIds = async (ctx: Ctx, sessionId: string): Promise<string[]> =>
     (await ctx.conn.query<{ id: string }>("SELECT id FROM chat_message WHERE session_id = ? ORDER BY seq", [sessionId])).map((row) => row.id);

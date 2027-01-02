@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
-import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
+import {TextBlock} from "../../src/api/model/message/content-block.js";
 import { ErrorMessage } from "../../src/api/common/i18n/error-message.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { tCore } from "../helpers/core-i18n.js";
@@ -41,7 +41,7 @@ async function arrange(label: string) {
     const session = unwrap(await ctx.sessions.create(project.id));
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const append = (text: string) => ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).build());
+    const append = (text: string) => ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(text)).build());
 
     const first = unwrap(await append("anchor"));
     await svfs.write(`${wp}/a.md`, "v1");
@@ -106,10 +106,10 @@ describe("rollback-time-travel", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("first")).build()));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("first")).build()));
         assert.equal((unwrap(await ctx.messages.queryById(first.id))).snapshotVersion ?? null, null, "未拍快照的消息没有截断点");
         await svfs.write(`${wp}/a.md`, "draft");
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("second")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("second")).build()));
         await svfs.write(`${wp}/a.md`, "changed");
         await svfs.write(`${wp}/b.md`, "new");
 
@@ -127,7 +127,7 @@ describe("rollback-time-travel", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
 
-        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("empty")).build()));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("empty")).build()));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, first.id));
         const readBack = unwrap(await ctx.messages.queryById(first.id));
         assert.ok(readBack != null);
@@ -150,12 +150,12 @@ describe("rollback-time-travel", () => {
         const svfs = ctx.sessionVfs(project.id, session.id);
         const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
         await svfs.write(`${wp}/a.md`, "v1");
-        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("first")).build()));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("first")).build()));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, first.id));
         const snapshot = unwrap(await ctx.messages.queryById(first.id)).snapshotVersion;
         assert.ok(snapshot != null && snapshot.length > 0);
 
-        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("second")).build()));
+        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("second")).build()));
         const secondRead = unwrap(await ctx.messages.queryById(second.id));
         assert.equal(secondRead.snapshotVersion, snapshot, "新消息沿用上一条的截断点");
     });
@@ -167,7 +167,7 @@ describe("rollback-time-travel", () => {
         const annotate = { id: "sent-1", path: "/projects/x.md", originalText: "被撤销的原文", userAnnotation: "被撤销的批注" };
         // 撤销锚点本体：一条带批注附件的 user 消息（undo_send eligible）
         const annotated = NovelMasterChatMessage.builder().role("user")
-            .content(TextBlocks.fromText("被撤销的发送"))
+            .content(TextBlock.fromText("被撤销的发送"))
             .attachments([AttachmentXmlCodec.encodeAnnotateAttachment(annotate)])
             .build();
         const anchor = unwrap(await ctx.messages.append(session.id, annotated));
@@ -188,7 +188,7 @@ describe("rollback-time-travel", () => {
         const composerDraft = (): ComposerDraftManager => getInternalRow("composerDraftManager");
         unwrap(await composerDraft().save(session.id, { text: "要被清掉的正文", attachments: [] }));
         await seedComposerCache(ctx, session.id);
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("回复")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("回复")).build()));
 
         unwrap(await ctx.sessionFs.rollbackTo(assistant.id));
 
@@ -199,7 +199,7 @@ describe("rollback-time-travel", () => {
 
         unwrap(await composerDraft().save(session.id, { text: "又写了", attachments: [] }));
         await seedComposerCache(ctx, session.id, "k2");
-        const next = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("再来")).build()));
+        const next = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("再来")).build()));
         unwrap(await ctx.sessionFs.truncateFrom(next.id));
         assert.equal(unwrap(await composerDraft().get(session.id)).text, "又写了", "纯文本 undo_send 锚点不动草稿");
         assert.deepEqual(await cacheDomains(ctx, session.id), ["composer", "file_cache", "unrelated"], "truncateFrom 不清 file_cache（composer 是刚存的草稿域）");

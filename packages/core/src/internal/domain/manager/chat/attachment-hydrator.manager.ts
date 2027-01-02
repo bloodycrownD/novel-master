@@ -11,8 +11,8 @@ import {Guards} from "@/api/common/util/guards.js";
 import type {SessionKkvPort} from "@/api/model/session-kkv/session-kkv.js";
 import {EffectiveSkillsCalculator} from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import type {Skill, SkillLocationFilter} from "@/api/model/skills/skill.js";
-import type {PathAttachment, RefAttachment} from "@/api/model/message/message-attachment.schema.js";
-import {TextBlocks} from "@/api/model/message/text-blocks.js";
+import type {PathAttachment} from "@/api/model/message/message-attachment.schema.js";
+import {TextBlock} from "@/api/model/message/content-block.js";
 import type {NovelMasterChatMessage} from "@/api/model/message/message.js";
 import {MessageBodyText} from "@/internal/domain/component/message/message-body-text-formatter.js";
 import {AttachmentBudgetTracker, BINARY_ATTACH_NOTE, OVERSIZED_ATTACH_NOTE} from "../../component/chat/attachment/attachment-budget.tracker.js";
@@ -77,7 +77,7 @@ export class AttachmentHydrator {
 
         // 顺序钉死：引用（文件 / 目录 / 技能）→ 批注。
         const refActions: string[] = [];
-        for (const ref of attachments.filter((a): a is RefAttachment => a.kind !== "annotate")) {
+        for (const ref of attachments.filter((a) => a.kind !== "annotate")) {
             const action = ref.kind === "skill" ? await this.hydrateSkill(ref.name, round) : await this.hydratePath(ref, round);
             if (action != null) {
                 refActions.push(action);
@@ -86,7 +86,7 @@ export class AttachmentHydrator {
         const annotateActions = attachments.filter((a) => a.kind === "annotate").map(AttachmentXmlCodec.encodeAnnotate);
 
         const plainText = MessageBodyText.fromBlocks(message.content);
-        return {...message, content: TextBlocks.fromText(UserMessageFormatter.wrapForLlm(plainText, [...refActions, ...annotateActions], extraInfo))};
+        return {...message, content: TextBlock.fromText(UserMessageFormatter.wrapForLlm(plainText, [...refActions, ...annotateActions], extraInfo))};
     }
 
     /** 文件 / 图片 / 目录 → action XML：目录每次给树；文本首次全文 / 其后短提示；图片与二进制只给文件名。路径非法返回 null。 */

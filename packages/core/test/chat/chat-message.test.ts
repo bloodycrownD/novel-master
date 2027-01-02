@@ -8,7 +8,7 @@ import { ChatMessageClassifier } from "../../src/internal/domain/component/messa
 import { DefaultChatPartsService } from "../../src/api/service/chat/impl/chat-parts.service.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { Result } from "../../src/api/common/errors/result.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 
 function makeMsg(role: string, blocks: NovelMasterChatMessage["content"], attachments?: NovelMasterChatMessage["attachments"]): NovelMasterChatMessage {
     return {
@@ -108,8 +108,8 @@ describe("ChatPartsService.applyTextEdit（T-CB3）", () => {
         assert.notEqual(edited.value.content, blocks);
     });
 
-    it("TextBlocks.of 的正文可被替换并保持 role", () => {
-        const message = makeMsg("user", TextBlocks.fromText("你好"));
+    it("TextBlock.fromText 的正文可被替换并保持 role", () => {
+        const message = makeMsg("user", TextBlock.fromText("你好"));
         const edited = chatParts.applyTextEdit(message, "你好呀");
         assert.ok(edited.ok);
         assert.equal(edited.value.content.length, 1);

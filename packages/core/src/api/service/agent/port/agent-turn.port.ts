@@ -58,7 +58,7 @@ export type AgentTurnWebsiteConfig = {
 };
 
 /**
- * 检查点写口（签名照抄 message-checkpoint 域 MessageCheckpointService，只收 agent 链用到的两成员）：
+ * 检查点写口（签名照抄 message-checkpoint 域 MessageCheckpointManager，只收 agent 链用到的两成员）：
  * 为的是不跨域直引别域 port（架构守卫规则①）。
  */
 type AgentTurnCheckpointOps = {

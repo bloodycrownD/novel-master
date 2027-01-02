@@ -12,7 +12,7 @@ import {  unwrap, unwrapErr  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps as PkgAppErrorOps  } from "@novel-master/core/common";
 import assert from 'node:assert/strict';
 import {  describe, it  } from 'node:test';
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import { freshCore, getInternalRow, registerInternalRow } from "../helpers/fresh-core.js";
 import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 import type { SessionKkvPort } from '../../src/api/model/session-kkv/session-kkv.js';
@@ -36,8 +36,8 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
-        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
+        const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
+        const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
 
         const count = unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
         assert.equal(count, 2);
@@ -53,8 +53,8 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
         unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, true));
 
         unwrap(await ctx.messages.updateHiddenRange(session.id, 1, 2, false));
@@ -71,7 +71,7 @@ describe('MessageTranscriptEffectsService', () => {
         const sk = testSessionKkv(ctx.conn);
         await sk.set(session.id, 'file_cache', 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));
         await sk.set(session.id, 'unrelated', 'keep-key', 'keep-value');
-        const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u')).build()));
+        const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u')).build()));
         unwrap(await effects.compactAtMessage(session.id, anchor.id));
         assert.equal(unwrap(await sk.get(session.id, 'file_cache', 'full:/a.md')), null);
         assert.equal(unwrap(await sk.get(session.id, 'unrelated', 'keep-key')), 'keep-value');
@@ -84,10 +84,10 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
-        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u3')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
+        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u3')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u4')).build()));
         unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 4, true));
 
         const result = unwrap(await effects.compactAtMessage(session.id, m3.id));
@@ -110,8 +110,8 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
+        const anchor = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
 
         unwrap(await effects.compactAtMessage(session.id, anchor.id));
         void project;
@@ -125,10 +125,10 @@ describe('MessageTranscriptEffectsService', () => {
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
         await svfs.write('/keep.md', 'stable');
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('1')).build()));
-        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('2')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('1')).build()));
+        const m2 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('2')).build()));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, m2.id));
-        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('3')).build()));
+        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('3')).build()));
 
         const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         unwrap(await effects.compactAtMessage(session.id, m3.id));
@@ -144,10 +144,10 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
-        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u3')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
+        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u3')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u4')).build()));
         unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 3, true));
 
         const result = unwrap(await effects.compactAtMessage(session.id, m3.id));
@@ -167,10 +167,10 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
-        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u3')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
+        const m1 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
+        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u3')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u4')).build()));
 
         // 先置位在 m3：1-2 隐藏、3-4 可见。
         unwrap(await effects.compactAtMessage(session.id, m3.id));
@@ -193,10 +193,10 @@ describe('MessageTranscriptEffectsService', () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u2')).build()));
-        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u3')).build()));
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u4')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u2')).build()));
+        const m3 = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u3')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u4')).build()));
         // 先把后两条隐藏，模拟「旧 floor 在 m3 之前」的历史状态：置位后 hide/show 各改 2 行。
         unwrap(await ctx.messages.updateHiddenRange(session.id, 3, 4, true));
 
@@ -230,7 +230,7 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        const system = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('system').content(TextBlocks.fromText('sys')).build()));
+        const system = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('system').content(TextBlock.fromText('sys')).build()));
 
         const err = unwrapErr(await effects.compactAtMessage(session.id, system.id));
         assert.ok(PkgAppErrorOps.is(err, 'CHAT_INVALID_ARGUMENT'), `期望 CHAT_INVALID_ARGUMENT，实际 ${err.key}`);
@@ -244,7 +244,7 @@ describe('MessageTranscriptEffectsService', () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const effects = freshCore(ctx.conn).get('messageTranscriptEffectsService');
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('u1')).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('u1')).build()));
         // assistant 消息经仓储直插：append 对 assistant 角色要求会话配好模型（主干既有欠账），与置位无关。
         const messageRepository = getInternalRow("messageRepository");
         const assistant = NovelMasterChatMessage.builder()
@@ -252,7 +252,7 @@ describe('MessageTranscriptEffectsService', () => {
             .sessionId(session.id)
             .seq(2)
             .role('assistant')
-            .content(TextBlocks.fromText('a1'))
+            .content(TextBlock.fromText('a1'))
             .modelName(null)
             .createdAtMs(Date.now())
             .hidden(false)
@@ -289,10 +289,10 @@ describe('MessageTranscriptEffectsService', () => {
         const sk = testSessionKkv(ctx.conn);
 
         // 会话 A：user 两条（若副作用发生，前缀会被错误 hide）。
-        unwrap(await ctx.messages.append(sessionA.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('a1')).build()));
-        unwrap(await ctx.messages.append(sessionA.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('a2')).build()));
+        unwrap(await ctx.messages.append(sessionA.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('a1')).build()));
+        unwrap(await ctx.messages.append(sessionA.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('a2')).build()));
         // 会话 B：一条合法 user 消息，跨会话传入。
-        const anchorB = unwrap(await ctx.messages.append(sessionB.id, NovelMasterChatMessage.builder().role('user').content(TextBlocks.fromText('b1')).build()));
+        const anchorB = unwrap(await ctx.messages.append(sessionB.id, NovelMasterChatMessage.builder().role('user').content(TextBlock.fromText('b1')).build()));
 
         // 预置 A 的 file_cache，验证拒绝时不会被清。
         await sk.set(sessionA.id, 'file_cache', 'full:/a.md', JSON.stringify({ body: 'x', mtimeMs: 1 }));

@@ -108,9 +108,8 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     // （结果格式化住 component/tool，component 落点撞 R2 跨主题）。
     "manager:prompt -> manager:tool",
     // bootstrap 拆分（2026-12-08）：CompactionConditionEvaluator 契约落
-    // manager/compaction-conditions（签名引 AgentSession——manager union，落 model
-    // 会造向上引用，chat-agent-session.manager 同款裁决），成对边按 R3「按需引用，
-    // 逐处登记」落账：契约文件引 agent 的会话 union 类型；agent 侧（agent-runner /
+    // manager/compaction-conditions（落点不随签名解耦挪动，保持原位），成功边按 R3「按需引用」
+    // 逐处登记」落账：agent 侧（agent-runner /
     // agent-runner-deps）消费该契约。同 tool↔agent 的编排对偶先例。
     "manager:compaction-conditions -> manager:agent",
     "manager:agent -> manager:compaction-conditions",
@@ -130,7 +129,7 @@ const R3_CROSS_MANAGER_ALLOWED = new Set([
     "manager:workplace -> manager:vfs",
     // —— 2026-12-26 对账登记：message 主题归置后目录迁移显形的跨管理器编排边（文件从
     //    manager/message-checkpoint/ 等搬入 manager/message/，主题键随目录变化）——
-    // agent-runner / chat-agent-session 读写消息行与检查点回填（上方 message-checkpoint
+    // agent-runner 读写消息行与检查点回填（上方 message-checkpoint
     // 旧键对应的文件已搬 manager/message/，主题对随新目录登记；旧条目留在表里不碍事）。
     "manager:agent -> manager:message",
     // runner 每步把 token 用量记入 usage 台账（编排真实依赖）。

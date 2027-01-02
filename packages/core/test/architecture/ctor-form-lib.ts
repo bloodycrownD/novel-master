@@ -40,7 +40,7 @@ export interface Violation {
 /** 受限 import 来源：规则③按参数类型的 import 来源判——目录形按解析后的相对路径判，跨包说明符按原文判。
  *  family 分两族：「storage」存储与取件（仓储/连接/事务取件口/取件口），放行清单校验时一律算依赖；
  *  「object」服务/管理器目录来的名字，放行清单校验时只有解析到类声明（实例参数）才算依赖，
- *  类型形状（interface / type alias，如值对象包着 AgentSession 联合）不算——规则③本身不受族别影响，照目录判红。 */
+ *  类型形状（interface / type alias，如值对象包着会话号）不算——规则③本身不受族别影响，照目录判红。 */
 export interface RestrictedSource {
     kind: string;
     family: "storage" | "object";

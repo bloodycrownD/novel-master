@@ -15,16 +15,9 @@ import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
-/** `runChildAgent` 递传给子 agent run 的解析后模型信息。 */
-interface ResolveChildModelIdResult {
-    readonly savedModelId: string;
-    readonly workspaceModelId: string;
-}
-
 /** `runChildAgent` 接收的运行选项。 */
 export interface RunChildAgentOptions {
     readonly savedModelId: string;
-    readonly workspaceModelId: string;
     readonly maxSteps?: number;
     /** task 工具入参的 prompt 正文；run 前写进子 session 作为第一条 user 消息（UI 可见、LLM 能看到任务描述）。 */
     readonly prompt?: string;
@@ -48,7 +41,7 @@ export interface TaskRunWiring {
     /** 派生 AbortController 并跑完子 agent；已知失败沿 Result 回传，返回值不含正文（task 自己取末条 assistant text）。 */
     readonly runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions) => InFlightRequest<AgentRunResult>;
     /** 解析子 agent 模型：子 pin → 父 savedModelId → 报错（不走 workspace fallback）。 */
-    readonly resolveChildModelId: (def: AgentDefinition) => Result<ResolveChildModelIdResult, AppError>;
+    readonly resolveChildModelId: (def: AgentDefinition) => Result<string, AppError>;
     /** 当前 agent 的递归深度：主 agent depth=0，子 depth=1，孙 depth=2。 */
     readonly depth: number;
 }

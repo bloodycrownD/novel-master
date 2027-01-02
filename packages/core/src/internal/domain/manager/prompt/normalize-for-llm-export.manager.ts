@@ -5,7 +5,7 @@
  */
 
 import { MessageBodyText } from "@/internal/domain/component/message/message-body-text-formatter.js";
-import { TextBlocks } from "@/api/model/message/text-blocks.js";
+import {TextBlock} from "@/api/model/message/content-block.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 
 /** 组装三区边界（相对 `PromptBuilder.llmInput` 的 messages 数组）。 */
@@ -71,7 +71,7 @@ export class LlmExport {
                     if (rightText !== "") {
                         combined = combined === "" ? rightText : `${combined}\n\n${rightText}`;
                     }
-                    buffer = { ...buffer, content: TextBlocks.fromText(combined) };
+                    buffer = { ...buffer, content: TextBlock.fromText(combined) };
                     continue;
                 }
                 merged.push(buffer);

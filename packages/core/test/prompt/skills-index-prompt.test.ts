@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { describe, it } from "node:test";
-import { TextBlocks, type NovelMasterChatMessage } from "@novel-master/core/model/message";
+import {TextBlock, type NovelMasterChatMessage} from "@novel-master/core/model/message";
 import { type AgentPromptLayout, type PromptRenderContext } from "@novel-master/core/model/prompt";
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
@@ -14,7 +14,7 @@ const promptBuilder: PromptBuilder = getInternalRow("promptBuilder");
 const fixedNow = new Date(2026, 4, 24, 9, 0, 0);
 
 function message(role: string, content: string, seq: number): NovelMasterChatMessage {
-    return { id: `m${seq}`, sessionId: "s1", seq, role, content: TextBlocks.fromText(content), provider: null, raw: null, createdAtMs: seq, hidden: false };
+    return { id: `m${seq}`, sessionId: "s1", seq, role, content: TextBlock.fromText(content), provider: null, raw: null, createdAtMs: seq, hidden: false };
 }
 
 const fullLayout: AgentPromptLayout = {

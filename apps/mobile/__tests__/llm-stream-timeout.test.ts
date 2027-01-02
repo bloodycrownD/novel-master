@@ -36,7 +36,7 @@ import assert from "node:assert/strict";
 import { AppErrorOps, STREAM_IDLE_TIMEOUT_MS, LogFactory, type LogRecord } from "@novel-master/core/common";
 import { TransportRegistry, type SseByteHandler } from "@novel-master/core/driver/transport";
 import { NovelMasterChatMessage } from "../../../packages/core/dist/api/model/message/message.js";
-import { TextBlocks } from "../../../packages/core/dist/api/model/message/text-blocks.js";
+import {TextBlock} from "../../../packages/core/dist/api/model/message/content-block.js";
 import { MobileTransport, type SseTransport } from "@/lib/driver/transport/mobile-transport";
 import { AnthropicProtocolRepository } from "../../../packages/core/dist/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import { DefaultLlmHttpClient } from "../../../packages/core/dist/internal/infra/http/llm-http-client.js";
@@ -565,7 +565,7 @@ describe("llm-stream-timeout fetch 集成（回炉版）", () => {
             baseUrl: "https://api.anthropic.com",
             apiKey: "key",
             vendorModelId: "claude",
-            history: [NovelMasterChatMessage.builder().id("u1").sessionId("s1").seq(1).role("user").content(TextBlocks.fromText("hi")).createdAtMs(0).hidden(false).build()],
+            history: [NovelMasterChatMessage.builder().id("u1").sessionId("s1").seq(1).role("user").content(TextBlock.fromText("hi")).createdAtMs(0).hidden(false).build()],
             stream: true,
         });
         await settleAsync();

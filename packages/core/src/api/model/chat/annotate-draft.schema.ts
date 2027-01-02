@@ -34,7 +34,7 @@ export class AnnotateDraft {
     declare readonly renderStart?: number;
     /** MD 渲染正文 / Recogito 容器坐标系半开终点（不含）；须严格大于 `renderStart`。 */
     declare readonly renderEnd?: number;
-    /** 批注所在的源文件行窗口（1-based，含）。发送时由核心按划词原文反查补上，给模型读附件时多一个位置提示。 */
+    /** 批注所在的源文件行窗口（1-based，含）。划词建草稿时由 app 按划词原文在源文本里反查补上，给模型读附件时多一个位置提示；反查不到就不填。 */
     declare readonly startLine?: number;
     declare readonly endLine?: number;
 

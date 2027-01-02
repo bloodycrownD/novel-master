@@ -11,8 +11,6 @@
  * 覆盖用例：
  * - T-SS-1：createSubSession 仅 insert session 记录——子 session 的 VFS scope
  *   天然为空、不初始化任何工作区，父 session 工作区不变。
- * - T-SS-2：ChatAgentSession 的 workplaceScopeSessionId 子 session 指向父；
- *   kkvScopeSessionId 恒等自身。
  * - T-SS-3：runChildAgent 装配的 VFS 指向 parentSessionId（mock 入参验证）。
  * - T-SS-4：子 agent 写文件落到父 session scope；子 session scope 仍为空。
  * - T-SS-5：子 agent 写文件后能经父 scope 视图 read 回来。
@@ -41,7 +39,6 @@ import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/
 import type { CoreSet } from "../../../src/api/registry/core-set.port.js";
 import type { AgentTurnDeps } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  type LlmChatResult, type LlmProtocolKind  } from "../../../src/api/model/llm/index.js";
-import {  ChatAgentSession  } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {  SqliteModelRepository  } from "../../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
 import {  BUILTIN_PROVIDER_UUID_ANTHROPIC  } from "../../../src/internal/domain/model/provider/builtin-providers.js";
 import type { Model } from "../../../src/api/model/provider/model.js";
@@ -420,30 +417,6 @@ describe("T-SS-1：createSubSession 不初始化任何工作区", () => {
 });
 
 // ===========================================================================
-// T-SS-2：workplaceScopeSessionId 子 session 指向父；kkvScopeSessionId 恒等自身
-// ===========================================================================
-
-describe("T-SS-2：ChatAgentSession 工作区 / KKV 归属语义", () => {
-    it("主 session：workplaceScopeSessionId 与 kkvScopeSessionId 都等于 sessionId（默认值）", () => {
-        // di 测试改道：ChatAgentSession 的 messages 依赖改类内取值属性（messages 行）
-        // 后构造零参依赖，第一位即 sessionId——主 session 两个归属走默认值 = 自身。
-        const session = new ChatAgentSession("sess-main");
-        assert.equal(session.sessionId, "sess-main");
-        assert.equal(session.workplaceScopeSessionId, "sess-main");
-        assert.equal(session.kkvScopeSessionId, "sess-main");
-    });
-
-    it("子 session：workplaceScopeSessionId 指向父，kkvScopeSessionId 恒等自身", () => {
-        // runChildAgent 装配形态：new ChatAgentSession(childSessionId, parentSessionId)
-        // 第二位 = 工作区归属（父）；第三位 kkvScopeSessionId 走默认值 = 自身。
-        const session = new ChatAgentSession("child-sess", "parent-sess");
-        assert.equal(session.sessionId, "child-sess");
-        assert.equal(session.workplaceScopeSessionId, "parent-sess", "子 session 的工作区归属应指向父 session");
-        assert.equal(session.kkvScopeSessionId, "child-sess", "子 session 的 KKV 归属应恒等自身（快照隔离）");
-    });
-});
-
-// ===========================================================================
 // T-SS-3：runChildAgent 装配的 VFS 指向 parentSessionId（mock 入参验证）
 // T-SS-4：子 agent 写文件落到父 session scope
 // T-SS-5：子 agent 能经父 scope 视图读回刚写的文件
@@ -710,25 +683,6 @@ describe("T-SS-7：子会话首次装配 workplace 的 KKV 快照隔离", () => 
 // ===========================================================================
 
 describe("T-SS-8：嵌套 / 多子 session 共享父工作区", () => {
-    it("装配层：父子孙三层 workplaceScopeSessionId 都指向根父；kkvScopeSessionId 各自等于自身", () => {
-        // di 测试改道：ChatAgentSession 构造零参依赖（messages 改行内取值属性），
-        // 第一位即 sessionId——runChildAgent 装配：主 session 归属自身；子 session
-        // 第二位传 parentSessionId（根父）；递归装配孙 session 时透传同一
-        // parentSessionId（根父），不指向中间子会话。
-        const parentSession = new ChatAgentSession("root", "root");
-        const childSession = new ChatAgentSession("child", "root");
-        const grandchildSession = new ChatAgentSession("grandchild", "root");
-        // 三层工作区归属都指向根父。
-        assert.equal(parentSession.workplaceScopeSessionId, "root");
-        assert.equal(childSession.workplaceScopeSessionId, "root");
-        assert.equal(grandchildSession.workplaceScopeSessionId, "root");
-        // KKV 归属恒等自身（快照隔离，各层独立）。
-        assert.equal(parentSession.kkvScopeSessionId, "root");
-        assert.equal(childSession.kkvScopeSessionId, "child");
-        assert.equal(grandchildSession.kkvScopeSessionId, "grandchild");
-        // 孙层归属不串到中间子会话。
-        assert.notEqual(grandchildSession.workplaceScopeSessionId, childSession.sessionId, "孙层归属不应指向中间子会话");
-    });
 
     it("行为层：同一父会话连续派生两个子 agent，两个子写入都落同一父工作区（共享）", async () => {
         // task 工具在 depth>=2 deny 孙 agent（递归上限），但同一父可连派多个子 agent。

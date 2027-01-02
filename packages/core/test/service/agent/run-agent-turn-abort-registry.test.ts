@@ -945,11 +945,8 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
                 return Reflect.get(target, prop, receiver);
             },
         }) as unknown as CoreSet["persistentStateRepository"]);
-        await assert.rejects(
-            service.run(session.id, new UserInput("前奏炸")),
-            /backfill 炸了/,
-            "前奏抛错必须原样 rethrow（错误对象不能被吞）"
-        );
+        const outcome = await service.run(session.id, new UserInput("前奏炸"));
+        assert.ok(outcome.kind === "failed" && AppErrorOps.is(outcome.error, "INFRA_UNEXPECTED_ERROR"), "前奏抛错沿 Failed 交回（不再 reject），未知异常包成 INFRA_UNEXPECTED_ERROR");
 
         assert.equal(events.failed().length, 1, "前奏抛错 ⇒ 恰好一条 FAILED('')（不发则 desktop refcount 永久泄漏）");
         const failed = events.failed()[0]!;
@@ -982,10 +979,8 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         unwrap(await ctx.state.setCurrentAgentId("test-default-agent"));
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
-        await assert.rejects(
-            turnService(runtime).run(session.id, new UserInput("跑起来再炸")),
-            /模型侧炸了/
-        );
+        const outcome = await turnService(runtime).run(session.id, new UserInput("跑起来再炸"));
+        assert.ok(outcome.kind === "failed" && AppErrorOps.is(outcome.error, "INFRA_UNEXPECTED_ERROR"), "运行器期未知异常沿 Failed 交回（终态已由运行器发出）");
 
         assert.equal(events.started().length, 1, "runner 起步必有且仅有一条 STARTED");
         const startedRunId = events.started()[0]!.payload.runId;
@@ -1029,14 +1024,13 @@ describe("r3-run-1/2 前奏终态 core 事件路线", () => {
         unwrap(await ctx.state.setCurrentModelId(TEST_SAVED_MODEL_ID));
 
         const service = turnService(runtime);
-        try {
-            await assert.rejects(service.run(session.id, new UserInput("模型查不到")), /savedModel 不存在/);
-        } finally {
+        const outcome = await service.run(session.id, new UserInput("模型查不到")).finally(() => {
             holder.queryById = originalQueryById;
-        }
+        });
+        assert.ok(outcome.kind === "failed" && AppErrorOps.is(outcome.error, "INFRA_UNEXPECTED_ERROR"), "STARTED 前抛错沿 Failed 交回（不再 reject）");
 
         assert.equal(events.started().length, 0, "STARTED 已下移到主 try 紧前：这条窗口抛错不得再发 STARTED");
-        assert.equal(events.failed().length, 1, "由入口壳补恰好一条 FAILED('')，终态不缺位");
+        assert.equal(events.failed().length, 1, "由收口 catch 补恰好一条 FAILED('')，终态不缺位");
         assert.equal(events.failed()[0]!.payload.runId, "");
         assert.equal(service.isSessionRunActive(session.id), false, "收尾后反注册，后续 run 不会被 AGENT_BUSY 锁死");
     });

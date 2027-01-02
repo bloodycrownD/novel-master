@@ -15,7 +15,7 @@
  */
 import {describe, expect, it, jest, beforeEach} from '@jest/globals';
 import {Result} from '@novel-master/core/common';
-import { TextBlocks } from '@novel-master/core/model/message';
+import {TextBlock} from '@novel-master/core/model/message';
 // AgentDefault 已随 agent 存储重写改名（原 DefaultAgentDefinition，G-B 撤桶后收进 model/agent）：经 shim 直连 dist 深文件。
 import {AgentDefault, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';
@@ -67,7 +67,7 @@ function makeStubDeps(): void {
                     id: 'm1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.fromText('你好'),
+                    content: TextBlock.fromText('你好'),
                     attachments: [],
                     hidden: false,
                 },

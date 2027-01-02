@@ -308,7 +308,7 @@ jest.mock('react-native-paper', () => {
 // 都从这里 import，整模块替换会把它们抹成 undefined。
 jest.mock('@novel-master/core/model/chat', () => ({
     ...jest.requireActual<Record<string, unknown>>('@novel-master/core/model/chat'),
-    TextBlocks: {fromText: (text: string) => [{type: 'text', text}]},
+    TextBlock: {fromText: (text: string) => [{type: 'text', text}]},
 }));
 
 // 树内取件全部走登记表（下方 registry mock + fake-services 槽）：RuntimeHolder

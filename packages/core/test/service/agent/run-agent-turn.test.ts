@@ -279,7 +279,7 @@ describe("runAgentTurn", () => {
         } catch {
             // runner deps stubbed
         }
-        // 生产代码用 TextBlocks/TextBlock 类实例构造 content（类实例与 plain object 不
+        // 生产代码用 TextBlock 类实例构造 content（类实例与 plain object 不
         // strict-deepEqual），逐字段断言块。
         const blocks = appendedContent as readonly { type?: string; text?: string }[];
         assert.equal(blocks.length, 1);

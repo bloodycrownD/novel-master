@@ -3,7 +3,7 @@ import {  outcomeValue  } from "../helpers/outcome-value.js";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
 import {  boundWorkplace  } from "../helpers/bound-workplace.js";
@@ -131,8 +131,8 @@ describe("template pull", () => {
         const sroot = sessionWorkplaceRoot(project.id, session.id);
         const svfs = ctx.sessionVfs(project.id, session.id);
         await svfs.write(`${sroot}/only.md`, "local");
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("wrote")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("wrote")).build()));
         await svfs.write(`${sroot}/x.md`, "snap");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const snapshotOf = async (): Promise<string | null> => {

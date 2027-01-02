@@ -17,7 +17,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import { Result } from "../../src/api/common/errors/result.js";
 import { AppErrorOps } from "../../src/api/common/errors/app-error.js";
 import { Agent } from "../../src/api/model/agent/agent.js";
@@ -112,7 +112,7 @@ describe("message usage round-trip (T-S1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "usage-round-trip"}));
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hello")).merge({
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hello")).merge({
                 usage: {
                     promptTokens: 12,
                     completionTokens: 34,
@@ -149,7 +149,7 @@ describe("message usage round-trip (T-S1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "usage-undefined"}));
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
         assert.equal(appended.usage, undefined);
 
         const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
@@ -170,7 +170,7 @@ describe("message usage round-trip (T-S1)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.fromText("legacy"),
+            content: TextBlock.fromText("legacy"),
             provider: null,
             raw: null,
             createdAtMs: Date.now(),
@@ -190,7 +190,7 @@ describe("message usage round-trip (T-S1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "usage-partial"}));
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("partial")).merge({
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("partial")).merge({
                 usage: { promptTokens: 99 },
             }).build()));
         assert.deepEqual({...appended.usage}, { promptTokens: 99 });
@@ -213,7 +213,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
             firstTokenMs: 320,
             durationMs: 2100,
         };
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("timed")).merge({ usage }).build()));
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("timed")).merge({ usage }).build()));
         assert.deepEqual({...appended.usage}, usage);
 
         const byId = unwrap(await ctx.messages.queryById(appended.id));
@@ -225,7 +225,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "token-only"}));
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("token-only")).merge({
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("token-only")).merge({
                 usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             }).build()));
         const byId = unwrap(await ctx.messages.queryById(appended.id));
@@ -249,7 +249,7 @@ describe("message timing fields round-trip (T-MU1)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.fromText("timing-only"),
+            content: TextBlock.fromText("timing-only"),
             provider: "openai",
             modelName: "gpt-5.2",
             raw: null,
@@ -292,7 +292,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         };
         // provider 协议快照已随 chat_message.provider 列删除退出消息行（协议归属
         // usage_record 账本行，由 runner 记账时随 source 落库），消息行只留 vendorModelId。
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("cached")).usage(usage).build()));
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("cached")).usage(usage).build()));
         assert.equal(appended.modelName, seeded.vendorModelId);
         assert.deepEqual({...appended.usage}, usage);
 
@@ -316,7 +316,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         // 旧「modelName 落 NULL 照常落库」契约已收紧为 fail-fast（101015）。
         await configureSessionModelSnapshot(ctx, session.id, {});
 
-        const appended = await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no-model")).build());
+        const appended = await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("no-model")).build());
         assert.equal(appended.ok, false, "解析不出模型时 assistant append 返回 err");
         if (!appended.ok) {
             assert.ok(AppErrorOps.is(appended.error, "AGENT_MODEL_NOT_SET"));
@@ -330,7 +330,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, {title: "cache-null"}));
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("no-cache")).merge({
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("no-cache")).merge({
                 usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
             }).build()));
         const byId = unwrap(await ctx.messages.queryById(appended.id));
@@ -358,7 +358,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.fromText("cache-only"),
+            content: TextBlock.fromText("cache-only"),
             modelName: "gpt-5.2",
             createdAtMs: Date.now(),
             hidden: false,
@@ -383,7 +383,7 @@ describe("message cache/model_name round-trip (T-S3)", () => {
             sessionId: session.id,
             seq: 1,
             role: "assistant",
-            content: TextBlocks.fromText("legacy"),
+            content: TextBlock.fromText("legacy"),
             provider: null,
             raw: null,
             createdAtMs: Date.now(),
@@ -405,7 +405,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id, { title: "minimal-fields" }));
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("minimal")).build()));
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("minimal")).build()));
         assert.equal(typeof appended.id, "string");
         assert.ok(appended.id.length > 0, "id 由管理器补齐");
         assert.equal(appended.sessionId, session.id);
@@ -428,7 +428,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         const seeded = await seedSavedModel(ctx, "session-model", "openai", "gpt-5.2");
         await configureSessionModelSnapshot(ctx, session.id, { sessionModelId: seeded.modelId });
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).build()));
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hi")).build()));
         assert.equal(appended.modelName, "gpt-5.2");
     });
 
@@ -443,7 +443,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
             sessionModelId: sessionModel.modelId,
         });
 
-        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).build()));
+        const appended = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hi")).build()));
         assert.equal(appended.modelName, "claude-pin", "钉住的模型 vendorModelId 优先");
     });
 
@@ -459,19 +459,19 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         // 这里先让会话可用，再验证「改写正文不重解析模型快照」。
         unwrap(await ctx.sessions.updateByParams({ id: session.id, modelId: (await seedSavedModel(ctx, "begin-complete", "anthropic", "claude-first")).modelId }));
 
-        const before = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
+        const before = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("stream")).build()));
         assert.equal(before.modelName, "claude-first");
 
         // 会话换绑另一个模型后再改写正文：快照不重解析，行上仍是落库时的 vendorModelId。
         unwrap(await ctx.sessions.updateByParams({ id: session.id, modelId: (await seedSavedModel(ctx, "begin-complete-2", "gemini", "gemini-2.0-flash")).modelId }));
-        unwrap(await ctx.messages.updateByParams(session.id, before.id, { content: TextBlocks.fromText("done") }));
+        unwrap(await ctx.messages.updateByParams(session.id, before.id, { content: TextBlock.fromText("done") }));
         const completed = unwrap(await ctx.messages.queryById(before.id));
         assert.ok(completed);
         assert.equal(completed!.modelName, "claude-first", "改写正文不重解析模型快照");
         assert.deepEqual(completed!.content, [{ type: "text", text: "done" }]);
 
         // 新 append 的行才带新快照。
-        const after = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream-2")).build()));
+        const after = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("stream-2")).build()));
         assert.equal(after.modelName, "gemini-2.0-flash");
     });
 
@@ -482,7 +482,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
         const seeded = await seedSavedModel(ctx, "non-assistant", "anthropic", "claude-x");
         await configureSessionModelSnapshot(ctx, session.id, { sessionModelId: seeded.modelId });
 
-        const user = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hi")).build()));
+        const user = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hi")).build()));
         assert.equal(user.modelName, undefined);
 
         const toolResult = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content([
@@ -503,7 +503,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
             .sessionId("forged-session")
             .seq(999)
             .role("assistant")
-            .content(TextBlocks.fromText("forged"))
+            .content(TextBlock.fromText("forged"))
             .modelName("forged-model")
             .createdAtMs(123)
             .hidden(true)
@@ -522,7 +522,7 @@ describe("消息落库来源快照与字段补齐（NovelMasterChatMessage 可�
             .sessionId("forged-session-2")
             .seq(888)
             .role("user")
-            .content(TextBlocks.fromText("forged-2"))
+            .content(TextBlock.fromText("forged-2"))
             .modelName("forged-model-2")
             .createdAtMs(456)
             .hidden(true)

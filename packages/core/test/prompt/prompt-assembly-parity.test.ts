@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  describe, it  } from "node:test";
-import { TextBlocks, type NovelMasterChatMessage } from "@novel-master/core/model/message";
+import {TextBlock, type NovelMasterChatMessage} from "@novel-master/core/model/message";
 
 import { type AgentPromptLayout } from "@novel-master/core/model/prompt"
 import { PromptBuilder } from "../../src/internal/domain/manager/prompt/render-prompt.manager.js";
@@ -25,7 +25,7 @@ function message(role: string, content: string, seq: number): NovelMasterChatMes
         sessionId: "s1",
         seq,
         role,
-        content: TextBlocks.fromText(content),
+        content: TextBlock.fromText(content),
         provider: null,
         raw: null,
         createdAtMs: seq,

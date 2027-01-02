@@ -16,6 +16,7 @@ import { Agent, type AgentLocation, type AgentQueryParams } from "@/api/model/ag
 import { AgentPaths } from "@/api/model/agent/agent-paths.js";
 import { AgentText } from "@/api/model/agent/agent-text.js";
 import type { AgentDefinition } from "@/api/model/agent/agent-definition.js";
+import { AgentDefinitionValidator } from "@/internal/domain/component/agent/agent-definition-validator.js";
 import { GENERAL_AGENT_ID } from "@/api/model/agent/general-agent.js";
 import type { Session } from "@/api/model/session/session.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
@@ -201,6 +202,15 @@ export class AgentManager extends BaseManager {
 
     /** 新建定义：位置已被占用报 AGENT_DUPLICATE_NAME；序列化 YAML 并落盘，随后记一版。 */
     async insert(agent: Agent): Promise<Result<void, AppError>> {
+        // 写入门禁：定义形状、提示词布局与工具策略名单在落盘前校验，运行期不再复查。
+        // nm-style: keep-branch — 写入口的前置检查：其后是整个写流程，倒挂没有意义，主体保持平铺。
+        if (agent.definition == null) {
+            return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail: agent.invalidReason ?? "agent definition is invalid" }));
+        }
+        const validated = await AgentDefinitionValidator.validate(agent.definition, new Set(BUILTIN_TOOL_NAMES));
+        if (!validated.ok) {
+            return Result.err(validated.error);
+        }
         const text = AgentText.from(agent);
         if (!text.ok) {
             return Result.err(text.error);
@@ -225,6 +235,14 @@ export class AgentManager extends BaseManager {
 
     /** 整篇替换定义：序列化 YAML 并更新正文，随后记一版。 */
     async updateByParams(location: AgentLocation, agent: Agent): Promise<Result<void, AppError>> {
+        // nm-style: keep-branch — 写入口的前置检查：其后是整个写流程，倒挂没有意义，主体保持平铺。
+        if (agent.definition == null) {
+            return Result.err(new AppError("AGENT_INVALID_SCHEMA", { detail: agent.invalidReason ?? "agent definition is invalid" }));
+        }
+        const validated = await AgentDefinitionValidator.validate(agent.definition, new Set(BUILTIN_TOOL_NAMES));
+        if (!validated.ok) {
+            return Result.err(validated.error);
+        }
         const text = AgentText.from(agent);
         if (!text.ok) {
             return Result.err(text.error);

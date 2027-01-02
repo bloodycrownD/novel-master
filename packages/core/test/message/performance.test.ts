@@ -8,7 +8,7 @@
 import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import { type VfsService } from "@novel-master/core/service/vfs";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -87,7 +87,7 @@ describe("message checkpoint performance", { timeout: 180_000 }, () => {
             );
 
             for (let i = 0; i < 50; i++) {
-                unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(`msg ${i}`)).build()));
+                unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(`msg ${i}`)).build()));
             }
 
             for (let i = 0; i < FILE_COUNT; i++) {

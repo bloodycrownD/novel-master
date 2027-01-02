@@ -15,7 +15,7 @@ import { SqliteUsageRecordRepository } from "../../src/internal/domain/repositor
 import type { UsageRecordInsert } from "../../src/internal/domain/model/usage/usage-record.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
-import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
+import {TextBlock} from "../../src/api/model/message/content-block.js";
 import { ToolUseBlock } from "../../src/api/model/message/content-block.js";
 import type { SessionRepository } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import type { SqliteModelRepository } from "../../src/internal/domain/repository/model/impl/sqlite-model.repository.js";
@@ -43,7 +43,7 @@ const ONES: TokenEstimateRates = { han: 1, latin: 1, digit: 1, hangul: 1, cyrill
 
 /** 造一条消息（正文一段文本；可选 tool_use 块、hidden）。 */
 function makeMessage(sessionId: string, seq: number, role: string, text: string, options: { readonly toolUse?: boolean; readonly hidden?: boolean } = {}): NovelMasterChatMessage {
-    const blocks = options.toolUse === true ? [...TextBlocks.fromText(text), new ToolUseBlock(`tool-${seq}`, "grep", { q: "x" })] : TextBlocks.fromText(text);
+    const blocks = options.toolUse === true ? [...TextBlock.fromText(text), new ToolUseBlock(`tool-${seq}`, "grep", { q: "x" })] : TextBlock.fromText(text);
     return NovelMasterChatMessage.builder().id(randomUUID()).sessionId(sessionId).seq(seq).role(role).content(blocks).createdAtMs(1_700_000_000_000 + seq).hidden(options.hidden ?? false).build() as NovelMasterChatMessage;
 }
 

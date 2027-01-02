@@ -8,7 +8,7 @@ import type { TdbcConnection } from "@novel-master/core/driver/tdbc";
 // bootstrap 与其余依赖同走 src：本测的是列对齐/迁移的 src 行为，包侧导入会耦合 dist
 // 构建新鲜度（chat-message-attachments-prune-migration.test.ts 同款导入）。
 import {  BASELINE_MIGRATION_IDS, NOVEL_MASTER_SCHEMA_STATEMENTS, SCHEMA_BOOT_VERSION, NovelMasterBootstrap  } from "../../src/internal/bootstrap/novel-master-bootstrap.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import {  SessionRepository  } from "../../src/internal/domain/repository/session/impl/session.repository.js";
 import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-master/tdbc-driver-better-sqlite3";
@@ -273,7 +273,7 @@ describe("schema 列对齐（T-B3）", () => {
             sessionId,
             seq: 2,
             role: "assistant" as const,
-            content: TextBlocks.fromText("timed"),
+            content: TextBlock.fromText("timed"),
             provider: "openai",
             modelName: null,
             raw: null,

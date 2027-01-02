@@ -4,7 +4,7 @@ import { AppError, AppErrorOps } from "../../src/api/common/errors/app-error.js"
 import { Result } from "../../src/api/common/errors/result.js";
 import { MessageCheckpointManager } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
-import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
+import {TextBlock} from "../../src/api/model/message/content-block.js";
 import { freshCore } from "../helpers/fresh-core.js";
 import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix } from "../helpers/novel-master-fixture.js";
 import { unwrap } from "../helpers/result-unwrap.js";
@@ -18,7 +18,7 @@ async function arrange() {
     const session = unwrap(await ctx.sessions.create(project.id));
     const svfs = ctx.sessionVfs(project.id, session.id);
     const wp = `/projects/${project.id}/sessions/${session.id}/workplace`;
-    const append = async (text: string) => unwrap(await ctx.messages.append(session.id, unwrap(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).build())));
+    const append = async (text: string) => unwrap(await ctx.messages.append(session.id, unwrap(NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(text)).build())));
     const first = await append("poem");
     await svfs.write(`${wp}/poem.md`, "roses");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, first.id));

@@ -10,7 +10,6 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { ErrorKey } from "@/api/common/errors/error-codes.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { Session } from "@/api/model/session/session.js";
 
 /**
  * run 解析链的已知失败集合（AGENT_NOT_CONFIGURED / AGENT_NOT_FOUND /
@@ -40,13 +39,11 @@ export class AgentResolveManager extends BaseManager {
     protected readonly row = "agentResolveManager";
 
     /** 当代 state 行（getCurrentAgentId / getCurrentModelId 两读口切片，PersistentState 结构满足）。 */
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get persistentStateRepository() { return this.container.get("persistentStateRepository"); }
 
     /** 两层清单窄切片（agentManager 行：项目层覆盖全局）。 */
     private get agentManager() { return this.container.get("agentManager"); }
-
-    /** 会话当前模型读口（modelManager 行：queryBySession 唯一实现所在）。 */
-    private get modelManager() { return this.container.get("modelManager"); }
 
     /** Resolves current agent id from state or registry fallback；state 读取失败沿 `Result.err` 回传。projectId 缺省时回落链只看全局层（无项目上下文的视图）。 */
     async resolveCurrentId(projectId?: string): Promise<Result<string | undefined, AppError>> {
@@ -90,28 +87,5 @@ export class AgentResolveManager extends BaseManager {
         return Result.ok({ agentId, definition: definition.value });
     }
 
-    /**
-     * 解析本次运行的模型：会话上生效的模型（智能体定义 pin 的优先，会话记录的兜底）加上工作区当前模型。
-     * `workspaceModelId` 只给下游压缩评估透传，不参与 `savedModelId` 的解析优先级。
-     * 五期门⑦：state / model 的 `Result` 失败与「模型未设置」沿 `Result.err` 回传，由 turn loop（mapResolveError）收口。
-     */
-    // nm-style: keep-public — 一轮运行的前奏（agentTurnManager）是唯一调用方，失败在那里喂统一收口漏斗；两个管理器（state、model）的取值在这里汇成一个结果，属 resolve 语义族成员。
-    async resolveApplicationModelIdForRun(session: Session): Promise<Result<ResolvedRunModelIds, AppError>> {
-        const currentModel = await this.persistentStateRepository.getCurrentModelId();
-        if (!currentModel.ok) {
-            return Result.err(currentModel.error);
-        }
-        const model = await this.modelManager.queryBySession(session);
-        if (!model.ok) {
-            return Result.err(model.error);
-        }
-        if (model.value.id === "") {
-            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
-        }
-        return Result.ok({ savedModelId: model.value.id, workspaceModelId: currentModel.value ?? "" });
-    }
-
 }
 
-/** {@link AgentResolveManager.resolveApplicationModelIdForRun} 的解析结果：savedModelId 参与请求，workspaceModelId 供压缩评估透传。 */
-type ResolvedRunModelIds = { savedModelId: string; workspaceModelId: string };

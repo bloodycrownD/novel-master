@@ -12,7 +12,7 @@ import { Result } from "../../src/api/common/errors/result.js";
 import type { SessionService } from "@novel-master/core/service/session";
 import type { ProjectService } from "@novel-master/core/service/project";
 import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
-import {  type MessageCheckpointService  } from "@novel-master/core/service/message";
+import {  type MessageCheckpointManager  } from "../../src/internal/domain/manager/message/message-checkpoint.manager.js";
 import { type SessionFsService } from "@novel-master/core/service/session-fs";
 import type { SessionKkvPort } from "../../src/api/model/session-kkv/session-kkv.js";
 import type { VfsService } from "@novel-master/core/service/vfs";
@@ -36,7 +36,7 @@ export interface NovelMasterTestContext {
     readonly sessionKkv: SessionKkvPort;
     /** 夹具种入的模型行（内置 openai provider 下 vendorModelId="gpt-test"），默认智能体 pin 它。 */
     readonly seededModel: Model;
-    readonly messageCheckpoint: MessageCheckpointService;
+    readonly messageCheckpoint: MessageCheckpointManager;
     globalVfs(): VfsService;
     projectVfs(projectId: string): VfsService;
     sessionVfs(projectId: string, sessionId: string): VfsService;

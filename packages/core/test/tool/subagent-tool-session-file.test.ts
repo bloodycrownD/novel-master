@@ -32,7 +32,7 @@ import type {
 } from "@/internal/domain/model/tool/tool-context.js";
 import {  Agent  } from "../../src/api/model/agent/agent.js";
 import type { Session } from "../../src/api/model/session/session.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import {  MessageBodyText  } from "../../src/internal/domain/component/message/message-body-text-formatter.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  PromptAssembler  } from "../../src/internal/domain/manager/chat/prompt-assembler.manager.js";
@@ -642,7 +642,7 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
             sessionId: session.id,
             seq: 1,
             role: "user",
-            content: TextBlocks.fromText("正文"),
+            content: TextBlock.fromText("正文"),
             provider: null,
             raw: null,
             createdAtMs: 0,

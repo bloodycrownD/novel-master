@@ -15,7 +15,7 @@ import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
-import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
+import {TextBlock} from "../../src/api/model/message/content-block.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import type { ComposerDraftService } from "../../src/api/service/chat/port/composer-draft.port.js";
 import type { AnnotateDraft } from "../../src/api/model/chat/annotate-draft.schema.js";
@@ -37,7 +37,7 @@ after(async () => {
 const attach = (path: string): MessageAttachment => ({ kind: "file", path });
 const annotate = (id: string, path: string): AnnotateDraft => ({ kind: "annotate", id, path, originalText: `原文-${id}`, userAnnotation: `批注-${id}` });
 const userMessage = (text: string, attachments?: readonly MessageAttachment[]) =>
-    NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).attachments(attachments).build();
+    NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(text)).attachments(attachments).build();
 
 describe("ComposerDraftService (T-CD3)", () => {
     it("缺行 get 返回空草稿；save 保留已有 annotates 且不发信号", async () => {
@@ -188,7 +188,7 @@ describe("ComposerDraftService resetAfterRollback (T-CD5)", () => {
         unwrap(await service.save(sessionId, { text: "要被清掉的", attachments: [] }));
         unwrap(await service.addAnnotate(sessionId, annotate("a1", "/x.md")));
 
-        unwrap(await service.resetAfterRollback(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("回复")).build()));
+        unwrap(await service.resetAfterRollback(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("回复")).build()));
         assert.deepEqual(unwrap(await service.get(sessionId)), { text: "", attachments: [], annotates: [] });
 
         unwrap(await service.save(sessionId, { text: "又写了", attachments: [] }));

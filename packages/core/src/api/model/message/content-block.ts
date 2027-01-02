@@ -27,6 +27,11 @@ export class TextBlock {
     declare readonly protocol?: LlmProtocolKind;
     readonly text: string;
 
+    /** 一段文本就是一个正文。 */
+    static fromText(text: string): MessageContent {
+        return [new TextBlock(text)];
+    }
+
     constructor(text: string, extras?: ContentBlockExtras) {
         this.text = text;
         if (extras?.protocol != null) {

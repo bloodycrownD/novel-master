@@ -71,11 +71,6 @@ const ALLOW_FILES = [
   // b. IPC handler 边界：agentRegistry.get 只有 throw 通道，handler catch 转
   //    IpcResult 线格式（同文件判据 2 形态：返回普通类型 + 同函数 catch）。
   /^apps\/desktop\/src\/main\/ipc\/handlers\/agent-registry\.ts$/,
-  // c. AgentSession.list port 契约：已知失败抛出交 agent-runner 主 catch 收口
-  //    （步进漏斗）；Result 化只会把 unwrap-throw 挪进 agent-runner（同款
-  //    raiseRunError 形态已存在），chat-agent-session 与 assemble 是同一契约两端。
-  /^packages\/core\/src\/service\/agent\/impl\/chat-agent-session\.ts$/,
-  /^packages\/core\/src\/service\/agent\/logic\/assemble-agent-runner-deps\.ts$/,
   // d. 写库边界契约：restore 对外「任意行非法则抛 AppError（DB_BACKUP_*）」，
   //    调用方按 catch 收口（文件 JSDoc 自白）。
   /^packages\/core\/src\/infra\/db-backup\/provider-table-snapshot\.ts$/,

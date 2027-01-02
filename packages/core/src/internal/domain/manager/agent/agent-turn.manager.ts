@@ -11,16 +11,14 @@
  * @module internal/domain/manager/agent/agent-turn
  */
 
-import {AgentDefinitionValidator} from "@/internal/domain/component/agent/agent-definition-validator.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
-import {BUILTIN_TOOL_NAMES} from "@/internal/domain/model/tool/tool.js";
 import type {RunChildAgentOptions, TaskRunWiring} from "@/internal/domain/model/tool/tool-context.js";
 import {AppError, AppErrorOps} from "@/api/common/errors/app-error.js";
 import {Cancelled, Completed, Failed, type Outcome} from "@/api/common/errors/outcome.js";
 import type {InFlightRequest} from "@/api/common/cancel/in-flight-request.js";
 import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 import {Result} from "@/api/common/errors/result.js";
-import {TextBlocks} from "@/api/model/message/text-blocks.js";
+import {TextBlock} from "@/api/model/message/content-block.js";
 import {NovelMasterChatMessage} from "@/api/model/message/message.js";
 import {
     EVENT_AGENT_RUN_FAILED,
@@ -29,49 +27,21 @@ import {
     TurnRunFailedEvent,
 } from "@/api/model/events/event-types.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
-import {AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
-import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {UserInput} from "@/api/model/agent/user-input.js";
-import type {RefAttachment} from "@/api/model/message/message-attachment.schema.js";
 import {LogFactory} from "@/api/common/log/log-factory.js";
 import {BaseManager} from "@/internal/domain/manager/common/base.manager.js";
 
 const log = LogFactory.create("agent.turn");
 
-/** 子代理模型解析结果（`task` 工具解析子 agent 模型的返回形状）。 */
-type ChildModelIds = {
-    readonly savedModelId: string;
-    readonly workspaceModelId: string;
-};
-
 
 /** 子运行派生的入参（task 接线闭包递进来）。 */
 interface RunChildAgentArgs {
-    /** 根父会话 id（工作区归属；嵌套时透传，不指向中间子会话）。 */
-    readonly parentSessionId: string;
     readonly def: AgentDefinition;
     /** task 点名的智能体的文件 id：子会话行按它绑定（定义清单那一行上取，不是展示名）。 */
     readonly agentId: string;
     readonly childSessionId: string;
     readonly opts: RunChildAgentOptions;
-}
-
-/** 0-based 字符偏移 → 1-based 行号；用于批注行号补算。 */
-function offsetToSourceLine(sourceText: string, offset: number): number {
-    let line = 1;
-    for (let i = 0; i < offset; i++) {
-        const ch = sourceText[i]!;
-        if (ch === "\r") {
-            if (sourceText[i + 1] === "\n") {
-                i++;
-            }
-            line++;
-        } else if (ch === "\n") {
-            line++;
-        }
-    }
-    return line;
 }
 
 /**
@@ -82,13 +52,13 @@ function offsetToSourceLine(sourceText: string, offset: number): number {
  */
 // nm-style: keep-public — 子代理模型 pin 的域校验规则，有自己的名字和含义（nm-tmp-rule 3.2）；返回 Result，调用点在接线的闭包里。
 // nm-style: keep-bare: §8.2 C 组负责人裁决的模块级导出形态（纯 helper / impl 工厂），core api 层先例同款（create-kkv-service.ts 的 export function createKkvService）。
-function resolveChildModel(def: AgentDefinition, fallbackModelId: string, workspaceModelId: string, missingKey: CoreMessageKey): Result<ChildModelIds, AppError<"AGENT_MODEL_NOT_SET">> {
+function resolveChildModel(def: AgentDefinition, fallbackModelId: string, missingKey: CoreMessageKey): Result<string, AppError<"AGENT_MODEL_NOT_SET">> {
     const savedModelId = def.model ?? fallbackModelId;
     if (savedModelId == null || savedModelId === "") {
         // missingKey（subagent/grandchild_model_missing）走 descriptor 通道接管 messageKey，码表文案模板保持既有。
         return Result.err(new AppError("AGENT_MODEL_NOT_SET", {descriptor: {key: missingKey}}));
     }
-    return Result.ok({savedModelId, workspaceModelId});
+    return Result.ok(savedModelId);
 }
 
 
@@ -99,15 +69,13 @@ export class AgentTurnManager extends BaseManager {
     private get sessionRepository() { return this.container.get("sessionRepository"); }
     private get messageManager() { return this.container.get("messageManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get messageCheckpointManager(): { capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> } { return this.container.get("messageCheckpointManager"); }
+    private get messageCheckpointManager() { return this.container.get("messageCheckpointManager"); }
     private get eventBus() { return this.container.get("eventBus"); }
-    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get vfsManager() { return this.container.get("vfsManager"); }
     private get persistentPreferences() { return this.container.get("persistentPreferences"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get agentManager() { return this.container.get("agentManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get agentResolveManager() { return this.container.get("agentResolveManager"); }
+    private get modelManager() { return this.container.get("modelManager"); }
     private get agentRunner() { return this.container.get("agentRunner"); }
     private get sessionRunRepository() { return this.container.get("sessionRunRepository"); }
     /** 查询该会话登记着的在途运行，没有就交回 null：「在不在途」由调用方自己判，要等结果的从这里拿 `result`。 */
@@ -122,7 +90,7 @@ export class AgentTurnManager extends BaseManager {
 
     // nm-style: keep-public — task 接线闭包握住的子运行在途请求：承载登记 / 反注册生命周期（try / finally）与一百多行前奏，内联会把闭包撑成两百行。
     runChildAgent(args: RunChildAgentArgs): InFlightRequest<AgentRunResult> {
-        const {parentSessionId, def, agentId, childSessionId, opts} = args;
+        const {def, agentId, childSessionId, opts} = args;
         const controller = new AbortController();
         // 占位排在任何慢操作之前：同一子会话同一时刻只允许一条在途运行；派发期间的按停（父运行级联、子会话屏幕的停止）不会丢。
         const busy = this.sessionRunRepository.queryRunById(childSessionId) != null;
@@ -158,11 +126,6 @@ export class AgentTurnManager extends BaseManager {
                         return new Cancelled("user-stop");
                     }
 
-                    // ChatAgentSession 的消息落子 session（独立历史）；工作区归属指向父 session
-                    // （子 agent 在父 session 工作区工作，规则评估按父工作区）；KKV 归属走默认值
-                    // =自身（file_cache 存子 session 自己的 KKV，仅缓存隔离）。
-                    const chatSession = new ChatAgentSession(childSessionId, parentSessionId);
-
                     // 消息落库按子会话行解析模型，行上没有智能体会报未配置；建子会话时只落了会话行。
                     // 绑的是 task 点名的智能体（文件 id）和 resolveChildModelId 算出的模型；续用时同一子会话以这次为准。
                     const bound = await this.sessionRepository.updateById(childSessionId, { agentId, modelId: opts.savedModelId, updatedAtMs: Date.now() }, { deleted: false });
@@ -187,13 +150,13 @@ export class AgentTurnManager extends BaseManager {
                     if ((opts.prompt != null && opts.prompt.trim().length > 0) || (opts.attachments != null && opts.attachments.length > 0)) {
                         const childMessage = NovelMasterChatMessage.builder()
                             .role("user")
-                            .content(TextBlocks.fromText(opts.prompt ?? ""))
+                            .content(TextBlock.fromText(opts.prompt ?? ""))
                             // fileAttachment 预算内物化的附件（spec G5）：与主会话附件同链路——
                             // `content:null` 落库、view-time hydrate、alreadyReferenced 去重都复用既有
                             // prepare 链，子代理开箱即得全文，省掉自己 read 一遍。
                             .attachments(opts.attachments)
                             .build();
-                        const appended = await chatSession.append(childMessage);
+                        const appended = await this.messageManager.append(childSessionId, childMessage);
                         // prompt / 附件落库失败必须中断子 run：静默返回会让附件蒸发、模型毫不知情。
                         // 沿 Failed 分支交回 task 工具，经 ToolRunner.call 的 normalizeToolFailure 同一
                         // 出口收编（与改前异常通道同口），finally 反注册照跑。
@@ -207,13 +170,11 @@ export class AgentTurnManager extends BaseManager {
 
                     // 子会话流式开关（每 run 快照，与 thinkingContext 口径一致）：run 进行中
                     // 切开关不影响当次子 run；递归各层闭包捕获同一 runtime，读的是同一偏好。
-                    // 偏好读失败（如手工写入脏值）时只兜 PREFERENCES_INVALID_VALUE——回退默认流式并记
-                    // 标签日志，不炸 run；其余异常重抛，避免静默吞掉装配类 bug。
+                    // 只是显示方式，读失败（坏值或读口报错）一律回退默认流式并记日志，不炸 run。
                     let childStream = true;
                     if (this.persistentPreferences != null) {
                         const pref = await this.persistentPreferences.getSubagentStreamEnabled();
                         if (!pref.ok) {
-                            if (!AppErrorOps.is(pref.error, "PREFERENCES_INVALID_VALUE")) return new Failed(pref.error);
                             log.error("subagentStream pref read failed", {error: pref.error});
                         } else {
                             childStream = pref.value;
@@ -226,12 +187,9 @@ export class AgentTurnManager extends BaseManager {
                         sessionId: childSessionId,
                         projectId: childSession.projectId,
                         savedModelId: opts.savedModelId,
-                        workspaceModelId: opts.workspaceModelId,
-                        session: chatSession,
                         includeCompactionOrchestrator: true,
                         maxSteps,
-                        // run 期：persistMessages=true 落库供 UI 浏览；publishRunLifecycle=true 发事件供子会话浏览页实时刷新（主会话按 sessionId 过滤不会串）；流式与否由 chat.subagentStream 偏好决定，默认流式；非流式时子会话浏览页无实时增量，靠 STEP_COMMITTED 整步刷新。
-                        persistMessages: true,
+                        // run 期：publishRunLifecycle=true 发事件供子会话浏览页实时刷新（主会话按 sessionId 过滤不会串）；流式与否由 chat.subagentStream 偏好决定，默认流式；非流式时子会话浏览页无实时增量，靠 STEP_COMMITTED 整步刷新。
                         publishRunLifecycle: true,
                         stream: childStream,
                     };
@@ -288,49 +246,9 @@ export class AgentTurnManager extends BaseManager {
             return new Failed(foundSession.error);
         }
         const session = foundSession.value;
-        /**
-         * 本次 run 期间核心是否已发过带真实 runId 的终态事件（运行结束 / 运行失败）。
-         * 这是失败收尾里「要不要补发一条运行失败」的唯一判据：没发过才补，发过的再补就是同一次失败两条。
-         * 订阅只在本 run 调用运行器的窗口内存在，并按会话 id 过滤（task 工具派生的子 run 在同一个总线上，它们的终态带的是子会话 id）。
-         */
-        let runnerEmittedTerminal = false;
-        // nm-style: keep-closure — 注册给事件总线的终态观测回调（bus 同步分发时序 + 订阅窗口由 finally 收口）：变异捕获 runnerEmittedTerminal 是 catch「是否补发 FAILED」的唯一哨兵 flag，listener 引用需保持用于退订。
-        /**
-         * 终态观测回调：命中本 session 的终态事件就把 `runnerEmittedTerminal` 置真。
-         *
-         * 按 sessionId 过滤是必要的——同一个 bus 上还跑着 task 工具派生的子 run，
-         * 它们的终态带 childSessionId，不能算作本 run 已经有终态。
-         */
-        const markRunnerTerminal = (payload: unknown): void => {
-            if ((payload as { sessionId?: string } | null)?.sessionId === session.id) {
-                runnerEmittedTerminal = true;
-            }
-        };
         const trimmed = input.text.trim();
-        const composerAttachments = input.attachments.filter((a): a is RefAttachment => a.kind !== "annotate");
-        const annotateDrafts = input.attachments.filter((a): a is AnnotateDraft => a.kind === "annotate");
-
-        /**
-         * 已知失败的统一收尾（自收口 catch 提取；主 catch 与 try 内 return 共用，
-         * 同步函数无 await）。原文语义逐字保留：
-         *
-         * core 全程没发过带真实 runId 的终态（前奏抛错，或运行器自己在发出「运行开始」之前的前置读写里抛错）时补发一条
-         * 运行失败，让两端走既有的收尾链路（输入框解锁、错误提示、占用计数收敛）。
-         * 运行器自己已经发过失败的，这里绝不补发。
-
-         * 终态事件恰好一条：补发 FAILED('') 只在 core 全程没发过真实终态时发生。
-         */
-        const finishTurnFailure = (error: unknown): Outcome<AgentRunResult> => {
-            if (!runnerEmittedTerminal) {
-                this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, error));
-            }
-            // 已知失败沿 Result 交回（四期门⑦）；未知异常保持 throw（转码矩阵「未知 throw」行）。
-            if (error instanceof AppError) {
-                return new Failed(error);
-            }
-            // nm-throw: keep — 主收尾出口的未知异常按转码矩阵保持 reject（Result 的 E 只装业务失败，不谎报），由 IPC 入口壳收口。
-            throw error;
-        };
+        const composerAttachments = input.attachments.filter((a) => a.kind !== "annotate");
+        const annotateDrafts = input.attachments.filter((a) => a.kind === "annotate");
 
         // 前奏停止检查点：前奏各阶段之间检查这次运行的请求有没有被按停，命中即跳过剩余
         // 前奏、返回合成 cancelled 结果。合成结果与 runner loop_start 取消路径同款；runner
@@ -345,14 +263,9 @@ export class AgentTurnManager extends BaseManager {
 
         // 收口 try：从 backfill 到 `runner.run` 全程包起来。
         //
-        // 为什么必须包：这段前半（前奏）若没有任何 try，就是真实抛错出口。
-        // 抛错时双端只看到 reject——desktop main 的 refcount 无人收敛（后续全部
-        // AGENT_BUSY）、renderer 的 uiRunning 永久 true（停止按钮卡死、composer
-        // 锁住）。补一条 FAILED(runId:'') 后，双端走与真实 FAILED 完全相同的收口
-        // 链路，再原样 rethrow 保留错误对象。
-        //
-        // 为什么是「一个 try」而不是「前奏 try + 主 try」两段：两段各自的 catch 会
-        // 重复同一段补发逻辑，漏一处就双发。合到一个 catch 后，补发只有一个出口。
+        // 收口 try：已知失败在各处直接发 FAILED(runId:'') 后以返回值交回；这个 catch 只兜真正的未知异常
+        // （前奏或运行器 await 到一半 reject）——那时核心还没发过终态，手机端单元无人收口
+        // （输入框锁住、运行计数不归零），同样补一条 FAILED(runId:'') 收口。
         try {
             // 检查点⓪：backfill 之前的旧检查点位置（消息未落库前的第一道停止观察点）。
             // 命中它意味着「这次发送根本没发生」——用户消息尚未 append、没有
@@ -367,8 +280,7 @@ export class AgentTurnManager extends BaseManager {
             // 库里本来就没有本轮消息，reload 自然看不到新的。①② 之所以需要
             // 「runId==='' 强制 reload」是因为它们的用户消息已落库而面板未必已拿到；
             // ⓪ 不需要那条规则，也绝不能借它凭空显示一条消息。
-            const entryCancelled = signal.aborted;
-            if (entryCancelled) {
+            if (signal.aborted) {
                 this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(session));
                 return new Cancelled("user-stop");
             }
@@ -376,13 +288,16 @@ export class AgentTurnManager extends BaseManager {
             const agentId = session.agentId;
             // nm-style: keep-branch — 运行入口的前置检查：其后是整个回合正文，倒挂（把正文包进 if）没有意义，主体保持平铺。
             if (agentId == null) {
-                // nm-throw: keep — Result→throw 边界 adapter，与同段的 AGENT_MESSAGE_EMPTY 同一收口（catch 统一发 FAILED）。
-                throw new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${session.id}`, kind: "session", id: session.id });
+                const failure = new AppError("CHAT_NOT_FOUND", { detail: `session not found or unconfigured: ${session.id}`, kind: "session", id: session.id });
+                this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, failure));
+                return new Failed(failure);
             }
             const definitionFound = await this.agentManager.queryMergedById(session.projectId, agentId);
-            // nm-throw: keep — 喂本函数 catch 的统一收口漏斗（FAILED('') 补发依赖）。
-            // nm-style: keep-branch — 失败分支没有自己的逻辑，只把错交还给统一收口漏斗（3.6 的提前返回形态，这里因漏斗用 throw）。
-            if (!definitionFound.ok) throw definitionFound.error;
+            // nm-style: keep-branch — 把上一步的错原样交还的提前返回，只是先发一条 FAILED(runId:'') 终态。
+            if (!definitionFound.ok) {
+                this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, definitionFound.error));
+                return new Failed(definitionFound.error);
+            }
             const definition = definitionFound.value;
 
             const hasInput = trimmed !== "" || composerAttachments.length > 0 || annotateDrafts.length > 0;
@@ -392,104 +307,62 @@ export class AgentTurnManager extends BaseManager {
                 // 只判末条角色：tail(1) 降序单行读（含 hidden，与全量末条同义）。不用全量
                 // 全表读——含 hidden 整表解压，压缩会话上秒级。
                 const tailRead = await this.messageManager.queryByParams({ sessionId: session.id, limit: 1, descending: true });
-                // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
-                // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
-                // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。
-                // nm-throw: keep — 同上漏斗（p26 门⑦边界登记）。
-                if (!tailRead.ok) throw tailRead.error;
+                if (!tailRead.ok) {
+                    this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, tailRead.error));
+                    return new Failed(tailRead.error);
+                }
                 if (tailRead.value[0]?.role !== "user") {
-                    // nm-throw: keep — 同上漏斗。
-                    throw new AppError("AGENT_MESSAGE_EMPTY");
+                    const failure = new AppError("AGENT_MESSAGE_EMPTY");
+                    this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, failure));
+                    return new Failed(failure);
                 }
             }
 
-            // 主会话流式开关（每 run 快照）：读失败时退回默认流式并记日志，其余异常交回。
+            // 主会话流式开关（每 run 快照）：只是显示方式，读失败（坏值或读口报错）一律退回默认流式并记日志，不炸 run。
             const streamPref = await this.persistentPreferences.getLlmStreamEnabled();
-            if (!streamPref.ok) {
-                // nm-throw: keep — Result→throw 边界 adapter，与同函数其余前奏失败同一收口（catch 统一发 FAILED）。
-                if (!AppErrorOps.is(streamPref.error, "PREFERENCES_INVALID_VALUE")) throw streamPref.error;
-                log.error("llmStream pref read failed", {error: streamPref.error});
-            }
+            if (!streamPref.ok) log.error("llmStream pref read failed", {error: streamPref.error});
             const stream = streamPref.ok ? streamPref.value : true;
-            const modelResolved = await this.agentResolveManager.resolveApplicationModelIdForRun(session);
-            // nm-throw: keep — 同上漏斗。
-            // nm-style: keep-branch — 同上：只把错交还给收口漏斗。
-            if (!modelResolved.ok) throw modelResolved.error;
-            const {savedModelId, workspaceModelId} = modelResolved.value;
-
-            let checkpointAnchorMessageId: string | undefined;
-
-            // annotate：concat 追加（禁止 mergeAttachmentsByPath / path 去重，以免同 path 丢条）
-            // 上游划词创建草稿时只传了 renderStart/renderEnd，没填 startLine/endLine，
-            // 这里在落库前用 VFS 读源文本 + originalText 反查，补上精确行号
-            // 给模型读附件时多一个「第 N 行」的位置提示；匹配不到或读盘失败就静默跳过。
-            const annotateVfs = this.vfsManager;
-            const annotatePending = annotateDrafts.map(async (draft) => {
-                if (draft.startLine != null && draft.endLine != null) {
-                    return draft;
-                }
-                let sourceText: string | undefined;
-                const source = await annotateVfs.read(draft.path);
-                if (source.ok) {
-                    sourceText = source.value.content;
-                }
-                // 文件不存在 / 权限 / 伪 path 等：拿不到源文本就跳过行号补算
-                if (typeof sourceText !== "string" || sourceText.length === 0) {
-                    return draft;
-                }
-                const needle = draft.originalText.replace(/\u00a0/g, " ");
-                if (needle.length === 0) {
-                    return draft;
-                }
-                let at = sourceText.indexOf(needle);
-                let matchLen = needle.length;
-                let haystack = sourceText;
-                if (at < 0) {
-                    const normSource = sourceText.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-                    const normNeedle = needle.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-                    at = normSource.indexOf(normNeedle);
-                    if (at < 0) {
-                        return draft;
-                    }
-                    matchLen = normNeedle.length;
-                    haystack = normSource;
-                }
-                const startLine = offsetToSourceLine(haystack, at);
-                const endLine = offsetToSourceLine(haystack, at + matchLen - 1);
-                return new AnnotateDraft({...draft, startLine, endLine});
-            });
-            const annotateAttachments = await Promise.all(annotatePending);
+            // 本次运行的模型：会话上生效的模型（智能体定义 pin 的优先，会话记录的兜底）。
+            const sessionModel = await this.modelManager.queryBySession(session);
+            // nm-style: keep-branch — 把上一步的错原样交还的提前返回，只是先发一条 FAILED(runId:'') 终态。
+            if (!sessionModel.ok) {
+                this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, sessionModel.error));
+                return new Failed(sessionModel.error);
+            }
+            const savedModelId = sessionModel.value.id;
+            if (savedModelId === "") {
+                const failure = new AppError("AGENT_MODEL_NOT_SET");
+                this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, failure));
+                return new Failed(failure);
+            }
 
             // 新 append：附件与批注直 concat（禁 path 去重，同 path 的批注不丢条）
-            const mergedAttachments = [...composerAttachments, ...annotateAttachments];
+            const mergedAttachments = [...composerAttachments, ...annotateDrafts];
 
 
             // 每条新 user 消息都写 baseline checkpoint，确保后续步骤失败时 undo_send 仍有可回滚点；若仅在 user_ops
             // 附件非空时才 capture，普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
             if (hasInput) {
-                const userMessage = NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(trimmed)).attachments(mergedAttachments).build();
+                const userMessage = NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText(trimmed))
+                                                    .attachments(mergedAttachments).build();
                 const appended = await this.messageManager.append(session.id, userMessage);
                 if (!appended.ok) {
-                    return finishTurnFailure(appended.error);
+                    this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, appended.error));
+                    return new Failed(appended.error);
                 }
-                checkpointAnchorMessageId = appended.value.id;
+                const checkpointAnchorMessageId = appended.value.id;
 
-                // 快照只挂在消息行的截断点上：拍失败就把刚追加的消息删掉，不留一条没有回滚点的 user 消息。
-                // 删失败只告警、仍上报原始失败。
-                const captured = await this.messageCheckpointManager.capture(session.id, session.projectId, checkpointAnchorMessageId).catch((error: unknown) => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {}, { cause: error })));
+                // 快照挂在消息行的截断点上；拍失败这一轮就失败，消息保留（没有快照的消息回滚时不动文件）。
+                const captured = await this.messageCheckpointManager.capture(session.id, session.projectId, checkpointAnchorMessageId);
                 if (!captured.ok) {
-                    const removed = await this.messageManager.delete(checkpointAnchorMessageId).catch((error: unknown) => Result.err(error));
-                    if (!removed.ok) {
-                        log.warn("baseline checkpoint 失败后删除刚追加的 user 消息也失败（会话里留下一条无回滚点的消息）", { sessionId: session.id, messageId: checkpointAnchorMessageId, error: removed.error });
-                    }
-                    return finishTurnFailure(captured.error);
+                    this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, captured.error));
+                    return new Failed(captured.error);
                 }
             }
 
             // 检查点①：append+capture 已完成（用户消息已落库）——此后的停止不再需要
             // 跑完剩余前奏（校验 / task 接线）才兑现。
-            const afterAppendCancelled = signal.aborted;
-            if (afterAppendCancelled) {
+            if (signal.aborted) {
                 // 同检查点②：先发 FINISHED('') 再返回合成 cancelled。
                 // 此处用户消息已落库，但本次 run 没跑过任何 step，delta 一条都没有——
                 // desktop 侧靠「runId==='' 强制全量 reload」把这条消息捞回面板。
@@ -497,24 +370,16 @@ export class AgentTurnManager extends BaseManager {
                 return new Cancelled("user-stop");
             }
 
-            // agent 定义保存校验的 policy 名单 = 内置名单（静态常量，与注册序一致）。
-            const validation = await AgentDefinitionValidator.validate(definition, new Set(BUILTIN_TOOL_NAMES));
-            if (!validation.ok) {
-                // 前奏期校验已知失败（四期门⑦沿 Result 到达）：终态记账与下方 catch 同款。
-                this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, validation.error));
-                return new Failed(validation.error);
-            }
 
-            const chatSession = new ChatAgentSession(session.id);
             // 根作用域在本函数入口建好并**已登记**（前奏期间的停止不能被丢掉）。task 接线把父子级联与子运行闭包
             // 带给运行器，经组装点递到 task 工具；按会话 id 停止也能随之级联到子运行。
             const taskWiring: TaskRunWiring = {
                 // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
                 isSessionRunActive: (id: string): boolean => this.sessionRunRepository.queryRunById(id) != null,
                 // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                resolveChildModelId: (def: AgentDefinition): Result<ChildModelIds, AppError> => resolveChildModel(def, savedModelId, workspaceModelId, "error.agent.subagent_model_missing"),
+                resolveChildModelId: (def: AgentDefinition): Result<string, AppError> => resolveChildModel(def, savedModelId, "error.agent.subagent_model_missing"),
                 // nm-style: keep-public — task 工具闭包契约成员，按字段名消费不能内联。
-                runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions): InFlightRequest<AgentRunResult> => this.runChildAgent({parentSessionId: session.id, def, agentId, childSessionId, opts}),
+                runChildAgent: (def: AgentDefinition, agentId: string, childSessionId: string, opts: RunChildAgentOptions): InFlightRequest<AgentRunResult> => this.runChildAgent({def, agentId, childSessionId, opts}),
                 depth: 0,
             };
             // runner 取内部行 agentRunner（构造参数整改：构造函数清空，登记表托管）；每 run
@@ -533,50 +398,36 @@ export class AgentTurnManager extends BaseManager {
 
 
             const maxSteps = definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
-            // 终态观测窗：只覆盖 runner.run 调用期间。装上之后 core 发出的任何本 session
-            // 真实终态事件都会把 runnerEmittedTerminal 置真，catch 据此决定补不补
-            // FAILED('')（细因见该变量的声明注释）。
-            const offTerminalWatch = this.eventBus.subscribe(EVENT_AGENT_RUN_FINISHED, markRunnerTerminal);
-            const offFailedWatch = this.eventBus.subscribe(EVENT_AGENT_RUN_FAILED, markRunnerTerminal);
-            try {
-                // 读权重期间可能被按停：补一次前奏检查点②同款收口。
-                if (signal.aborted) {
-                    this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(session));
-                    return new Cancelled("user-stop");
-                }
-                const runInput = {
-                    definition,
-                    sessionId: session.id,
-                    projectId: session.projectId,
-                    savedModelId,
-                    workspaceModelId,
-                    session: chatSession,
-                    taskWiring,
-                    includeCompactionOrchestrator: true,
-                    maxSteps,
-                    stream,
-                };
-                const runRequest = runner.run(runInput);
-                signal.addEventListener("abort", runRequest.abort, { once: true });
-                if (signal.aborted) runRequest.abort();
-                const runResult = await runRequest.result;
-                // runner 已知失败沿返回值到达（五期门⑦）：交统一失败收尾 finishTurnFailure——
-                // runnerEmittedTerminal 已因 runner 内发过终态置真（不会重复补 FAILED('')），
-                // 判据二 onRunFailed 与 AppError→Result.err 分流照旧。
-                if (!runResult.ok) return finishTurnFailure(runResult.error);
-                // 被停：运行器以 stopReason=cancelled 的值交回，这里落中断分支。
-                if (runResult.value.stop === "cancelled") return new Cancelled("user-stop");
-                return new Completed(runResult.value);
-            } finally {
-                // 退订终态观测；运行状态只在内存登记表，不在这里写持久层。
-                offTerminalWatch.unsubscribe();
-                offFailedWatch.unsubscribe();
+            // 读权重期间可能被按停：补一次前奏检查点②同款收口。
+            if (signal.aborted) {
+                this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(session));
+                return new Cancelled("user-stop");
             }
+            const runInput = {
+                definition,
+                sessionId: session.id,
+                projectId: session.projectId,
+                savedModelId,
+                taskWiring,
+                includeCompactionOrchestrator: true,
+                maxSteps,
+                stream,
+            };
+            const runRequest = runner.run(runInput);
+            signal.addEventListener("abort", runRequest.abort, { once: true });
+            if (signal.aborted) runRequest.abort();
+            const runResult = await runRequest.result;
+            // 运行器沿返回值交回的已知失败自带终态（STARTED 前后各走各的收尾，FAILED 已发），这里只交回分支。
+            if (!runResult.ok) return new Failed(runResult.error);
+            // 被停：运行器以 stopReason=cancelled 的值交回，这里落中断分支。
+            if (runResult.value.stop === "cancelled") return new Cancelled("user-stop");
+            return new Completed(runResult.value);
         } catch (error) {
-            // 收口 catch 瘦身：失败收尾（终态补发判定 / onRunFailed / AppError 分流）
-            // 已提取为上方 finishTurnFailure，判据一/判据二原文语义随闭包保留；
-            // 未知异常在其末尾按转码矩阵保持 throw。
-            return finishTurnFailure(error);
+            // 走到这里的核心还没发过终态：未知异常包成 INFRA_UNEXPECTED_ERROR，补发恰好一条
+            // FAILED(runId:'') 后沿 Failed 交回。
+            const failure = AppErrorOps.fromUnknown(error);
+            this.eventBus.publish(EVENT_AGENT_RUN_FAILED, new TurnRunFailedEvent(session, failure));
+            return new Failed(failure);
         }
     }
 }

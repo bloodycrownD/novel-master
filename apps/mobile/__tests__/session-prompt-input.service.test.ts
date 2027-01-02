@@ -28,7 +28,7 @@
  * （R7 编排单源，mobile 壳 buildAdapter 是一行转调）+ 字面量假 deps，不经 runtime / holder。
  */
 import {describe, expect, it, jest} from '@jest/globals';
-import { TextBlocks } from '@novel-master/core/model/message';
+import {TextBlock} from '@novel-master/core/model/message';
 // AgentDefault 已随 agent 存储重写改名（原 DefaultAgentDefinition，G-B 撤桶后收进 model/agent）：经 shim 直连 dist 深文件。
 import {ATTACH_PROMPT_CHAR_BUDGET, AgentDefault, SessionPromptInputManager} from '../test-utils/core-shim';
 import {bindCoreContainer, type ContainerRegistry} from '../../../packages/core/dist/api/registry/core-container.js';
@@ -142,7 +142,7 @@ function makeStubDeps(options?: {
             id: 'm1',
             sessionId: 's1',
             role: 'user',
-            content: TextBlocks.fromText('你好，请记住附加信息'),
+            content: TextBlock.fromText('你好，请记住附加信息'),
             attachments: [],
             hidden: false,
         },
@@ -430,7 +430,7 @@ describe('buildSessionPromptInputAdapter 附件预算降级 parity（T-A8）', (
                     id: 'm1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.fromText('帮我看看这个附件'),
+                    content: TextBlock.fromText('帮我看看这个附件'),
                     hidden: false,
                     // content: null ⇒ prepare 走 file_cache miss → 读 vfs 的首次全文路径。
                     attachments: [
@@ -484,7 +484,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
                     id: 'wp1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.fromText('历史 workplace 附件'),
+                    content: TextBlock.fromText('历史 workplace 附件'),
                     hidden: false,
                     attachments: [
                         {
@@ -500,7 +500,7 @@ describe('buildSessionPromptInputAdapter S0 双读接线（d-s0/G-1）', () => {
                     id: 'at1',
                     sessionId: 's1',
                     role: 'user',
-                    content: TextBlocks.fromText('再引一次'),
+                    content: TextBlock.fromText('再引一次'),
                     hidden: false,
                     attachments: [
                         {

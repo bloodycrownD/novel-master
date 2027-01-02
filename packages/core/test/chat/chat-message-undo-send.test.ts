@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ChatMessageClassifier } from "../../src/internal/domain/component/message/chat-message.classifier.js";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import type { NovelMasterChatMessage, MessageAttachment } from "@novel-master/core/model/message";
 import { Result } from "../../src/api/common/errors/result.js";
 
@@ -46,12 +46,12 @@ describe("isPlainUserUndoSendEligible (T-CB3)", () => {
     });
 
     it("plain user 文本 eligible", () => {
-        const message = stubMessage({ role: "user", content: TextBlocks.fromText("prompt") });
+        const message = stubMessage({ role: "user", content: TextBlock.fromText("prompt") });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), true);
     });
 
     it("assistant 不可 Undo Send", () => {
-        const message = stubMessage({ role: "assistant", content: TextBlocks.fromText("reply") });
+        const message = stubMessage({ role: "assistant", content: TextBlock.fromText("reply") });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), false);
     });
 });
@@ -78,12 +78,12 @@ describe("Bug3: 批注附件补判 plain user 资格 (T-CB3)", () => {
     });
 
     it("T-B3-04: 既有正文又有批注 → isUndoSendEligible 返回 true（不回归）", () => {
-        const message = stubMessage({ role: "user", content: TextBlocks.fromText("正文"), attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "user", content: TextBlock.fromText("正文"), attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isUndoSendEligible(message), true);
     });
 
     it("T-B3-05: assistant 消息含批注 → isPlainUserText 返回 false（role 守卫不回归）", () => {
-        const message = stubMessage({ role: "assistant", content: TextBlocks.fromText("reply"), attachments: [annotateAttachment()] });
+        const message = stubMessage({ role: "assistant", content: TextBlock.fromText("reply"), attachments: [annotateAttachment()] });
         assert.equal(ChatMessageClassifier.isPlainUserText(message), false);
     });
 

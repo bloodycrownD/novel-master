@@ -13,7 +13,7 @@ import { type AgentDefinition } from "../../../src/api/model/agent/agent-definit
 import {  Agent  } from "../../../src/api/model/agent/agent.js";
 import {  type AgentTurnDeps  } from "../../../src/api/service/agent/port/agent-turn.port.js";
 import {  UserInput  } from "../../../src/api/model/agent/user-input.js";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import {  SqliteProjectRepository  } from "../../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../../helpers/novel-master-fixture.js";
 import {  freshCore, getInternalRow, registerInternalRow  } from "../../helpers/fresh-core.js";
@@ -176,8 +176,8 @@ describe("cli-run-agent-turn parity", () => {
         // 会话通道已删：用户改文件直接调文件树服务（保存走 VfsService.save），用例内直接写一次。
         unwrap(await freshCore(ctx.conn).get("vfsService").save("/parity.md", "content"));
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("模型回复")).build()));
-        const originalUser = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("用户续跑")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("模型回复")).build()));
+        const originalUser = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("用户续跑")).build()));
 
         await runUntilRunner(
             runtime,
@@ -205,7 +205,7 @@ describe("cli-run-agent-turn parity", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("已有 user")).build()));
+        unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("已有 user")).build()));
         const before = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         assert.equal(before.length, 1);
 

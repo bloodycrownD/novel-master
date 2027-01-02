@@ -14,7 +14,6 @@ import { OpenaiProtocolRepository } from "../../../src/internal/domain/repositor
 import { AnthropicProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/anthropic/anthropic-protocol.repository.js";
 import { GeminiProtocolRepository } from "../../../src/internal/domain/repository/llm-protocol/impl/gemini/gemini-protocol.repository.js";
 import { SessionRepository } from "../../../src/internal/domain/repository/session/impl/session.repository.js";
-import { ChatAgentSession } from "../../../src/internal/domain/manager/agent/chat-agent-session.manager.js";
 import { DefaultLlmHttpClient } from "../../../src/internal/infra/http/llm-http-client.js";
 import { TdbcTemplate } from "../../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import { TransportRegistry } from "../../../src/api/driver/transport.js";
@@ -22,7 +21,7 @@ import type { TdbcConnection } from "../../../src/api/driver/tdbc.js";
 import type { LlmChatResult } from "../../../src/api/model/llm/index.js";
 import type { MessageExtra } from "../../../src/api/model/message/message-extra.js";
 import { Session } from "../../../src/api/model/session/session.js";
-import { TextBlocks } from "../../../src/api/model/message/text-blocks.js";
+import {TextBlock} from "../../../src/api/model/message/content-block.js";
 import { TdbcOpen } from "../../../src/api/common/index.js";
 import { BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register } from "@novel-master/tdbc-driver-better-sqlite3";
 import { unwrap } from "../../helpers/result-unwrap.js";
@@ -96,7 +95,7 @@ function messageWithExtra(sessionId: string, seq: number, extra?: MessageExtra):
         sessionId,
         seq,
         role: "assistant",
-        content: TextBlocks.fromText(`seq-${seq}`),
+        content: TextBlock.fromText(`seq-${seq}`),
         provider: "openai",
         modelName: "gpt-4o",
         createdAtMs: 1_700_000_000_000 + seq,
@@ -421,15 +420,16 @@ describe("extra_json 持久化（T-EX3）", () => {
         }
     });
 
-    it("T-EX3 ChatAgentSession.append 带 extra 落库并读回相等", async () => {
+    it("T-EX3 messageManager.append 带 extra 落库并读回相等", async () => {
         const conn = await openMemoryConnection();
         try {
             freshCore(conn);
             await NovelMasterBootstrap.init(conn);
-            const chatSession = new ChatAgentSession((await seedSessionWithModel(conn)).sessionId);
+            const messages = getInternalRow("messageManager");
+            const sessionId = (await seedSessionWithModel(conn)).sessionId;
             const extra: MessageExtra = { stopReason: "tool_use", stopRaw: "tool_calls", refusal: "拒绝", reasoningTokens: 4, cacheHitTokens: 2, cacheMissTokens: 1 };
             // provider 字段随 chat_message.provider 列退役（协议快照移到 usage 账本），merge 只带 extra。
-            const appended = unwrap(await chatSession.append(NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ extra }).build()));
+            const appended = unwrap(await messages.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hi")).merge({ extra }).build()));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             const read = unwrap(await getInternalRow("messageManager").queryById(appended.id));
             assert.deepEqual({ ...read?.extra }, { ...extra });
@@ -447,17 +447,17 @@ describe("extra_json 持久化（T-EX3）", () => {
             const { sessionId } = await seedSessionWithModel(conn);
             const messageManager = getInternalRow("messageManager");
             const extra: MessageExtra = { stopReason: "stop", stopRaw: "end_turn" };
-            const appended = unwrap(await messageManager.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("hi")).merge({ extra }).build()));
+            const appended = unwrap(await messageManager.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("hi")).merge({ extra }).build()));
             assert.deepEqual({ ...appended.extra }, { ...extra });
             assert.deepEqual({ ...unwrap(await messageManager.queryById(appended.id))?.extra }, { ...extra });
 
             // 旧 begin + complete 落库口已并入 append（插行）与 updateByParams（收尾改正文/extra）。
-            const streamed = unwrap(await messageManager.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlocks.fromText("stream")).build()));
+            const streamed = unwrap(await messageManager.append(sessionId, NovelMasterChatMessage.builder().role("assistant").content(TextBlock.fromText("stream")).build()));
             const streamedRead = unwrap(await messageManager.queryById(streamed.id));
             assert.ok(streamedRead);
             assert.equal("extra" in streamedRead, false);
             const completedExtra: MessageExtra = { stopReason: "max_tokens", stopRaw: "length" };
-            unwrap(await messageManager.updateByParams(sessionId, streamed.id, { content: TextBlocks.fromText("done"), extra: completedExtra }));
+            unwrap(await messageManager.updateByParams(sessionId, streamed.id, { content: TextBlock.fromText("done"), extra: completedExtra }));
             assert.deepEqual({ ...unwrap(await messageManager.queryById(streamed.id))?.extra }, { ...completedExtra });
         } finally {
             await conn.close();

@@ -77,7 +77,7 @@ export class PreludeRunFinishedEvent implements AgentRunFinishedPayload {
     }
 }
 
-/** 一轮运行失败、且运行器自己没发过终态时补发的事件：runId 为空，错误取一句话。 */
+/** 运行器还没起步时一轮运行失败的终态事件：runId 为空，错误取一句话。 */
 export class TurnRunFailedEvent implements AgentRunFailedPayload {
     readonly runId = "";
     readonly sessionId: string;

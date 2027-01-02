@@ -7,7 +7,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import type { MessageAttachment } from "../../src/api/model/message/message.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
 
@@ -19,14 +19,14 @@ describe("message attachments round-trip (Step 5)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
-        const plain = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("hello")).build()));
+        const plain = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("hello")).build()));
         assert.equal(plain.attachments, undefined);
 
         const attachments: MessageAttachment[] = [
             { kind: "file", path: "/notes/a.md" },
             { kind: "annotate", id: "a1", path: "/notes/a.md", originalText: "原句", userAnnotation: "批注" },
         ];
-        const withAtt = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("你好")).merge({ attachments }).build()));
+        const withAtt = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("你好")).merge({ attachments }).build()));
         assert.equal(withAtt.content[0]?.type, "text");
         if (withAtt.content[0]?.type === "text") {
             assert.equal(withAtt.content[0].text, "你好");
@@ -56,7 +56,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const attachments: MessageAttachment[] = [
             { kind: "file", path: "/a.md" },
         ];
-        const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("body")).merge({ attachments }).build()));
+        const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("body")).merge({ attachments }).build()));
         const forked = unwrap(await ctx.sessions.fork(session.id, msg.id));
         const forkedMessages = unwrap(await ctx.messages.queryByParams({ sessionId: forked.id }));
         assert.equal(forkedMessages.length, 1);
@@ -70,13 +70,13 @@ describe("message attachments round-trip (Step 5)", () => {
         const attachments: MessageAttachment[] = [
             { kind: "file", path: "/a.md" },
         ];
-        const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("old")).merge({ attachments }).build()));
+        const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("old")).merge({ attachments }).build()));
         // 旧 messages.updateContent(id, content) 已并入 updateByParams(sessionId, id, changes)；
         // 返回改到与否的布尔，消息体经 queryById 回读。
         unwrap(await ctx.messages.updateByParams(
             session.id,
             msg.id,
-            { content: TextBlocks.fromText("new") },
+            { content: TextBlock.fromText("new") },
         ));
         const updated = unwrap(await ctx.messages.queryById(msg.id));
         assert.equal(
@@ -97,7 +97,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const legal: MessageAttachment[] = [
             { kind: "file", path: "/keep.md" },
         ];
-        const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("正文")).merge({ attachments: legal }).build()));
+        const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("正文")).merge({ attachments: legal }).build()));
 
         // 直接把 attachments_json 改成「一条合法 + 一条旧操作记录 + 一条坏条目」，
         // 模拟历史行里今天不再接受的附件形态（append-only，不可重写）
@@ -141,7 +141,7 @@ describe("message attachments round-trip (Step 5)", () => {
 
         const empty = unwrap(await ctx.messages.append(
             session.id,
-            NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("empty")).attachments([]).build(),
+            NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("empty")).attachments([]).build(),
         ));
         // append 返回的内存实体原样带空数组；落库时空数组归一成 attachments_json NULL
         //（repository toParams），读回即无附件字段。

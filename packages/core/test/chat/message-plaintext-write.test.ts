@@ -26,7 +26,7 @@ import {  unwrap  } from "../helpers/result-unwrap.js";
 import assert from "node:assert/strict";
 import {  randomUUID  } from "node:crypto";
 import {  describe, it  } from "node:test";
-import { TextBlocks } from "@novel-master/core/model/message";
+import {TextBlock} from "@novel-master/core/model/message";
 import {  MessageRepository  } from "../../src/internal/domain/repository/message/impl/message.repository.js";
 import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -82,7 +82,7 @@ async function rawContentJson(id: string): Promise<string | null> {
 describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
     it("T-MP1：insert/insertBatch 写明文——content_json 直存 blocks JSON 明文", async () => {
         const { sessionId, repo } = await newSession();
-        const content = TextBlocks.fromText("明文化写入的第一条");
+        const content = TextBlock.fromText("明文化写入的第一条");
 
         // insert（单条写口）
         const single = messageFixture(sessionId, 1, content);
@@ -95,8 +95,8 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
 
         // insertBatch（fork/copy 的全量写口）
         const batched = [
-            messageFixture(sessionId, 2, TextBlocks.fromText("批量写入的第二条")),
-            messageFixture(sessionId, 3, TextBlocks.fromText("批量写入的第三条")),
+            messageFixture(sessionId, 2, TextBlock.fromText("批量写入的第二条")),
+            messageFixture(sessionId, 3, TextBlock.fromText("批量写入的第三条")),
         ];
         unwrap(await repo.insertBatch(batched));
         for (const message of batched) {
@@ -112,7 +112,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
 
     it("T-MP1 反例：updateByParams 改写 content 后行上即明文（旧口径三列齐置随删列退役）", async () => {
         const { sessionId, repo } = await newSession();
-        const oldContent = TextBlocks.fromText("编辑前的旧正文");
+        const oldContent = TextBlock.fromText("编辑前的旧正文");
         const plain = messageFixture(sessionId, 1, oldContent);
         unwrap(await repo.insert(plain));
 
@@ -122,7 +122,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         assert.deepEqual(before!.content, JSON.parse(JSON.stringify(oldContent)));
 
         // 编辑：这条行走 updateByParams({ content })。
-        const newContent = TextBlocks.fromText("编辑后的新正文，应覆盖旧正文");
+        const newContent = TextBlock.fromText("编辑后的新正文，应覆盖旧正文");
         assert.equal(unwrap(await repo.updateByParams(plain.id, { content: newContent })), true);
 
         // 行上同步为明文。
@@ -146,9 +146,9 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
         const ctx = getNovelMasterTestContext();
         const { sessionId } = await newSession();
         const rows = [
-            messageFixture(sessionId, 1, TextBlocks.fromText("事务内批量第一条")),
-            messageFixture(sessionId, 2, TextBlocks.fromText("事务内批量第二条")),
-            messageFixture(sessionId, 3, TextBlocks.fromText("事务内批量第三条")),
+            messageFixture(sessionId, 1, TextBlock.fromText("事务内批量第一条")),
+            messageFixture(sessionId, 2, TextBlock.fromText("事务内批量第二条")),
+            messageFixture(sessionId, 3, TextBlock.fromText("事务内批量第三条")),
         ];
 
         // 生产路径形态：fork（message.service）与 copy（session.service）都在
@@ -171,7 +171,7 @@ describe("chat_message 全库明文化（T-MP1 / T-MP6）", () => {
 
     it("T-MP6：无正文池环境下重复读结果一致", async () => {
         const { sessionId, repo } = await newSession();
-        const content = TextBlocks.fromText(`重复读稳定性-${testIsolationSuffix()}`);
+        const content = TextBlock.fromText(`重复读稳定性-${testIsolationSuffix()}`);
         const plain = messageFixture(sessionId, 1, content);
         unwrap(await repo.insert(plain));
 

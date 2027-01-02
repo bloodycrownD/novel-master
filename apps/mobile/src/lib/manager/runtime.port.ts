@@ -18,7 +18,6 @@ import type {CompactionConditionsService, CompactionRunService} from '@novel-mas
 import type { MessageRuntimeService, MessageTranscriptEffectsService } from '@novel-master/core/service/message'
 import type { SessionRuntimeService, UsageStatsService } from '@novel-master/core/service/chat';
 import type {ProjectService} from '@novel-master/core/service/project';
-import type {MessageCheckpointService} from '@novel-master/core/service/message';
 import type {SimpleEventBus} from '@novel-master/core/common';
 import type {ModelService} from '@novel-master/core/service/model';
 import type {ProviderService} from '@novel-master/core/service/provider';
@@ -43,7 +42,6 @@ export interface MobileNovelMasterRuntime {
     /** tail 截断 / 置位消息 transcript（不 capture worktree 块；截断/置位直连 messages）。 */
     readonly messageTranscriptEffects: MessageTranscriptEffectsService;
     readonly sessionFs: SessionFsService;
-    readonly messageCheckpoint: MessageCheckpointService;
     readonly eventBus: SimpleEventBus;
     /** VFS 导入导出统一服务（zip / 角色卡整树导入、批量文件导入、zip / 文件导出）。 */
     vfsIo(): VfsIoService;

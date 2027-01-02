@@ -92,7 +92,6 @@ export const MobileRuntimeFactory = {
             usageStats,
             messageTranscriptEffects,
             sessionFs: CoreServices.get('sessionFsService'),
-            messageCheckpoint: CoreServices.get('messageCheckpointManager'),
             // vfsIo 行随构造参数整改拍平成缓存实例：这里包一层薄取件，runtime.vfsIo() 调用面不变（服务无内存状态，与原每次现造同语义）。
             vfsIo: () => CoreServices.get('vfsIoService'),
             skills: () => CoreServices.get('skillsService'),

@@ -18,9 +18,9 @@ const FLUSH_INTERVAL_MS = 500;
  * @module domain/component/agent/agent-stream-row.coalescer
  */
 /** 这一步的会话落库口：插 assistant 行、改它的正文。 */
-export interface AgentStreamRowSession {
-    append(message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
-    updateByParams(id: string, changes: { content: MessageContent }): Promise<Result<boolean, AppError>>;
+export interface AgentStreamRowMessages {
+    append(sessionId: string, message: NovelMasterChatMessage): Promise<Result<NovelMasterChatMessage, AppError>>;
+    updateByParams(sessionId: string, id: string, changes: { content: MessageContent }): Promise<Result<boolean, AppError>>;
 }
 
 export class AgentStreamRowCoalescer {
@@ -36,7 +36,7 @@ export class AgentStreamRowCoalescer {
     private closing = false;
     private lastFlushAtMs = 0;
 
-    constructor(private readonly session: AgentStreamRowSession, private readonly logContext: { sessionId: string; projectId: string }, private readonly onRowBegun: () => void, private readonly protocol: LlmProtocolKind) {}
+    constructor(private readonly messages: AgentStreamRowMessages, private readonly logContext: { sessionId: string; projectId: string }, private readonly onRowBegun: () => void, private readonly protocol: LlmProtocolKind) {}
 
     /** 已经插进去的那一行；还没插或插失败时是 null。 */
     get id(): string | null {
@@ -101,7 +101,7 @@ export class AgentStreamRowCoalescer {
 
     private async beginRow(): Promise<void> {
         try {
-            const begun = await this.session.append(NovelMasterChatMessage.builder().role("assistant").content(this.content()).build());
+            const begun = await this.messages.append(this.logContext.sessionId, NovelMasterChatMessage.builder().role("assistant").content(this.content()).build());
             if (!begun.ok) {
                 this.beginFailed = true;
                 log.error("stream_row_begin_failed", { stage: "stream_row_begin", ...this.logContext, error: begun.error });
@@ -145,7 +145,7 @@ export class AgentStreamRowCoalescer {
             return;
         }
         try {
-            const updated = await this.session.updateByParams(this.rowId, { content });
+            const updated = await this.messages.updateByParams(this.logContext.sessionId, this.rowId, { content });
             if (!updated.ok) {
                 log.error("stream_row_update_failed", { stage: "stream_row_update", ...this.logContext, messageId: this.rowId, error: updated.error });
             }

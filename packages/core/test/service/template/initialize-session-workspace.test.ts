@@ -19,7 +19,7 @@ import { Skill } from "../../../src/api/model/skills/skill.js";
 import { SkillFrontMatterParser } from "../../../src/api/model/skills/skill-front-matter.js";
 import assert from "node:assert/strict";
 import {  describe, it  } from "node:test";
-import { TextBlocks, NovelMasterChatMessage } from '@novel-master/core/model/message';
+import {TextBlock, NovelMasterChatMessage} from '@novel-master/core/model/message';
 import {  freshCore, getInternalRow  } from "../../helpers/fresh-core.js";
 import type { VfsEntryMeta } from "@/api/model/vfs/vfs-entry-meta.js";
 import {  SqliteVfsEntryRepository  } from "../../../src/internal/domain/repository/vfs/impl/sqlite-vfs-entry.repository.js";
@@ -127,7 +127,7 @@ describe("session create / workspace initialize (core 层)", () => {
         unwrap(await ctx.projectVfs(project.id).write(`/projects/${project.id}/workplace/x.md`, "X"));
         const session = unwrap(await ctx.sessions.create(project.id));
         const toRoot = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("wrote")).build()));
+        const assistant = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlock.fromText("wrote")).build()));
         unwrap(await ctx.sessionVfs(project.id, session.id).write(`${toRoot}/x.md`, "snap"));
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         const snapshotOf = async (): Promise<string | null> => {
