@@ -29,7 +29,7 @@
  *   塌回一屏；idle 路径同款守卫。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
+import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SESSION_CREATE} from '@novel-master/core/model/events';
 import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
@@ -221,13 +221,13 @@ function publishTextDelta(
 function publishChildCreated(
     eventBus: SimpleEventBus,
     parentSessionId: string,
-    childSessionId: string,
+    sessionId: string,
     title: string,
 ): void {
-    eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
+    eventBus.publish(EVENT_SESSION_CREATE, {
         parentSessionId,
         projectId: 'p',
-        childSessionId,
+        sessionId: childSessionId,
         title,
     });
 }

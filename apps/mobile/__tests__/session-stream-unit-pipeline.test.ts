@@ -18,7 +18,7 @@
  *   投影/收尾互不串扰。
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
-import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
+import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_AGENT_STREAM_THINKING_DELTA, EVENT_AGENT_STREAM_USAGE, EVENT_SESSION_CREATE} from '@novel-master/core/model/events';
 import {IncrementalTokenCounter, SimpleEventBus, TOKEN_ESTIMATE_START_RATES, TokenFeatureBuckets} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
@@ -203,13 +203,13 @@ function publishStepCommitted(
 function publishChildCreated(
     eventBus: SimpleEventBus,
     parentSessionId: string,
-    childSessionId: string,
+    sessionId: string,
     title: string,
 ): void {
-    eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
+    eventBus.publish(EVENT_SESSION_CREATE, {
         parentSessionId,
         projectId: 'p',
-        childSessionId,
+        sessionId: childSessionId,
         title,
     });
 }

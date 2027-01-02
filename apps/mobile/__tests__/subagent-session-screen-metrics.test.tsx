@@ -24,7 +24,7 @@ import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_SUBAGENT_CHILD_SESSION_CREATED,
+    EVENT_SESSION_CREATE,
 } from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
@@ -628,10 +628,10 @@ describe('F-B4 子会话屏兜底：force 回源 + 孙任务 pending 映射注�
         expect(loadSpy).toHaveBeenCalledWith(CHILD_SESSION_ID, {force: true});
 
         // 子会话里再派一个孙任务：登记进 pendingChildrenByTitle，屏幕必须把它带下去
-        h.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
-            parentSessionId: CHILD_SESSION_ID,
+        h.eventBus.publish(EVENT_SESSION_CREATE, {
             projectId: 'p1',
-            childSessionId: 'grand-1',
+            sessionId: 'grand-1',
+            parentSessionId: CHILD_SESSION_ID,
             title: '孙任务',
         } as never);
         await act(async () => {

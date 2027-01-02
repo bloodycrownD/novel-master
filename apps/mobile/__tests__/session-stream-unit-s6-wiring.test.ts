@@ -13,7 +13,7 @@ import {
     EVENT_AGENT_RUN_FINISHED,
     EVENT_AGENT_RUN_STARTED,
     EVENT_AGENT_STREAM_TEXT_DELTA,
-    EVENT_SUBAGENT_CHILD_SESSION_CREATED,
+    EVENT_SESSION_CREATE,
 } from '@novel-master/core/model/events';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
@@ -180,9 +180,10 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
 
         // 子会话 run（subagent child）以 child sessionId 发 RUN_STARTED：
         // manager lazy 建消费型单元——子会话屏订阅有投影。
-        h.eventBus.publish(EVENT_SUBAGENT_CHILD_SESSION_CREATED, {
+        h.eventBus.publish(EVENT_SESSION_CREATE, {
+            projectId: 'p',
+            sessionId: 's2',
             parentSessionId: 's1',
-            childSessionId: 's2',
             title: '任务一',
         });
         h.eventBus.publish(EVENT_AGENT_RUN_STARTED, {

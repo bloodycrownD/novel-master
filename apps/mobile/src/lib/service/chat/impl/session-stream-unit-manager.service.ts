@@ -80,8 +80,8 @@ import {
     EVENT_AGENT_STREAM_TOOL_USE,
     EVENT_AGENT_STREAM_USAGE,
     EVENT_PROJECT_DELETE,
+    EVENT_SESSION_CREATE,
     EVENT_SESSION_DELETE,
-    EVENT_SUBAGENT_CHILD_SESSION_CREATED,
 } from '@novel-master/core/model/events';
 import type {
     AgentRunFailedPayload,
@@ -92,7 +92,7 @@ import type {
     AgentStreamThinkingDeltaPayload,
     AgentStreamToolUsePayload,
     AgentStreamUsagePayload,
-    SubagentChildSessionCreatedPayload,
+    SessionCreatePayload,
 } from '@novel-master/core/model/events';
 import type { NovelMasterChatMessage, ToolResultBlock, ToolUseBlock } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
@@ -403,18 +403,19 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
                     unit.ingestUsage(payload.runId, payload.completionTokens);
                 }
             }),
-            // child-created：按 parentSessionId 路由进父单元登记（去重在单元内），
-            // 同时记反查表供子会话终态摘除。无父单元（父 run 已结束/不在本进程）
-            // 自然落空。
-            bus.subscribe(EVENT_SUBAGENT_CHILD_SESSION_CREATED, (payload: SubagentChildSessionCreatedPayload) => {
-                const unit = this.units.get(payload.parentSessionId);
+            // 会话创建：只有 task 派生的子会话带父会话 id。按它路由进父单元登记（去重在单元内），
+            // 同时记反查表供子会话终态摘除。无父单元（父 run 已结束/不在本进程）自然落空。
+            bus.subscribe(EVENT_SESSION_CREATE, (payload: SessionCreatePayload) => {
+                if (payload.parentSessionId == null || payload.title == null) {
+                    return;
+                }
+                const parentId = payload.parentSessionId;
+                const unit = this.units.get(parentId);
                 if (unit == null) {
                     return;
                 }
-                const childId = payload.childSessionId;
-                const parentId = payload.parentSessionId;
-                this.pendingChildParentByChild.set(childId, parentId);
-                if (unit.registerPendingChild(payload.childSessionId, payload.title)) {
+                this.pendingChildParentByChild.set(payload.sessionId, parentId);
+                if (unit.registerPendingChild(payload.sessionId, payload.title)) {
                     this.notifyChanged();
                 }
             }),

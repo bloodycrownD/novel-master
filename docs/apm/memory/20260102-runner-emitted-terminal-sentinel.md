@@ -551,3 +551,113 @@ assistant:
 - `onStream` 的事实：它的消费者只有运行循环（增量 → 流式行；定型块 / 用量 → 总线；`CHAT:END` → `stepResult`）。正常结束时仓库既发 `CHAT:END` 又交回同一个结果，事件那份是冗余的；它惟一不可替代的用途是**被取消时**：Outcome 是 Cancelled、没有值，半截结果只能靠事件带出来（`stepResult ?? value`）。
 - 手机端子代理（按块投影）完成并抽查：mobile tsc 0 错误、eslint 0 error；纯函数 / 投影测试 23 过，1 败是基线的 `settleAsInterrupted`；另两套件在加载期就败于 `test-utils/core-shim.ts` 引用已删的 core dist（基线自带）。抽查发现 branch 门禁比 HEAD 多 4 处（都在子代理改的文件）：`stream-apply-buffer.ts` 长三元改 if；`ingestDelta`、`materializePartialBlocks` 两处守卫翻成长内容进 if；`ingestToolUse` 十条件守卫打 keep-branch。修完 branch 32 / tmp-rule 33，与 HEAD 相同。
 - 子代理留下的三个待拍板：① 基线测试里被删 API（markHydrated / settleAsInterrupted 等）要不要单独一轮迁；② 网页视图仍聚合为三分区，是否要按块序渲染；③ 块字段命名（thinking 沿用 text、tool_use 平铺字段）。
+
+user:
+① 「不能返回 AsyncIterator<InFlightRequest> 吗？」② 「Hermes 有引擎或者模拟器吗？在 windows 上试试」③ 「先提交一轮，然后派异步子代理去干（工具管理器拆分），你进行实验和探索」。
+
+assistant:
+- 已提交四轮（未推送）：`e6a56a9f5 refactor(agent)` 流式行管理器化 / 按块建模 / 循环出口内联；`10a5f4527 refactor(mobile)` 流式投影按块归位；`70f77711b docs(skill)`；`7fd5e5ead docs(memory)`。
+- 工具管理器拆分（TurnToolManager、删 TaskRunContext、build 只拼提示词、三读口先解析再拼）已派后台子代理，只改 packages/core 与基线文件，不提交。
+- 流式形状的结论（回应用户「AsyncIterator<InFlightRequest>」）：可行且不用给在途请求规矩开例外——返回值既是 InFlightRequest（result + abort），本身又可异步迭代；增量从迭代出、结局从 result 出。
+- Hermes 实验（项目用 Hermes v1 250829098.0.10，RN 0.85.3）：
+  - Windows 上没有 v1 的独立命令行运行时（GitHub 发布停在 v0.13.0；Maven 只有 hermes-android / hermes-ios；node_modules 里的 hermesc 1.0.0 是别包带的老编译器）。v0.13.0 独立解释器（需 `-Xmicrotask-queue` 才开 async）不支持 async 箭头 / async function* / for await——与手机引擎不一致，不能作数。
+  - 真机实测（华为 EBG-AN00，已装调试版 com.novelmaster，走 Metro，临时探针放在 apps/mobile/index.js 顶部，测完 `git checkout --` 还原）：`[HERMES-PROBE-B] async-arrow:ok | asyncIterator-symbol:true | stream:ab->{"done":true,"value":{"kind":"cancelled"}}`；`[HERMES-PROBE-A] yield ×2 | generator-return:{"end":2} | forawait:0 | forawait:1`。即 v1 支持异步箭头、Symbol.asyncIterator、原生异步生成器与 for await；手写 next() 的流对象在 abort 后立刻落定。
+- 顺带发现（基线自带，未修）：`apps/mobile/metro.config.js` 的断言钉 `StoredNovelMasterChatMessage`，这个名字在 core 源码和 dist 里都已不存在，`npx react-native start` 在 HEAD 上直接起不来；实验用临时配置绕过，未提交。另：该机有 AVD `novel-master-machine`，真机序列号 DSLDU20407006179。
+
+user:
+贴出 `turn-tool.manager.ts` 里的 `private get websiteService()`：「这怎么依赖 Service 了？manager 只能依赖 manager 或者 repo」。
+
+assistant:
+- 越层是一类不是一处：核心包 6 个管理器文件 7 处取服务层行——website-tool（websiteService.queryById）、turn-tool（websiteService.queryByParams，系随 AgentManager.getToolNames 搬迁，HEAD agent.manager.ts:41 已有）、skill-tool（skillsService.queryByLocation）、subagent-session（sessionRuntimeService.createSubSession）、subagent-tool（sessionRuntimeService.queryById / messageRuntimeService.queryByParams ×2）、skill.manager（vfsIoService.exportZip）。纠正方向：换到底层管理器 / 仓储的行（messageRuntimeService.queryByParams 即 messageManager.queryByParams），再确认这些服务行在核心包无消费者。排在工具管理器拆分之后，未动。
+- 工具管理器拆分（子代理完成，人家独立复核通过，**未提交**）：新建 `manager/tool/core/turn-tool.manager.ts`，行 `turnToolManager`，公开 `resolve(session, definition)` → `{ tools, skillsReferencedNames }`，另有为三个读口补的 `resolveDefinition(session)`；AgentManager 删 getToolNames / getTurnTools；`PromptInputManager.build(session, agentStepIndex, { definition, tools, skillsReferencedNames })` 只拼提示词，快照只剩 getNow / getFiletree；TaskRunContext 删除，BuiltinToolSubagentContext 只剩 parentSessionId；task 工具改 `modelManager.queryBySession(ctx.session)`；循环在 for step 之前解析一次，失败发 FAILED 交回不判停；三读口 resolveDefinition → resolve → build。
+- 复核：core tsc 0、build 0、mobile tsc 0；相关测试 153 过 / 3 败（基线架构守卫）；branch 32 / tmp-rule 33 与 HEAD 相同。子代理自报的基线红（读口三件套、skills-tool-context-assembly、run-agent-turn、subagent-* 旧接口）未扩大修复。
+- 待用户定：`resolveDefinition` 放在工具管理器里是否合适；本轮是否提交。
+
+user:
+「resolve / resolveDefinition 这名字风格不对，query 就是 query」。
+
+assistant:
+- 改名：`TurnToolManager.resolve` → `queryTurnTools(session, definition)`，`resolveDefinition` → `queryDefinitionBySession(session)`；读口与循环里的局部量跟着改（`resolved` → `turnTools`、`turnToolsResolved` → `turnToolsQueried`），注释与测试标题同步。core tsc 0、build 0、mobile tsc 0，相关测试 39/39，branch 32 / tmp-rule 33。
+- 规矩记下：查询类方法一律 `query…` 命名（对齐 queryBySession / queryMergedById），不用 resolve。未提交。
+
+user:
+「先修越界，再干回调」，并对工具体系逐条点评：① `queryTurnTools` 不该把 skillsReferencedNames 和 tools 混出去，技能与工具解耦，循环自己查；② MCP 的 callTool / call 应直接返回 InFlightRequest；③ MCP 里「取消是控制流不是失败」却包成 TOOL_CANCELLED 错误码，控制流恶心；④ 注册表的「重名只注册第一个」告警没必要（server 内、server 间都不允许重名）；⑤ `websiteService` 别忘；⑥ `ToolDescriptionInput` 聚合参数不合理——工具描述要查什么自己查，给 session 就够，website / mcp 与会话 agent 无关；根子在 queryTurnTools 里替工具拼名字；⑦ `ToolRegistry.fillBuiltins` 懒加载私有方法应改 static / bootstrap；⑧ 描述应统一成函数，不要 `typeof description === "string"` 分叉。
+
+assistant:
+- 越层纠正完成（未提交）：实际是 **8 处 / 7 个文件**（之前漏了 run-compaction.manager 用 `CoreContainer.get("messageRuntimeService")`，搜索只匹配了小写 container.get）。全部换到底层行：website-tool / turn-tool → websiteManager；skill-tool → skillManager（已有同 getter，去重）；subagent-session → sessionManager.createSubSession，并在管理器里补发 EVENT_SESSION_CREATE（服务层原本发、手机端会话列表刷新靠它）；subagent-tool → sessionManager / messageManager；run-compaction → messageManager（结构满足 RunCompactionMessages）；skill.manager.exportZip → 新增 VfsExportManager.exportZip（exportZipInner 从 vfs-io.service 搬入），开始 / 结束事件由 SkillManager 自己发；vfs-io.service.exportZip 改为 transfer 包着管理器的 exportZip，ZipBuild 导入删除。
+- 基线：tmp-rule 加键 `skill.manager.ts#exportZip`（发布点从服务层搬进管理器）；branch 32 / tmp-rule 33 与 HEAD 相同。
+- 测试：run-compaction 的替身从服务行改登记 messageManager 行（7/7）；agent/chat/tool/compaction/architecture 合计 554 过 / 48 败，败的都是基线死测试（如 agent-tool-policy 两个文件 import 的 register-builtin-tools.manager.js 在 HEAD 之前就删了）。
+- 用户的 8 条点评均成立，尚未动；与「回调改迭代器」是同一条原则（取消是控制流、查询自己查自己要的）。建议作为工具体系一轮，排在进行中的回调改造之前或并行。
+
+
+user:
+继续做吧（工具体系一轮：用户此前 8 条点评——技能与工具解耦、工具描述不该由 queryTurnTools 拼聚合入参而应各工具按 session 自查、注册表内置登记该走 bootstrap/构造、删 MCP 重名告警、MCP callTool 返回 InFlightRequest、取消是控制流不是错误码；顺序：先修越层，再工具体系，再回调改迭代器）。
+
+assistant:
+做完工具体系一轮（未提交），按点评逐条落地：
+
+- **描述统一成按会话求值的异步函数**：`ToolDefinition.description: (session) => Promise<string>`，另有可选 `available?: (session) => Promise<boolean>`。`ToolDescriptionInput` 聚合入参整个删除。skill 描述自己 `skillManager.queryValidSkillByProjectId(session.projectId)`；task 描述自己 `agentManager.queryMergedByProjectId`（排除 primary 与 `agent.id === session.agentId`）；website 描述自己查站点，`available` 判「有可运行站点」（站点读失败不摘工具、描述降级空清单，保持旧行为）；mcp 适配器描述 `async () => 前缀 + 条目描述`。
+- **queryTurnTools 只回工具**：签名 `queryTurnTools(session, definition): Promise<Result<readonly TurnTool[], AppError>>`，不再查 agent / 技能 / 站点、不再求描述；website 摘除改走通用的 `available` 钩子。
+- **技能引用集合归提示词侧**：它是拼提示词时扫历史得出的「可见窗口里已 `$` 引用的技能名」，skill 工具运行时读它决定返回短提示。原来由 queryTurnTools 建集合、循环抱着传给 build、再经 ctx 塞给 skill 工具。现在 `PromptInputManager` 用 `WeakMap<Session, Set<string>>` 按会话记，运行侧（给了步序号）每步回填、读口不碰；公开 `queryReferencedSkillNames(session)` 给 skill 工具按会话取。`build` 选项只剩 `{ definition, tools }`，`BuiltinToolSkillsContext` 删除，`SkillToolContext = ToolRunScope`。
+- **描述求值挪到回合快照**：`TurnSnapshot` 多一项 `getTools`（与 getNow / getFiletree 同一个懒取模式，整回合求一次）；`PromptInputSource.getTools(): Promise<readonly LlmToolDefinition[]>`，builder 不再自己 map 描述。
+- **注册表改构造期登记**：`ToolRegistry` 删 `fillBuiltins` 懒加载；`constructor(builtins: readonly RegisteredTool[] = [])`，静态 `ToolRegistry.builtins()` 从 CoreContainer 取十个内置工具实体，core-rows 行写 `new ToolRegistry(ToolRegistry.builtins())`；测试 `new ToolRegistry()` 不带内置。删 `get/list/getByNames` 里的懒加载调用与「同名只登记第一个」告警。
+- **MCP**：`McpManager.callTool(serverId, toolName, args)` 返回 `InFlightRequest<Result<unknown, McpFailure>>`（内部 AbortController；`abort()` 按下在途协议请求，取消落 `Cancelled("user-stop")`，协议失败仍包在 Completed 的 Result 错误侧；404 重发前判停）。`McpToolAdapter.run` 直接转发它：`abort: () => request.abort()`，完成分支经 `renderResult`（原 `call` 改名，只做结果整理）；取消分支原样向上交还，`TOOL_CANCELLED` 错误码在这条链上不再产生。同名条目后者覆盖前者（与表内其它同名覆盖一致），返回名用 Set 去重。
+- 验证：核心包类型 0 错误、构建成功、手机端类型 0 错误；throw-audit PASS；branch 33 / tmp-rule 32（HEAD 32 / 33，差异逐条核过：branch 多的 1 处是 mcp-tool-adapter 原有的 `!called.ok` 守卫（基线里本就没登记，函数改名后计数变了），tmp-rule 少的 1 处是删掉的带日期旧注释）；风格检查剩 2 条 INLINE_CANDIDATE 均为假阳性（`TurnToolManager.agentManager` getter 规矩写法、`WebsiteTool.queryRunnableSites` 两处引用）。用 HEAD 临时工作树对照：受影响范围 668 条，**只在工作区失败的用例 0 条**，通过数 571 对基线 555。
+- 测试改动：`turn-tool-manager.test.ts` 按新形状重写（5 条）；`builtin-tools.test.ts` 描述改异步、MCP 同名覆盖语义改断言；`prompt-input` / `agent-prompt-layout-no-switches` / `prompt-usage` / `session-usage` 四个文件去掉 skillsReferencedNames；新增 `test/mcp/mcp-call-in-flight.test.ts`（3 条：完成分支、在途时按下落取消且协议被停、发起后立刻按下不发协议请求）。
+- 死测试（基线就红，未扩大）：`tool-schema-descriptions` / `builtin-tools-from-registry` / `agent-tool-policy*` / `skills-tool-context-assembly` / `skill-tool` / `subagent-*` / `curl-tool` / `vfs-tools*` / `tool-runner-parallel` / `mcp/tools-registration` / `model-render-mcp-tool-result` / `model-request-tools-stream` / `agent-access-control` / `tool-registry`（注册的是旧形态 `{ name, ... }`）。
+- 过程教训：Windows 上 run-tests.mjs 多目标里有一个路径不存在就整批不跑；对照基线时新增的测试文件不能出现在基线那侧的目标里；freshCore 会清行缓存，测试假件要在它之后 registerInternalRow。
+- 下一步：回调改迭代器（chat / streamChat 拆开、流式返回可迭代的 InFlightRequest、删 CHAT:END；Hermes v1 真机已实测可行）。
+
+user:
+删（服务器编号拼前缀时多余的字符归一）。此前人家核实：MCP_ID_PATTERN = /^[A-Za-z0-9]+(_[A-Za-z0-9]+)*$/ 在创建时拦掉一切会被归一改动的字符，手机端表单同一个式子；工具名来自远端、存时不校验，归一只对工具名保留。
+
+assistant:
+- `McpToolSlug.toolName` 里 `serverId.replace(SLUG_CHARSET_PATTERN, "_")` 删除，前缀直接拼；工具名归一保留。`model-slugify-mcp-tool-name.test.ts` 两处用例改成合法编号（`big_server_v2` / `big_server`），中文用例改断言 `/^mcp__srv_+$/`。相关 37 条测试全过，类型 0 错误、构建成功、门禁同前（branch 33 / tmp-rule 32 / throw-audit PASS）。
+- **事故与修复（重要教训）**：收尾删 HEAD 对照工作树（D:\Dev\Js\nm-base-wt，内含三个指向本仓库 node_modules 的目录联接 junction）时，联接没拆干净，随后的 `rm -rf` 顺着联接删掉了本仓库 `node_modules/.bin`（270 个命令行入口）和 `apps/mobile/node_modules` 全部内容，`nm-style` / `tsc` 等命令瞬间找不到。用 `npm install --no-audit --no-fund` 修复：lockfile 与 package.json 零变化，`.bin` 270 个、mobile 20 个恢复，核心包类型 0 / 构建 0、手机端类型 0、风格检查与三道门禁、相关测试 37/37 均与事故前一致（npm 顺带清掉了 371 个不在 lockfile 里的残留包）。
+- 规矩（以后照做）：**Windows 上含 junction / 符号链接的临时目录，绝不用 `rm -rf`**。先用 `cmd /c rmdir <联接>`（不带 /s，只摘联接）逐个摘掉并 `ls` 确认摘干净，再用 `git worktree remove`；或者对照工作树干脆不建联接，直接用 `git stash` / 在同一目录跑基线。另：全局 `nm-style` 是指向已不存在的 `D:\worktree\error-channel-slim` 的旧联接，项目实际用的是 workspace 里的 `tools/nm-style`（`node_modules/.bin/nm-style`），别依赖全局那个。
+
+user:
+（贴 SubagentSession 整个类）就这么点代码，而且就一处使用，直接内联，并优化事件——发两个事件干啥？
+
+assistant:
+- 两个事件是给两个消费者的：`EVENT_SESSION_CREATE` 给手机端通用的「会话列表变了」通知器；`EVENT_SUBAGENT_CHILD_SESSION_CREATED` 给流式单元管理器按 parentSessionId 往父单元挂子任务卡。是同一个事实拆成两条，各带一半信息。
+- 改成一条：删 `EVENT_SUBAGENT_CHILD_SESSION_CREATED` 与其载荷；`SessionCreatePayload` 从 `SessionRef` 别名改成接口，带可选 `parentSessionId`、`title`（task 派生的子会话带，手动建的不带）。
+- `SubagentSession` 管理器整个删除（行 `subagentSession` 从 core-rows / core-set.port 摘掉）：task 工具里直接 `sessionManager.createSubSession` + 发一条 `EVENT_SESSION_CREATE`（`sessionId`、`projectId`、`parentSessionId`、`title`）。手机端 `session-stream-unit-manager.service.ts` 改订阅 `EVENT_SESSION_CREATE`，带 `parentSessionId` 与 `title` 才登记卡片；四个手机端测试的发布改成新事件与新字段；`public-model-events-allowlist.json` 去掉旧事件名。
+- 验证：核心包类型 0、构建成功、手机端类型 0、该文件 eslint 0 error；events 导出快照通过；`public-subpath-allowlist` 里 model/agent、model/chat 两个快照的红是基线的（`PreludeCancelledRunResult` 早已不导出）；tmp-rule 从 32 降到 30（随文件消失的三条发现）；branch 33、throw-audit、namespace 同前。手机端四个改动的测试文件仍因基线的旧 API / core-shim 问题跑不起来，行为没能在测试里验证，只做了类型和 lint。
+
+user:
+（贴六段代码逐条点评）① skill 可用清单改成表格；② MCP 结果格式化对 agent 没区别，移除（overflowSink 留）；③ `this.container.get("mcpProtocolRepository")` 要 getter 风格；④ callTool 里 `invoke` 闭包 + 自建 AbortController 恶心，应直接透传下层的在途请求；⑤ `available` 钩子冗余（摘掉了 description 还会处理）；⑥ `Tool<Input = unknown, …>` 为何都是 unknown、ctx 为何不是 class、allowedPaths 工具自己能算不该传、task 的 parentSessionId 就是会话自己。
+
+assistant:
+逐条落地（未提交）：
+- ① skill 描述：可用技能渲染成 `| skill name | skill description |` 两列表格，单元格里的 `|` 与换行转义；展示名与 name 不同时写成 `name（展示名）`。
+- ② MCP 适配器：删 `Json.prettyJson(rendered, 300)`（JSON 美化）与 `TOOL_RESULT_LINE_WIDTH`；内容抽取（`McpToolResultRenderer`：content 数组 → 文本，image/resource 降级占位）、`isError` → TOOL_FAILED、超长走 overflowSink 都保留。`renderResult` 方法随后内联进 run 的结果回调（工具对象是字面量放不下方法，回调里收口）。
+- ③ `McpManager.mcpProtocolRepository` 改成私有取值属性。
+- ④ `callTool` 不再自建 AbortController / signal / addEventListener / `invoke` 闭包：用 `current` 握住当前这一次协议请求、`aborted` 记「按下过」，`abort: () => { aborted = true; current?.abort(); }`；两次尝试（首发与 404 重发）各五行直写；创建请求后若已按下立刻按下它。结果形态不变（完成 / 协议失败包在 Completed 的 Result 里，取消落 Cancelled）。测试 `mcp-call-in-flight` 第 3 条断言改成「协议请求一创建就被按下」（aborted 计数 1）。
+- ⑤ `ToolDefinition.available` 删除；website 不再按站点摘除，没有站点由它自己的描述说明。`queryTurnTools` 少一个分支。
+- ⑥ `ToolRunScope` 改成类：`constructor(readonly session: Session)` + 按会话算的 `allowedPaths` getter（`VfsRoots.sessionAllowedPaths(projectId, parentSessionId ?? id)`）。`VfsToolContext`、`BuiltinToolSubagentContext`、`TaskToolContext` 删除，六个文件工具与 task 工具的上下文类型统一是 `ToolRunScope`；task 的父会话 id 直接 `ctx.session.id`；`ToolWiring.requireContext(ctx.subagent…)` 一段删除；`queryTurnTools` 里 `const ctx = new ToolRunScope(session)`。`Tool` 的三个泛型去掉 `unknown` 默认值（没人裸用，编译零改动）。界面编辑通道「allowedPaths 不传 = 不限」的旧说法：全仓没有这样的生产调用方，工具只经智能体链路装配。
+- 验证：核心包类型 0、构建成功、手机端类型 0；风格检查剩 2 条假阳性；branch 33 / tmp-rule 30 / throw-audit PASS / namespace PASS。受影响范围 725 条测试：625 过（= 上一轮 571 + 导出快照 54），100 败全是基线死测试（含 `tool-runner-abort`、`tool-runner-path-policy`：注册的是 `{ name }` 旧形态、调的 `ToolPathPolicy.readAllowedPaths` 早已不存在）。测试夹具 `mountToolRegistry` 改成带内置工具挂表（原来靠懒加载）。
+
+user:
+`...(declared.outputSchema != null ? { outputSchema: declared.outputSchema } : {})` 是干嘛的、有必要吗？→ 没必要就清理，类似的也清理。另外 `TurnTool` 接口改成 class，构造函数不能是对象袋（位置参数）。
+
+assistant:
+- 那个写法只是「有才带键」；全链只有 tool-runner 读 `tool.outputSchema != null`，仓库没开 `exactOptionalPropertyTypes`，直接写等价。
+- `TurnTool` 改成类：`constructor(readonly name, readonly description: (session) => Promise<string>, readonly inputSchema, readonly outputSchema: ToolSchema | undefined, readonly run: (input) => InFlightRequest<...>)`，五个位置参数；`queryTurnTools` 里 `tools.push(new TurnTool(...))`，那一行的展开随之消失。`test/tool/tool-runner.test.ts` 仍按旧的对象字面量造工具（description 还是字符串），基线就死，未动。
+- 核心包里这类「条件展开」约 110 处，**只清了内部管理层里读方按 `!= null` / `=== undefined` 判断的 5 处**：agent-turn 的 `completeChanges`（usage / extra）、website-api-key 的 `config`（apiKeyHeader / oauth）、read-tool 输出（lastLineTruncated 用 `? true : undefined`、nextOffset）、fs-command 输出（omitted）。**有意保留的**：错误参数对象（`AppError` 把 params 整个挂到 `details` 并转成 messageParams，键在不在会体现在日志 / 线上载荷里）、三家协议请求体与各种 schema 解码结果（线上格式、测试 deepEqual 逐字节比）、`{ ...current, ...(cond ? {k: v} : {})` 这种「条件覆盖」（改成 undefined 会把已有值冲掉）、curl 的 fetch 入参、api/model 层的视图对象。
+- 验证：核心包类型 0、构建成功、手机端类型 0；受影响范围 725 条 625 过（与上一轮相同）、run-compaction 7/7；风格检查剩 2 条假阳性；branch 33 / tmp-rule 30。
+
+## 第 22 轮（2026-01-03）管理器里写在方法体内的容器取值全部收成私有取值属性
+
+- 负责人指出越层纠正那一轮有几处是直接 `await this.container.get("...")` 写在方法体里，要求同类全修。
+- 做法与边界：类形式的管理器里，方法体内的 `container.get(...)` / `CoreContainer.get(...)` 一律换成私有取值属性（13 个文件、20 个新增取值属性，注释与既有的一致）；对象字面量形式的 helper 模块（`SessionPromptCaches`、`FileCache`、`WorkplaceDisplayAssembler`）在对象上加 `get` 取值属性。
+- 有意不动的三处，因为 `this` 不是管理器实例：`ToolRegistry.builtins()` 是静态方法；`prompt-preview.manager.ts:68` 在 `PreviewThinkingContext` 的回调里；`render-prompt.manager.ts:150` 在独立函数里。这三处保留 `CoreContainer.get(...)`。`load-or-fill-file-cache.manager.ts` 第 88 行在自由函数里，同理保留。
+- 教训：批量替换要先看每处的 `this` 指向谁；类型检查 25 个错误全部由此而来，逐处还原后归零。
+- 验证：核心包类型 0、构建成功、手机端类型 0；725 条 625 过（与上一轮相同）；第二批 76 条 73 过，3 败为基线死测试（`skills-index-prefix` 缺导出、`skill-tool` 两个文件 import 已删文件）；风格检查 hygiene 2 条为假阳性；branch 33 / tmp-rule 30。
+
+## 第 23 轮（2026-01-03）queryDefinitionBySession 搬到 AgentManager
+
+- 负责人问「按会话解析智能体定义」为什么在 `TurnToolManager`。不在工具的事，搬进 `AgentManager`，放在 `queryMergedById` 后面；`TurnToolManager` 不再依赖 `agentManager`。
+- 三个读口（预览、token 占用、会话用量）改成 `this.agentManager.queryDefinitionBySession(...)`，各补一个 `agentManager` 取值属性；`prompt-preview` 文件头的链路说明同步。
+- 教训：这次又用脚本切代码，方法体里内层的 `}` 被当成方法结尾，把 `queryMergedById` 劈成两半，靠类型检查发现后用编辑工具修回。以后搬方法一律用编辑工具，不写脚本。
+- 验证：核心包类型 0、构建成功、手机端类型 0；同一范围 725 条 625 过（与上一轮相同）；`turn-tool-manager` 测试 5/5（两条断言改从 `agentManager` 取）；branch 33 / tmp-rule 30。
