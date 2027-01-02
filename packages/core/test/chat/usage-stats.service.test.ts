@@ -1629,7 +1629,7 @@ describe("usage stats service 会话维度详情（T-MD1/T-MD2，metric-detail-s
         assert.equal(Number(row.duration_ms), 900);
         assert.equal(Number(row.created_at_ms), appended.createdAtMs);
 
-        // chat_message 统计列照写不停写（上下文占用 chip / session_run_state 链依赖）。
+        // chat_message 统计列照写不停写（上下文占用 chip / 会话运行状态链依赖）。
         const msgRow = await ctx.conn.query<{ prompt_tokens: number }>(
             `SELECT prompt_tokens FROM chat_message WHERE id = ?`,
             [appended.id]

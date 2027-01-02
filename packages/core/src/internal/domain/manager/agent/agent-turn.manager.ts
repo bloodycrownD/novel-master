@@ -2,10 +2,11 @@
  * 一轮聊天运行的完整链路：用户消息落库 → 前奏（解析智能体与模型、三道停止检查点）→ 运行器 → 失败收口，
  * 外加子代理运行的派生（task 工具经接线回调进来）。
  *
- * 服务层的 AgentTurnService 只把三端的发送选项原样交给本管理器；运行生命周期的受理门禁、状态机、写通、
- * 水合不在这里，住 run 单元管理器（sessionRunUnitManager）。
+ * 服务层的 AgentTurnService 只把三端的发送选项原样交给本管理器。受理门禁、起跑/收尾的
+ * 运行状态与写通也住这里的单张登记表：每个会话一个条目，条目里带在途请求句柄与运行状态
+ * 快照（子运行只登记在途请求、状态为空，不写持久层）。状态落盘走会话仓储的 `run_state` 列。
  *
- * 实例状态只有一张在途运行表（会话 id → 在途请求）：读写它的方法都从非事务实例进入，不进事务范围名单。
+ * 实例状态只有一张在途运行表（会话 id → 条目）：读写它的方法都从非事务实例进入，不进事务范围名单。
  *
  * @module internal/domain/manager/agent/agent-turn
  */
@@ -21,16 +22,39 @@ import type {CoreMessageKey} from "@/api/common/i18n/keys.js";
 import {Result} from "@/api/common/errors/result.js";
 import {TextBlocks} from "@/api/model/message/text-blocks.js";
 import {NovelMasterChatMessage} from "@/api/model/message/message.js";
-import {PreludeRunFinishedEvent, TurnRunFailedEvent} from "@/api/model/events/event-types.js";
+import {
+    EVENT_AGENT_RUN_FAILED,
+    EVENT_AGENT_RUN_FINISHED,
+    EVENT_AGENT_RUN_STARTED,
+    EVENT_AGENT_STEP_COMMITTED,
+    EVENT_AGENT_STREAM_TEXT_DELTA,
+    EVENT_AGENT_STREAM_THINKING_DELTA,
+    EVENT_AGENT_STREAM_USAGE,
+    PreludeRunFinishedEvent,
+    TurnRunFailedEvent,
+} from "@/api/model/events/event-types.js";
+import type {
+    AgentRunStartedPayload,
+    AgentStepCommittedPayload,
+    AgentStreamTextDeltaPayload,
+    AgentStreamThinkingDeltaPayload,
+    AgentStreamUsagePayload,
+} from "@/api/model/events/event-types.js";
 import type {AgentRunResult} from "@/api/model/agent/agent-run-result.js";
-import {EVENT_AGENT_RUN_FAILED, EVENT_AGENT_RUN_FINISHED} from "@/api/model/events/event-types.js";
 import {AnnotateDraft} from "@/api/model/chat/annotate-draft.schema.js";
 import {ChatAgentSession} from "@/internal/domain/manager/agent/chat-agent-session.manager.js";
 import {DEFAULT_AGENT_MAX_STEPS} from "@/internal/domain/model/agent/agent-run-max-steps.js";
 import type {UserInput} from "@/api/model/agent/user-input.js";
 import type {RefAttachment} from "@/api/model/message/message-attachment.schema.js";
 import {LogFactory} from "@/api/common/log/log-factory.js";
+import type {EventSubscription} from "@/api/model/events/event-subscription.js";
 import {BaseManager} from "@/internal/domain/manager/common/base.manager.js";
+import {IncrementalTokenCounter} from "@/api/common/tokenizer/incremental-token-counter.js";
+import {TokenFeatureBuckets} from "@/api/common/token-estimate/token-feature-buckets.js";
+import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from "@/api/model/tokenizer/incremental-token-counter.js";
+import {StreamTokenAnchor} from "@/api/model/chat/stream-token-anchor.js";
+import type {SessionRunState} from "@/api/model/session-run-state/session-run-state.js";
+import {RunStateWritethroughCoalescer, type RunStateWritethroughCoalescer as RunStateWritethroughCoalescerContract} from "@/internal/domain/component/session-run-state/run-state-writethrough.coalescer.js";
 
 const log = LogFactory.create("agent.turn");
 
@@ -50,6 +74,42 @@ interface RunChildAgentArgs {
     readonly agentId: string;
     readonly childSessionId: string;
     readonly opts: RunChildAgentOptions;
+}
+
+/** 在途运行登记表条目：请求句柄 + 运行状态快照（子运行 state 为 null）。 */
+type ActiveRunEntry = {
+    readonly request: InFlightRequest<AgentRunResult>;
+    state: SessionRunState | null;
+};
+
+/** 主 run 的状态跟踪工作区（仅存活在一次 run 内：写通合并器 + 两条尾窗 token 估算器 + usage 基线）。 */
+type ActiveRunMetricsTracker = {
+    readonly coalescer: RunStateWritethroughCoalescerContract;
+    readonly textCounter: IncrementalTokenCounterContract;
+    readonly thinkingCounter: IncrementalTokenCounterContract;
+    baseTokens: number;
+};
+
+/** 把当前 run 的正文/思考增量并入条目状态并返回是否生效（非 running / runId 不符 / 空文本都拒绝）。 */
+function ingestRunDelta(entry: ActiveRunEntry, tracker: ActiveRunMetricsTracker, runId: string, text: string, kind: "text" | "thinking"): boolean {
+    const state = entry.state;
+    if (state == null || state.status !== "running" || state.runId !== runId || text.length === 0) {
+        return false;
+    }
+    if (kind === "text") {
+        tracker.textCounter.push(text);
+    } else {
+        tracker.thinkingCounter.push(text);
+    }
+    const increment = tracker.textCounter.tokens + tracker.thinkingCounter.tokens;
+    entry.state = {
+        ...state,
+        textChars: kind === "text" ? state.textChars + text.length : state.textChars,
+        thinkingChars: kind === "thinking" ? state.thinkingChars + text.length : state.thinkingChars,
+        completionTokens: StreamTokenAnchor.composeTokens(tracker.baseTokens, increment),
+        updatedAtMs: Date.now(),
+    };
+    return true;
 }
 
 /** 0-based 字符偏移 → 1-based 行号；用于批注行号补算。 */
@@ -92,9 +152,9 @@ export class AgentTurnManager extends BaseManager {
 
     // —— 依赖取值属性：条目与行在用的时候才经容器取 ——
     private get sessionRepository() { return this.container.get("sessionRepository"); }
+    private get messageManager() { return this.container.get("messageManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get sessionRuntimeService() { return this.container.get("sessionRuntimeService"); }
-    private get messageRuntimeService() { return this.container.get("messageRuntimeService"); }
+    private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get messageCheckpointManager(): { capture(sessionId: string, projectId: string, messageId: string): Promise<Result<void, AppError>> } { return this.container.get("messageCheckpointManager"); }
     private get eventBus() { return this.container.get("eventBus"); }
@@ -106,20 +166,23 @@ export class AgentTurnManager extends BaseManager {
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get agentResolveManager() { return this.container.get("agentResolveManager"); }
     private get agentRunner() { return this.container.get("agentRunner"); }
-    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get sessionRunUnitManager() { return this.container.get("sessionRunUnitManager"); }
+    /** 在途运行登记表条目：句柄 + 运行状态快照（子运行状态为空，不写持久层）。 */
+    private readonly activeRuns = new Map<string, ActiveRunEntry>();
 
-    /** 在途运行本身，按会话 id 记；主运行与子运行记在同一张表上。没发起这个运行的一方按 id 取到它再按停。 */
-    private readonly activeRuns = new Map<string, InFlightRequest<AgentRunResult>>();
+    /** 受理门禁只看登记表：该会话有在途条目就拒绝。 */
+    // nm-style: keep-public — 负责人拍板的口径契约：登记表唯一真相的受理门禁 canAcceptRun(id) === !activeRuns.has(id)；手机端按同一判据（queryRun(id) == null）受理，方法保留供语义断言与后续调用方。
+    canAcceptRun(sessionId: string): boolean {
+        return !this.activeRuns.has(sessionId);
+    }
 
     /** 查询该会话登记着的在途运行，没有就交回 null：「在不在途」由调用方自己判，要等结果的从这里拿 `result`。 */
     queryRun(sessionId: string): InFlightRequest<AgentRunResult> | null {
-        return this.activeRuns.get(sessionId) ?? null;
+        return this.activeRuns.get(sessionId)?.request ?? null;
     }
 
     /** 中断该会话的在途运行：按下它的停止按钮，运行在下一个检查点自己停下；未登记时什么都不做。 */
     cancelRun(sessionId: string): void {
-        this.activeRuns.get(sessionId)?.abort();
+        this.activeRuns.get(sessionId)?.request.abort();
     }
 
     // nm-style: keep-public — task 接线闭包握住的子运行在途请求：承载登记 / 反注册生命周期（try / finally）与一百多行前奏，内联会把闭包撑成两百行。
@@ -128,6 +191,7 @@ export class AgentTurnManager extends BaseManager {
         const controller = new AbortController();
         // 占位排在任何慢操作之前：同一子会话同一时刻只允许一条在途运行；派发期间的按停（父运行级联、子会话屏幕的停止）不会丢。
         const busy = this.activeRuns.has(childSessionId);
+        let entry: ActiveRunEntry;
         const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {
                 const foundChild = await this.sessionRepository.queryById(childSessionId, { deleted: false });
@@ -167,8 +231,9 @@ export class AgentTurnManager extends BaseManager {
 
                     // 消息落库按子会话行解析模型，行上没有智能体会报未配置；建子会话时只落了会话行。
                     // 绑的是 task 点名的智能体（文件 id）和 resolveChildModelId 算出的模型；续用时同一子会话以这次为准。
-                    const bound = await this.sessionRuntimeService.updateByParams({ id: childSessionId, agentId, modelId: opts.savedModelId });
+                    const bound = await this.sessionRepository.updateById(childSessionId, { agentId, modelId: opts.savedModelId, updatedAtMs: Date.now() }, { deleted: false });
                     if (!bound.ok) return new Failed(bound.error);
+                    if (!bound.value) return new Failed(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${childSessionId}`, kind: "session", id: childSessionId }));
 
                     // 子检查点②：`sessions.updateByParams` 之后、`session.append(prompt)` 之前。
                     // 与①同款：命中即发 FINISHED('') 再返回合成 cancelled；此时子会话里连 task prompt 都还没写。
@@ -257,8 +322,9 @@ export class AgentTurnManager extends BaseManager {
             }),
             abort: () => controller.abort(),
         };
+        entry = {request, state: null};
         if (!busy) {
-            this.activeRuns.set(childSessionId, request);
+            this.activeRuns.set(childSessionId, entry);
         }
         return request;
     }
@@ -266,30 +332,52 @@ export class AgentTurnManager extends BaseManager {
     /** 发起一轮运行，交回在途请求：结果在检查点或运行器停下时落定——跑完是 Completed、按停是 Cancelled("user-stop")、已知失败是 Failed；`abort()` 按下这一轮的停止信号。 */
     submitRun(sessionId: string, input: UserInput): InFlightRequest<AgentRunResult> {
         const controller = new AbortController();
+        const startedAtMs = Date.now();
+        const startedState: SessionRunState = {status: "starting", runId: "", startedAtMs, textChars: 0, thinkingChars: 0, completionTokens: 0, tokenSource: "heuristic", updatedAtMs: startedAtMs};
+        let entry: ActiveRunEntry;
         const request: InFlightRequest<AgentRunResult> = {
             result: Promise.resolve().then(async () => {
                 try {
-                    return await this.runTurn(sessionId, input, controller.signal);
+                    return await this.runTurn(sessionId, input, controller.signal, entry);
                 } finally {
+                    const current = entry.state;
+                    if (current != null) {
+                        const settled: SessionRunState = {...current, status: "settled", updatedAtMs: Date.now()};
+                        entry.state = settled;
+                        this.persistRunState(sessionId, settled);
+                    }
                     this.activeRuns.delete(sessionId);
                 }
             }),
             abort: () => controller.abort(),
         };
-        // 登记排在任何慢操作之前：发送期间的停止不会丢。
-        this.activeRuns.set(sessionId, request);
+        entry = {request, state: startedState};
+        // 登记排在任何慢操作之前：发送期间的停止与 reload 水合门禁都看这张表。
+        this.activeRuns.set(sessionId, entry);
+        this.persistRunState(sessionId, startedState);
         return request;
     }
 
-    private async runTurn(sessionId: string, input: UserInput, signal: AbortSignal): Promise<Outcome<AgentRunResult>> {
+    /** 一次性覆盖写会话行 run_state（fire-and-forget，失败吞错留日志）。 */
+    private persistRunState(sessionId: string, state: SessionRunState): void {
+        void this.persistRunStateAndWait(sessionId, state).catch(error => log.error("run state write failed", {sessionId, error}));
+    }
+
+    private async persistRunStateAndWait(sessionId: string, state: SessionRunState): Promise<void> {
+        const saved = await this.sessionRepository.updateById(sessionId, {runState: state}, {deleted: false});
+        if (!saved.ok) {
+            log.error("run state write failed", {sessionId, error: saved.error});
+        }
+    }
+
+    // nm-style: keep-public — 回合运行正文三百余行（含前奏检查点、任务接线、事件订阅与统一失败收尾），独立成方法才可读；内联会把提交闭包撑爆。
+    private async runTurn(sessionId: string, input: UserInput, signal: AbortSignal, entry: ActiveRunEntry): Promise<Outcome<AgentRunResult>> {
         const found = await this.sessionRepository.queryById(sessionId, { deleted: false });
         const foundSession = found.ensure((row) => row != null, new AppError("CHAT_NOT_FOUND", { detail: `session not found: sessionId`, kind: "session", id: sessionId }));
         if (!foundSession.ok) {
             return new Failed(foundSession.error);
         }
         const session = foundSession.value;
-        this.sessionRunUnitManager.recordStartingRunState(session);
-        /**
         /**
          * 本次 run 期间核心是否已发过带真实 runId 的终态事件（运行结束 / 运行失败）。
          * 这是失败收尾里「要不要补发一条运行失败」的唯一判据：没发过才补，发过的再补就是同一次失败两条。
@@ -393,7 +481,7 @@ export class AgentTurnManager extends BaseManager {
                 // 空输入只在前一条也是 user 时续跑，否则没有可续的内容。
                 // 只判末条角色：tail(1) 降序单行读（含 hidden，与全量末条同义）。不用全量
                 // 全表读——含 hidden 整表解压，压缩会话上秒级。
-                const tailRead = await this.messageRuntimeService.queryByParams({ sessionId: session.id, limit: 1, descending: true });
+                const tailRead = await this.messageManager.queryByParams({ sessionId: session.id, limit: 1, descending: true });
                 // p26 门⑦边界登记（总纲 §五例外 7a）：throw 喂本函数 catch 的统一收口漏斗
                 // （前奏期唯一终态事件出口）——直接改 return Result.err 会跳过 catch 的
                 // FAILED('') 补发，双端 composer 解锁链断；走漏斗才保终态事件语义。
@@ -470,7 +558,7 @@ export class AgentTurnManager extends BaseManager {
             // 附件非空时才 capture，普通纯文本 chat 路径无 baseline，undo_send 时 targetTree 空 → 删光工作区。
             if (hasInput) {
                 const userMessage = NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(trimmed)).attachments(mergedAttachments).build();
-                const appended = await this.messageRuntimeService.append(session.id, userMessage);
+                const appended = await this.messageManager.append(session.id, userMessage);
                 if (!appended.ok) {
                     return finishTurnFailure(appended.error);
                 }
@@ -480,7 +568,7 @@ export class AgentTurnManager extends BaseManager {
                 // 删失败只告警、仍上报原始失败。
                 const captured = await this.messageCheckpointManager.capture(session.id, session.projectId, checkpointAnchorMessageId).catch((error: unknown) => Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {}, { cause: error })));
                 if (!captured.ok) {
-                    const removed = await this.messageRuntimeService.delete(checkpointAnchorMessageId).catch((error: unknown) => Result.err(error));
+                    const removed = await this.messageManager.delete(checkpointAnchorMessageId).catch((error: unknown) => Result.err(error));
                     if (!removed.ok) {
                         log.warn("baseline checkpoint 失败后删除刚追加的 user 消息也失败（会话里留下一条无回滚点的消息）", { sessionId: session.id, messageId: checkpointAnchorMessageId, error: removed.error });
                     }
@@ -535,12 +623,66 @@ export class AgentTurnManager extends BaseManager {
 
 
             const maxSteps = definition.runtime?.maxSteps ?? DEFAULT_AGENT_MAX_STEPS;
+            // 运行状态跟踪：模型权重解析（读不到回起点权重）后建两条尾窗估算器，订阅本会话的
+            // 生命周期/流式事件把指标与状态更新到登记表条目上，delta 经 250ms 写通合并器落库。
+            const rates = await this.tokenEstimatorStateManager.rates(savedModelId);
+            const encode = (text: string): number => TokenFeatureBuckets.estimateRaw(text, rates);
+            const tracker: ActiveRunMetricsTracker = {
+                coalescer: RunStateWritethroughCoalescer.create(state => this.persistRunStateAndWait(session.id, state)),
+                textCounter: IncrementalTokenCounter.create({encode}),
+                thinkingCounter: IncrementalTokenCounter.create({encode}),
+                baseTokens: 0,
+            };
+            const runStateSubscriptions: EventSubscription[] = [];
+            const appendLatest = (): void => {
+                if (entry.state != null) {
+                    tracker.coalescer.append(entry.state);
+                }
+            };
+            runStateSubscriptions.push(this.eventBus.subscribe(EVENT_AGENT_RUN_STARTED, (payload: AgentRunStartedPayload) => {
+                if (payload.sessionId !== session.id) return;
+                const state = entry.state;
+                if (state == null || state.status !== "starting") return;
+                const running: SessionRunState = {...state, status: "running", runId: payload.runId, updatedAtMs: Date.now()};
+                entry.state = running;
+                this.persistRunState(session.id, running);
+            }));
+            runStateSubscriptions.push(this.eventBus.subscribe(EVENT_AGENT_STREAM_TEXT_DELTA, (payload: AgentStreamTextDeltaPayload) => {
+                if (payload.sessionId !== session.id || !ingestRunDelta(entry, tracker, payload.runId, payload.text, "text")) return;
+                appendLatest();
+            }));
+            runStateSubscriptions.push(this.eventBus.subscribe(EVENT_AGENT_STREAM_THINKING_DELTA, (payload: AgentStreamThinkingDeltaPayload) => {
+                if (payload.sessionId !== session.id || !ingestRunDelta(entry, tracker, payload.runId, payload.text, "thinking")) return;
+                appendLatest();
+            }));
+            runStateSubscriptions.push(this.eventBus.subscribe(EVENT_AGENT_STREAM_USAGE, (payload: AgentStreamUsagePayload) => {
+                if (payload.sessionId !== session.id) return;
+                const state = entry.state;
+                if (state == null || state.status !== "running" || state.runId !== payload.runId || !Number.isFinite(payload.completionTokens) || payload.completionTokens < 0) return;
+                const increment = tracker.textCounter.tokens + tracker.thinkingCounter.tokens;
+                tracker.baseTokens = StreamTokenAnchor.reanchorBase(payload.completionTokens, increment);
+                entry.state = {...state, completionTokens: StreamTokenAnchor.composeTokens(payload.completionTokens, 0), tokenSource: "usage", updatedAtMs: Date.now()};
+                appendLatest();
+            }));
+            runStateSubscriptions.push(this.eventBus.subscribe(EVENT_AGENT_STEP_COMMITTED, (payload: AgentStepCommittedPayload) => {
+                if (payload.sessionId !== session.id) return;
+                const state = entry.state;
+                if (state == null || state.status !== "running" || state.runId !== payload.runId) return;
+                entry.state = {...state, updatedAtMs: Date.now()};
+                tracker.coalescer.append(entry.state);
+                tracker.coalescer.flush();
+            }));
             // 终态观测窗：只覆盖 runner.run 调用期间。装上之后 core 发出的任何本 session
             // 真实终态事件都会把 runnerEmittedTerminal 置真，catch 据此决定补不补
             // FAILED('')（细因见该变量的声明注释）。
             const offTerminalWatch = this.eventBus.subscribe(EVENT_AGENT_RUN_FINISHED, markRunnerTerminal);
             const offFailedWatch = this.eventBus.subscribe(EVENT_AGENT_RUN_FAILED, markRunnerTerminal);
             try {
+                // 读权重期间可能被按停：补一次前奏检查点②同款收口。
+                if (signal.aborted) {
+                    this.eventBus.publish(EVENT_AGENT_RUN_FINISHED, new PreludeRunFinishedEvent(session));
+                    return new Cancelled("user-stop");
+                }
                 const runInput = {
                     definition,
                     sessionId: session.id,
@@ -565,7 +707,12 @@ export class AgentTurnManager extends BaseManager {
                 if (runResult.value.stop === "cancelled") return new Cancelled("user-stop");
                 return new Completed(runResult.value);
             } finally {
-                // 同步分发下这里退订不会漏事件；退订后 runnerEmittedTerminal 冻结为本 run 的事实。
+                // 退订运行状态跟踪与终态观测；合并器 dispose 丢弃在途 pending，settle 由外层收口
+                // （避免旧 running 快照的定时器覆盖 settled 状态）。同步分发下这里退订不会漏事件。
+                for (const subscription of runStateSubscriptions) {
+                    subscription.unsubscribe();
+                }
+                tracker.coalescer.dispose();
                 offTerminalWatch.unsubscribe();
                 offFailedWatch.unsubscribe();
             }

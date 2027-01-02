@@ -18,7 +18,6 @@ import { ChatSessionSql } from "@/internal/generated/sql/chat/chat_session.mappe
 import { ChatMessageSql } from "@/internal/generated/sql/message/chat_message.mapper.generated.js";
 import { SessionKkvSql } from "@/internal/generated/sql/session-kkv/session_kkv.mapper.generated.js";
 import { FileCacheSql } from "@/internal/generated/sql/session-kkv/file_cache.mapper.generated.js";
-import { SessionRunStateSql } from "@/internal/generated/sql/session-run-state/session_run_state.mapper.generated.js";
 import { VfsEntrySql } from "@/internal/generated/sql/vfs/vfs_entry.mapper.generated.js";
 import { VfsRevisionSql } from "@/internal/generated/sql/vfs/vfs_revision.mapper.generated.js";
 import { VfsContentStoreSql } from "@/internal/generated/sql/vfs/vfs_content_store.mapper.generated.js";
@@ -54,7 +53,6 @@ export const ChatSessionDropCopyColumnsV1: SchemaMigration = {
                 await tdbcTemplate.execute(ChatMessageSql.deleteByParams, { sessionId: session.id });
                 await tdbcTemplate.execute(SessionKkvSql.deleteBySession, { sessionId: session.id });
                 await tdbcTemplate.execute(FileCacheSql.deleteEntriesBySession, { sessionId: session.id });
-                await tdbcTemplate.execute(SessionRunStateSql.deleteBySession, { sessionId: session.id });
                 // 先删条目再删版本：版本删除触发器据此把无 entry 引用且 ref_count 归零的 blob 一并回收。
                 await tdbcTemplate.execute(VfsEntrySql.deleteByParams, { rootPath: root, rangeEnd });
                 await tdbcTemplate.execute(VfsRevisionSql.deleteByParams, { rootPath: root, rangeEnd });

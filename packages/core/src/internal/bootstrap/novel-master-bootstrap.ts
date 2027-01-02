@@ -29,7 +29,6 @@ import {
     MCP_SCHEMA_STATEMENTS,
     PROVIDER_SCHEMA_STATEMENTS,
     SESSION_KKV_SCHEMA_STATEMENTS,
-    SESSION_RUN_STATE_SCHEMA_STATEMENTS,
     SECRET_SCHEMA_STATEMENTS,
     SMART_SORT_RULE_SCHEMA_STATEMENTS,
     USAGE_RECORD_SCHEMA_STATEMENTS,
@@ -78,6 +77,8 @@ const log = LogFactory.create("bootstrap");
  *   项目级智能体配置已下线，列里只是残留数据。
  * - chat_session 的 composer_draft_json 由 composer-draft-unify-v1 搬进 session kkv
  *   （composer/draft）后删除；输入框草稿与批注合并持久化，存草稿不再经过会话更新口。
+ * - session_run_state 独立表由 session-run-state-fold-v1 把状态折进 chat_session.run_state 列后删除；
+ *   半截正文/思考不再持久化（由消息表流式 assistant 行承担）。
  * - chat_message.snapshot_version 记录消息快照截断点（旧 checkpoint_record 表与消息指针列由
  *   checkpoint-record-retire-v1 退役）；新库直接由 DDL 建出。
  * - vfs_revision 主键从全局 version 改为 (path, version) 复合键（版本号改 UUID、保留存量整数），
@@ -85,7 +86,7 @@ const log = LogFactory.create("bootstrap");
  *   新装库 canonical DDL 直接是新形态，该迁移对已新形态库为 no-op。
  * - 纯加列、无数据搬运的变更不登记 schema-migrations 条目，走列对齐（align）通道。
  */
-export const SCHEMA_BOOT_VERSION = 44;
+export const SCHEMA_BOOT_VERSION = 46;
 
 /** 各模块 DDL 语句，按依赖安全顺序排列。 */
 export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
@@ -95,7 +96,6 @@ export const NOVEL_MASTER_SCHEMA_STATEMENTS: readonly string[] = [
     ...KKV_SCHEMA_STATEMENTS,
     ...SESSION_KKV_SCHEMA_STATEMENTS,
     ...FILE_CACHE_SCHEMA_STATEMENTS,
-    ...SESSION_RUN_STATE_SCHEMA_STATEMENTS,
     ...USAGE_RECORD_SCHEMA_STATEMENTS,
     ...CHAT_SCHEMA_STATEMENTS,
     ...WORKPLACE_SCHEMA_STATEMENTS,

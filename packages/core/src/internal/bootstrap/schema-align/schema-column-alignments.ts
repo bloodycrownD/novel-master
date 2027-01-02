@@ -136,6 +136,13 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         column: "deleted_at_ms",
         addColumnSql: "ALTER TABLE chat_session ADD COLUMN deleted_at_ms INTEGER NULL",
     },
+    // chat_session 运行状态列：run 状态从独立 session_run_state 表折进会话行（JSON 文本）。
+    // 存量行的数据搬运由 session-run-state-fold-v1 迁移完成；本条目兜底新库/异常路径补列。
+    {
+        table: "chat_session",
+        column: "run_state",
+        addColumnSql: "ALTER TABLE chat_session ADD COLUMN run_state TEXT NULL",
+    },
     {
         table: "vfs_entry",
         column: "entry_kind",
@@ -168,18 +175,6 @@ export const SCHEMA_COLUMN_ALIGNMENTS: readonly SchemaColumnAlignment[] = [
         table: "llm_saved_model",
         column: "token_estimator_json",
         addColumnSql: "ALTER TABLE llm_saved_model ADD COLUMN token_estimator_json TEXT NULL",
-    },
-    // session_run_state token 加列（指标条 token 化）。
-    // 旧库 align 后新列取缺省（0 / 'heuristic'），水合按 0 t 起算兜底。
-    {
-        table: "session_run_state",
-        column: "completion_tokens",
-        addColumnSql: "ALTER TABLE session_run_state ADD COLUMN completion_tokens INTEGER NOT NULL DEFAULT 0",
-    },
-    {
-        table: "session_run_state",
-        column: "token_source",
-        addColumnSql: "ALTER TABLE session_run_state ADD COLUMN token_source TEXT NOT NULL DEFAULT 'heuristic'",
     },
     // vfs_content_blob.ref_count：双保险。旧 migration 已先补列，
     // 此条目防「旧库跳过 migration 直进 align」的边角场景（理论上不会发生，但成本低）。

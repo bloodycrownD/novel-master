@@ -1,8 +1,8 @@
 ---
-date: 2026-12-29
+date: 2027-01-02 01:55
 title: 工具上下文按组重划，静态服务改为工具自取登记表
-keywords: BuiltinToolContext, ToolRunScope, AgentToolContext, 工具托管, assembleToolContext, subagentSession, fetchFn, ModelSettings, saved-model-settings-flatten-v1, PersistentPreferencesRepository, UsageRecord
-abstract: 负责人拍板：工具是登记表托管的 manager，静态服务不进上下文；上下文不平铺，按「关心的事」分组；子代理闭包收进服务层单一装配方法
+keywords: BuiltinToolContext, ToolRunScope, AgentToolContext, 工具托管, assembleToolContext, subagentSession, fetchFn, ModelSettings, saved-model-settings-flatten-v1, PersistentPreferencesRepository, UsageRecord, session-final-rate-fold-v1, pendingChildren, SessionRow
+abstract: 负责人拍板：工具是登记表托管的 manager，静态服务不进上下文；上下文不平铺，按「关心的事」分组；子代理闭包收进服务层单一装配方法；2027-01-02 续：运行状态收口到 activeRuns 登记表与会话行 run_state，删掉独立 session_run_state 表与 SessionRunUnitManager；再续：软删项目不清运行状态改查询加 deleted:false、水合从消息行还原任务卡子链接、末速并入 run_state.finalRate 并删 StreamMetricsRepository、会话仓储参数自由函数改对象
 ---
 
 user:
@@ -1658,3 +1658,28 @@ const depth = parentSessionId != null ? 1 : 0;
 - 续：负责人质疑「partialText 很大」。更正：说过头了。该字段是当前这一步已生成的正文与思考（通常几千字，长步几万字），收尾即清空；消息表本来就按条存同样量级的正文。写放_sessions 与写单独表的代价相同，唯一差别是会话列表整行读取会顺带读它。不构成反对理由。
 - 续：负责人指出半截正文是消息表的内容，不该进会话；流式结果应直接写进正在写的那条消息；`chat()` 的 `onStream` 回调把事件当参数不对，事件该走总线。查实认同：运行器里 `AgentStreamRowCoalescer` 早就是这么做的——首个增量到达即插一条 assistant 行，之后每 500ms 按行 id 节流改写，锚定问题已解（先插拿 id，再按 id 更新）。因此 `session_run_state` 的 partialText / partialThinking / pendingChildrenJson 与消息行重复，被杀后半截回复本来就在消息表里；该行独有的只剩 status / startedAt / 计数，适合做会话字段。`onStream` 的真正别扭处：最终的 `LlmChatResult` 靠 `CHAT:END` 事件经回调偷渡（运行器 `stepResult ??= ev.result`），根因是取消分支不带值、半截结果没地方放；进度事件其实已经经 `wrapStreamForBus` 上总线了。待负责人定半截结果怎么交回。未改代码。
 - 续：负责人问「用总线落库是否安全（乱序/丢失）」，并提出在途请求加一个可选 listener 选项，让应用层注册监听做流式落库这类副作用。查实：`SimpleEventBus` 是单进程同步 publish/subscribe，handler 各自 try/catch——同进程内不会乱序、不会因别人抛错丢失。真正的短板是所有权与等待：publish 发完即走，订阅方的异步落库没人等、失败只进日志、完成时机没有信号，所以「最终那次必须等它落地的写」不该走总线，进度快照走总线或回调都行。我方认同 listener 方案，并指出它就是把今天的 `onStream` 从请求字段改成交请求时的可选项：三条通道各管一事——`request.result` 管权威结果（要等）、可选 listener 管发起方自己的有序副作用（settle 时要等）、总线管给别人的纯数据通知。未改代码。
+
+user:
+（2027-01-02 续）把「一轮运行的状态」的两份真相收成一份：`activeRuns` 登记表改成每会话一条（在途请求句柄 + SessionRunState 快照，子运行状态可空），受理门禁只看登记表；把运行状态挪到 `chat_session.run_state` JSON 列（Session 模型加 runState，去掉 partialText / partialThinking / pendingChildrenJson）；管理器只取会话仓储不取服务。删掉 SessionRunUnitManager、session_run_state 表及其 service / port / repository，AgentTurnService 端口只留 submitRun / cancelRun / queryRun，手机端 RunRepository 同步瘦身；手机端水合改读会话行 run_state 与最后一条 assistant 消息行，pendingChildren 先按空处理（功能回退点）；末速写 stream_metrics 改由手机端直接调用流式指标仓储。不要动 AgentRunner / AgentStreamRowCoalescer / chat onStream 事件模型；测试基线不修，只改引用了被删符号的测试。
+
+assistant:
+已完成（未提交）：
+- 核心：`AgentTurnManager.activeRuns` 改为 `Map<string, {request, state: SessionRunState | null}>`，`canAcceptRun(id) === !activeRuns.has(id)`；submitRun 受理/起跑/收尾写登记表条目状态，状态经 `sessionRepository.updateById(..., {runState}, {deleted:false})` 落 `chat_session.run_state`，不碰 `updated_at_ms`；子运行 `state: null`。
+- 会话：`Session` 增加 `runState` 字段，`SessionQuery` 增加 `runStatuses` 谓词（mapper 用 `json_extract(run_state, '$.status')`）；`SessionManager.updateByParams` 支持只写 runState；Project/Session 软删与 PurgeDeleted 改用 runStatuses 查忙碌并随删行/显式清空 run_state。
+- 迁移：新增 `session-run-state-fold-v1`（旧表存在则补 `chat_session.run_state` 列、搬生命周期与指标、幂等 DROP TABLE），`SCHEMA_BOOT_VERSION` 升到 45，`schema-column-alignments.ts` 新增 `chat_session.run_state` 兜底加列；删除 `session_run_state.sql` / mapper / generated schema+mapper（chat_session mapper 保留迁移专用搬行语句）。
+- 删除：`SessionRunUnitManager`、`SessionRunStateManager`、`SessionRunStateService` 及其 port/impl/repository/生成物；`stream_metrics` 的 repository/port 搬到 `session-kkv` 域并暴露 `CoreRows.streamMetricsRepository`；`AgentTurnService` 只留三方法，手机端 `RunRepository` 只转发三方法，删手机端旧 run_state store 接口。
+- 手机端：`hydrateFromStore` 用 `sessions.queryByParams({runStatuses})` 扫中断/上次生成；中断现场半截正文/思考从最后一条 assistant 消息行读；`pendingChildren` 传 `[]`（代码注释与汇报已明确是功能回退点）；settled 末速从 `streamMetricsRepository.query` 读回，收尾直接 `save` / `clear`。
+- 测试：删除 session-run-state service 与 schema 测试，迁移/契约测试改新入口；改造手机端 run-finish-calibration-probe / final-rate / messages / persist 测试与快照（persist 只保留 writethrough 纯逻辑用例）；未新增测试文件。
+- 验证：core `tsc --noEmit -p .` 零错、`npm run build` 成功；mobile `tsc --noEmit -p .` 仅既有 TS6307 噪音（src/lib/components/screens 无新增错误）；根目录 `npx nm-style check --changed` PASS（signatures=0 hygiene=0）、`node scripts/check-encoding.mjs` 0 命中、`check:public-ownership` PASS、`check:namespace` PASS；定向核心测试（chat.services / fork-copy-guard / file-cache / package-exports-t0 / service-layer-boundary / session-kkv-domain-ownership）通过。全量 `node scripts/run-tests.mjs` 在当前分支有 62 个失败测试文件（按用例汇总 323 条，4 批 74/29/146/74），均为既有环境性失败（如测试引用已迁走的 `src/api/common/cancel/abort-scope.js`、`serialization-encode.js` 等模块，以及既有 snapshot 差异），未在本次改动测试文件中发现新增红。
+
+## 第 120 轮（01-02）：运行状态收尾四件事（软删过滤、任务卡子链接还原、末速并入 run_state、会话仓储参数对象化）
+
+**负责人的意思**：① 删项目不再清空运行状态，改为水合与项目/会话/清理的查询加 `deleted:false`，杜绝已软删会话造幽灵中断现场；② 重启水合从最后一条 assistant 消息行的 task tool_use 与配对 tool_result 还原 `pendingChildren`；③ 末速从 session_kkv 并入 `SessionRunState.finalRate`，删 `StreamMetricsRepository` 并做幂等迁移；④ `session.repository.ts` 的 `queryParams` / `updateParams` / `encodeRunState` / `rowToSession` 自由函数改成对象。
+
+**落地**：
+- 任务 1：`project.manager.ts` 删掉清空 runState 的整段；`project.manager.ts` / `purge-deleted.manager.ts` / `session.manager.ts` 的活跃查询都加 `deleted: false`。手机端水合的 interrupted/settled 查询经 `sessions.queryByParams` 走 `SessionManager.queryByParams`，该处本来就强制 `{ ...params, deleted: false }`，公开 `SessionQueryParams` 也刻意不透出 `deleted` 字段，所以手机端无需也改不了（直接传会 TS 报错），已核实已软删会话不会进水合。`sessionRepository.updateByIds` 本身仍被 `session.manager.ts` 删除会话路径使用（随删写 runState:null），保留。
+- 任务 2：水合复用最后一条 assistant 消息读取，按 `tool_use`（name === 'task'）与随后 user 行 tool_result 的 `toolUseId` 配对，从 `ToolResultViews.from(result).subagentSessionId` 取子会话、标题按 task 工具落库口径 `description || prompt.slice(0,40)`（task 输入没有 `title` 字段，`message-blocks.ts` 同口径）逐条 `registerPendingChild`；无结果行的 pending 块跳过。更新了 `hydrateFromRunState` 的注释。
+- 任务 3：`SessionRunState` 加 `finalRate?: string | null`；会话仓储编解码补齐 `finalRate`；手机端 `finishRun` 改为等本轮在途请求落定后读改写 `runState.finalRate`，水合从 `state.finalRate` 读回；删除 `stream-metrics.repository.ts`、`stream-metrics.port.ts`、`core-rows.ts` / `core-set.port.ts` 的 `streamMetricsRepository` 行；新增迁移 `session-final-rate-fold-v1`（排在 `session-run-state-fold-v1` 后，`SCHEMA_BOOT_VERSION` 46，mapper XML + generated 已登记进 `gen-sql-mapper.mjs` 并 `--check` 通过），把 `stream_metrics/finalRate` 搬进 `chat_session.run_state.finalRate` 后删除该域全部 KKV 行（含孤儿），幂等。`run_state` 为空/损坏时构造 `settled` 状态：`runId` 取快照 runId 或空串、`startedAtMs/updatedAtMs` 取快照 atMs 或迁移时刻、`completionTokens` 取快照 tokens、`tokenSource:"heuristic"`、计数 0；该 status 选择列为待负责人确认项。顺手清理了 session-kkv 相关注释里的 stream_metrics 域描述。
+- 任务 4：`session.repository.ts` 改为模块内类 `SessionQueryParams`、`SessionUpdateParams`（构造时编 runState）与 `SessionRow.toSession` / `SessionRow.encodeRunState`；所有调用点同步。
+- 测试文件最小改动：`core-rows.test.ts` 去掉 `streamMetricsRepository`；`file-cache.repository.test.ts` 删 StreamMetricsRepository 断言/导入；`session-kkv-domain-ownership.test.ts` 去掉 `stream_metrics` 域白名单；`chat.services.test.ts` 软删断言改为「run_state 保留原值」。
+- 验证：core `tsc --noEmit -p .` 零错、`npm run build` 成功；mobile `tsc --noEmit -p .` src/lib / components / screens 除既有 TS6307 外零新增；`nm-style check --changed` PASS；`check-encoding.mjs` 0 命中；`check:public-ownership`、`check:namespace` PASS；全量核心测试 `^not ok` 顶格行 154（改前基线实测同 154，无新增），相关定向测试除既有环境性失败外通过；手测迁移在空 run_state / 已有状态 / 损坏 JSON / 孤儿 KKV 行下结果正确且二次执行 no-op。

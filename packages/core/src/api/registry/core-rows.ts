@@ -38,7 +38,6 @@ import { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud
 import { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
 import { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
 import { PersistentPreferencesRepository } from "@/internal/domain/repository/persistent-preferences/impl/persistent-preferences.repository.js";
-import { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import { AgentTurnManager } from "@/internal/domain/manager/agent/agent-turn.manager.js";
 import { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
 import { SmartSortRuleManager } from "@/internal/domain/manager/smart-sort-rule/smart-sort-rule.manager.js";
@@ -60,7 +59,6 @@ import { BackupRepository } from "@/internal/domain/repository/backup/impl/backu
 import { PersistentStateRepository } from "@/internal/domain/repository/persistent-state/impl/persistent-state.repository.js";
 import { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
-import { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import { OauthManager } from "@/internal/domain/manager/oauth/oauth.manager.js";
@@ -140,7 +138,6 @@ import { DefaultChatAttachmentScanService } from "@/api/service/chat/impl/compos
 import { DefaultChatPresentationService } from "@/api/service/chat/impl/presentation.service.js";
 import { DefaultSessionFsService } from "@/api/service/session-fs/impl/session-fs.service.js";
 import { DefaultSessionCacheService } from "@/api/service/session-cache/impl/session-cache.service.js";
-import { SessionRunStateServiceImpl } from "@/api/service/session-run-state/impl/session-run-state.service.js";
 import { DefaultAgentService } from "@/api/service/agent/impl/agent.service.js";
 import { DefaultSkillService } from "@/api/service/skills/impl/skill.service.js";
 import { DefaultVfsIoService } from "@/api/service/vfs/impl/vfs-io.service.js";
@@ -154,8 +151,6 @@ import { tdbcTemplateRow } from "@/internal/infra/tdbc/logic/tdbc-template.js";
 import { repositoryRow, type RegistryAccessor, type RegistryRow } from "@/api/common/registry/registry.port.js";
 import { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
-import { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
-import { StreamMetricsRepository } from "@/internal/domain/repository/session-run-state/impl/stream-metrics.repository.js";
 import { ComposerDraftRepository } from "@/internal/domain/repository/chat/impl/composer-draft.repository.js";
 import { FileCacheRepository } from "@/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
@@ -192,7 +187,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "projectManager",
     "projectRepository",
     "sessionRepository",
-    "sessionRunStateRepository",
     "agentRepository",
     "agentTurnManager",
     "skillRepository",
@@ -226,7 +220,6 @@ export const CORE_SCOPE_KEYS: Exclude<keyof CoreSet, keyof CoreEntries>[] = [
     "sessionKkvRepository",
     "composerDraftRepository",
     "fileCacheRepository",
-    "streamMetricsRepository",
     "kkvRepository",
     "dbMaintenanceRepository",
     "usageStatsRepository",
@@ -362,7 +355,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 仓储行（试点四个 + vfs 片）：事务外用 conn 行现造；事务里由事务范围容器用事务连接 new（见 repositoryRow）。
     projectRepository: repositoryRow(SqliteProjectRepository),
     sessionRepository: repositoryRow(SessionRepository),
-    sessionRunStateRepository: repositoryRow(SqliteSessionRunStateRepository),
     skillRepository: repositoryRow(SkillRepository),
     agentRepository: repositoryRow(AgentRepository),
     smartSortRuleRepository: repositoryRow(SmartSortRuleRepository),
@@ -380,7 +372,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     sessionKkvRepository: repositoryRow(SqliteSessionKkvRepository),
     composerDraftRepository: repositoryRow(ComposerDraftRepository),
     fileCacheRepository: repositoryRow(FileCacheRepository),
-    streamMetricsRepository: repositoryRow(StreamMetricsRepository),
     kkvRepository: repositoryRow(SqliteKkvRepository),
     dbMaintenanceRepository: repositoryRow(SqliteDbMaintenanceRepository),
     usageStatsRepository: repositoryRow(SqliteUsageStatsRepository),
@@ -435,11 +426,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
 
     // 会话缓存服务：清会话提示词缓存与文件缓存，薄类逐方法转调 SessionPromptCaches。
     sessionCacheService: () => new DefaultSessionCacheService(),
-
-    // 来自 createSessionRunStateService（api/factory/session-run-state/create-session-run-state-service.ts）；
-    // 仓储按 conn 现造收进 SessionRunStateServiceImpl 类内取值属性（对象装配拍板②），行体只剩 new
-    // nm-style: keep-public — 手机组装根 get('sessionRunStateService') 注入 run 状态持久层（app-entry.ts），测试经 freshCore().get('sessionRunStateService')；行间取按字符串键，按名计数不可见。
-    sessionRunStateService: () => new SessionRunStateServiceImpl(),
 
     // 内部行（manager/vfs 域）：单树 VFS 管理器、树操作、版本统一记录、导入与导出管理器。
     // 全部继承 BaseManager，按约定登记在 CORE_SCOPE_KEYS 里经事务范围容器取事务内实例。
@@ -541,7 +527,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 入口共享的进程级取消登记表（基线 MaintenanceService 模块级单例构造一次永生）——
     // 不进名单的话 install 换代（备份导入 / rebootstrap）重建登记表，在途任务的取消落空。
     maintenanceLongTasks: () => new MaintenanceLongTasks(),
-    sessionRunUnitManager: () => new SessionRunUnitManager(),
     agentTurnManager: () => new AgentTurnManager(),
     skillManager: () => new SkillManager(),
     smartSortRuleManager: () => new SmartSortRuleManager(),
@@ -558,8 +543,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     persistentStateRepository: () => new PersistentStateRepository(),
     // KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层，服务逐方法转调）。
     kkvManager: () => new KkvManager(),
-    // Session run state 持久访问管理器（session-run-state 行实现宿主；同上清偿）。
-    sessionRunStateManager: () => new SessionRunStateManager(),
     // 压缩条件存储（compaction-conditions 服务行的 store() 现造收进行；构造参数整改后行体只剩 new，kkv 在类内经取值属性取）。
     compactionConditionsStore: () => new DefaultCompactionConditionsStore(),
     // workplace 评估链 L1 缓存槽：一行一代，install 换代清行缓存即冷缓存——与原模块级

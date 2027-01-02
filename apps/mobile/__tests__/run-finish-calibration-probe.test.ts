@@ -11,8 +11,7 @@
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {AppState} from 'react-native';
 import {EVENT_AGENT_RUN_STARTED} from '@novel-master/core/model/events';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory, SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {RUN_FINISH_CALIBRATION_INTERVAL_MS, RUN_FINISH_CALIBRATION_RECONFIRM_DELAY_MS, RunFinishCalibrationProbe} from '@/lib/logic/chat/run-finish-calibration-probe'
 import {
     SessionStreamUnitManager,
@@ -22,12 +21,8 @@ import {Container} from '@/lib/container';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
 import {UserInput} from '@novel-master/core/model/agent';
 
-// R14：受理门禁/在途判定的真源收核心——dist 直构真 SessionRunUnitManager + 真 agent
-// abort registry（与生产装配同源，session-stream-unit-persist.test 同款 harness）。
-// 本套件的「registry 已无注册」用真实例的自然态表达（用例全程不 register）。
-const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: unknown): void; writeThroughRunState(state: unknown): void; flushRunState(sessionId: string): void; settleRunState(input: unknown): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
-const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
-const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
+// 在途判定的真源收核心回合管理器登记表：测试给 AgentTurnService slim 面替身
+// （submitRun 挂起、queryRun 自然返回 null = 「registry 已无注册」的丢失现场）。
 
 function flushTimers(ms: number): Promise<void> {
     return new Promise<void>(resolve => {
@@ -179,46 +174,20 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
 
     function createManagerHarness() {
         const eventBus = new SimpleEventBus();
-        // R14：在途判定（isRunRegistered）走真 agent abort registry——本套件的
-        // 「registry 已无注册」= 真实例的自然态（全程不 register），不再用 has 桩。
-        const sharedAbortRegistry = new CoreAbortRegistry();
-        const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
-        // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreContainer 内部行现取：
-        // 按行登记假件（sessionRunState 内存空 store；streamMetricsRepository 空转——
-        // 缺行会让收尾写速率抛错、跳过 refcount decrement，正是本套件要抓的红）；
-        // agentTurn 只露 isSessionRunActive（本套件的在途判定走本地 abort registry 适配器）。
+        // 登记表替身：submitRun 挂起（终态只由校准兜底驱动）、queryRun 自然返回 null
+        // （模拟 registry 已无注册的丢失现场）；streamMetricsRepository 给空转替身，
+        // 缺行会让收尾写速率抛错、跳过 refcount decrement，正是本套件要抓的红。
         const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
-        registerInternalRow('sessionRunStateService', {
-            async upsert() {
-                return {ok: true as const, value: undefined};
-            },
-            async listByStatuses() {
-                return {ok: true as const, value: [] as never[]};
-            },
-        });
         registerInternalRow('streamMetricsRepository', {
             query: async () => ({ok: true as const, value: null}),
             save: async () => ({ok: true as const, value: undefined}),
             clear: async () => ({ok: true as const, value: undefined}),
         });
-        registerInternalRow('agentTurnService', {isSessionRunActive: () => false});
-        const coreRunUnit = new SessionRunUnitManager();
+        const submitRun = jest.fn(() => ({result: new Promise<void>(() => undefined), abort: jest.fn()}));
         const runRepository = {
-            isSessionRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
-            cancelRun: async (sessionId: string) => {
-                agentAbortRegistry.abort(sessionId);
-                return {ok: true as const, value: undefined};
-            },
-            canAcceptRun: (sessionId: string) => coreRunUnit.canAcceptRun(sessionId),
-            acceptRun: (input: {sessionId: string; projectId: string}) => coreRunUnit.acceptRun(input),
-            markRunStarted: (sessionId: string) => coreRunUnit.markRunStarted(sessionId),
-            recordRunState: (state: unknown) => coreRunUnit.recordRunState(state as never),
-            writeThroughRunState: (state: unknown) => coreRunUnit.writeThroughRunState(state as never),
-            flushRunState: (sessionId: string) => coreRunUnit.flushRunState(sessionId),
-            settleRunState: (input: unknown) => coreRunUnit.settleRunState(input as never),
-            forgetRunState: (sessionId: string) => coreRunUnit.forgetRunState(sessionId),
-            hydrateRunStates: () => coreRunUnit.hydrateRunStates(),
-            writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
+            submitRun,
+            queryRun: jest.fn(() => null),
+            cancelRun: jest.fn(),
         };
         const sessions = {
             // 错误通道迁移四期：sessions/projects 读口走 Result；读口名收敛 queryById / getById。
@@ -233,9 +202,6 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
                 value: {id: projectId, name: `项目-${projectId}`},
             })),
         };
-        const runAgentTurn = jest.fn(
-            () => new Promise<void>(() => undefined), // 挂起：终态只由校准兜底驱动
-        );
         // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
         // 逐名 Container.register 盖同名（构造 params 无必填项）。
         Container.register('eventBus', eventBus);
@@ -243,9 +209,8 @@ describe('run-finish-calibration-probe — manager 级集成', () => {
         Container.register('sessions', sessions as never);
         Container.register('projects', projects as never);
         Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-        // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run 触达，
-        // 挂起实现保持「终态只由校准兜底驱动」的现场。
-        Container.register('agentTurn', {run: runAgentTurn} as never);
+        // run 入口住 agentTurn 行：submitRun 挂起，保持「终态只由校准兜底驱动」的现场。
+        Container.register('agentTurn', runRepository as never);
         // 消息读口已收敛 queryByParams 单口（返回 Result 空集；旧 listBySession/Tail/Page 已退役）。
         Container.register('messages', {queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]}))} as never);
         Container.register('streamUnitTuning', {yieldQuantum: async () => undefined} as never);

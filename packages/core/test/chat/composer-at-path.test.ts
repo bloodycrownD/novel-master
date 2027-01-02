@@ -14,9 +14,10 @@ describe("composer-at-path", () => {
         const scanned = AttachmentScanner.scanAtPaths(tokens.join(" "));
         assert.equal(scanned.length, 2);
         assert.equal(scanned[0]!.path, "/notes/");
-        assert.equal(scanned[0]!.type, "dir");
+        assert.equal(scanned[0]!.kind, "dir");
         assert.equal(scanned[1]!.path, "/a.md");
-        assert.ok(scanned.every((a) => a.path!.startsWith("/")));
+        assert.equal(scanned[1]!.kind, "file");
+        assert.ok(scanned.every((a) => a.path.startsWith("/")));
     });
 
     it("T-ATD3: 手输 @ 搜索 ≤5，点选替换为完整 @path", () => {

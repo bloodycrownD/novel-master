@@ -4,8 +4,8 @@
  */
 
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  composerDraftSchema, ComposerDraftSchema, type ComposerDraftTokenRange  } from "../../src/api/model/chat/composer-draft.schema.js";
+import { describe, it } from "node:test";
+import { ComposerDraftSchema, type ComposerDraftTokenRange } from "../../src/api/model/chat/composer-draft.schema.js";
 
 /** 对象是否**自有**某个键（区分「键存在但值 undefined」与「键不存在」）。 */
 function hasOwn(value: object, key: string): boolean {
@@ -17,79 +17,57 @@ function asTokenRanges(items: unknown[]): ComposerDraftTokenRange[] {
     return items as unknown as ComposerDraftTokenRange[];
 }
 
-/** 标准 attach 附件（roundtrip 用）。 */
+/** 标准 ref 附件（roundtrip 用）。 */
 const attachFixture = {
-    name: "/a.md",
-    source: "attach" as const,
-    type: "text" as const,
-    content: null,
+    kind: "file" as const,
     path: "/a.md",
 };
 
-describe("composerDraftSchema", () => {
-    it("接受仅 attach 的草稿（annotates 必填，空批注也要带字段）", () => {
-        const draft = composerDraftSchema.parse({
+const annotateFixture = {
+    kind: "annotate" as const,
+    id: "a1",
+    path: "/ch.md",
+    originalText: "划词原文",
+    userAnnotation: "批注说明",
+};
+
+describe("ComposerDraftSchema.decode", () => {
+    it("接受仅 ref 附件的草稿（annotates 必填，空批注也要带字段）", () => {
+        const decoded = ComposerDraftSchema.decode({
             text: "hello",
-            attachments: [
-                {
-                    name: "/a.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: "/a.md",
-                },
-            ],
+            attachments: [attachFixture],
             annotates: [],
         });
-        assert.equal(draft.text, "hello");
-        assert.equal(draft.attachments.length, 1);
-        assert.equal(draft.attachments[0]?.source, "attach");
-        assert.deepEqual(draft.annotates, []);
+        assert.equal(decoded.ok, true);
+        if (!decoded.ok) return;
+        assert.equal(decoded.value.text, "hello");
+        assert.equal(decoded.value.attachments.length, 1);
+        assert.deepEqual(decoded.value.attachments[0], attachFixture);
+        assert.deepEqual(decoded.value.annotates, []);
     });
 
-    it("规范化剥掉非 attach 附件", () => {
-        const draft = composerDraftSchema.parse({
+    it("规范化剥掉非 ref 附件（批注 / 旧操作记录）", () => {
+        const decoded = ComposerDraftSchema.decode({
             text: "keep",
             attachments: [
-                {
-                    name: "/w.md",
-                    source: "workplace",
-                    type: "text",
-                    content: null,
-                    path: "/w.md",
-                },
-                {
-                    name: "/a.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: "/a.md",
-                },
-                {
-                    name: "ops",
-                    source: "user_ops",
-                    type: "text",
-                    content: "<a/>",
-                },
+                annotateFixture,
+                { name: "ops", source: "user_ops", type: "text", content: '<action name="write">\n{}\n</action>', action: "write" },
+                attachFixture,
             ],
             annotates: [],
         });
-        assert.equal(draft.attachments.length, 1);
-        assert.equal(draft.attachments[0]?.path, "/a.md");
+        assert.equal(decoded.ok, true);
+        if (!decoded.ok) return;
+        assert.equal(decoded.value.attachments.length, 1);
+        assert.equal(decoded.value.attachments[0]?.path, "/a.md");
     });
+});
 
-    it("ComposerDraftSchema.parseJson / serializeJson round-trip", () => {
+describe("ComposerDraftSchema.parseJson / serializeJson round-trip", () => {
+    it("round-trip 保留正文与 ref 附件", () => {
         const draft = {
             text: "草稿正文",
-            attachments: [
-                {
-                    name: "/ref.md",
-                    source: "attach" as const,
-                    type: "text" as const,
-                    content: null,
-                    path: "/ref.md",
-                },
-            ],
+            attachments: [{ kind: "file" as const, path: "/ref.md" }],
             annotates: [],
         };
         const json = ComposerDraftSchema.serializeJson(draft);
@@ -108,32 +86,17 @@ describe("composerDraftSchema", () => {
         });
     });
 
-    it("serialize 写入前剥掉非 attach", () => {
+    it("serialize 写入前剥掉非 ref 附件", () => {
         const json = ComposerDraftSchema.serializeJson({
             text: "x",
-            attachments: [
-                {
-                    name: "/w.md",
-                    source: "workplace",
-                    type: "text",
-                    content: null,
-                    path: "/w.md",
-                },
-                {
-                    name: "/a.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: "/a.md",
-                },
-            ],
+            attachments: [annotateFixture as never, attachFixture],
         });
         assert.ok(json != null);
         const parsed = JSON.parse(json) as {
-            attachments: Array<{ source: string }>;
+            attachments: Array<{ kind: string; path: string }>;
         };
         assert.equal(parsed.attachments.length, 1);
-        assert.equal(parsed.attachments[0]?.source, "attach");
+        assert.deepEqual(parsed.attachments[0], attachFixture);
     });
 
     // ---- 逐条降级：正文永不因附件而丢（vestigial 字段硬化，P2 量级）----
@@ -143,43 +106,26 @@ describe("composerDraftSchema", () => {
             text: "我写了一半",
             attachments: [
                 {
-                    name: "/bad.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: "/bad.md",
-                    extra: 1,
+                    kind: "file",
+                    path: "",
                 },
             ],
         });
         const result = ComposerDraftSchema.parseJson(raw);
-        // 断言必须是「text 等于那个具体非空字符串」，不能写「text 非空」——
-        // 后者在返回空串时恒红、返回 undefined 时恒绿，两种退化都测不出来
         assert.equal(result.text, "我写了一半", "正文不应因附件非法而丢");
         assert.equal(result.attachments.length, 0, "非法附件应被逐条丢弃");
     });
 
     it("CD-2: 部分非法附件逐条丢弃且保序", () => {
-        const legal1 = {
-            name: "/a.md",
-            source: "attach",
-            type: "text",
-            content: null,
-            path: "/a.md",
-        };
-        const legal2 = {
-            name: "/b.md",
-            source: "attach",
-            type: "text",
-            content: null,
-            path: "/b.md",
-        };
+        const legal1 = { kind: "file", path: "/a.md" };
+        const legal2 = { kind: "file", path: "/b.md" };
         const result = ComposerDraftSchema.parseJson(
             JSON.stringify({
                 text: "正文还在",
                 attachments: [
                     legal1,
-                    { name: "/bad.md", source: "attach", type: "text", extra: 1 },
+                    { kind: "file", path: "" },
+                    { kind: "video", path: "/bad2.md" },
                     legal2,
                 ],
             }),
@@ -187,7 +133,7 @@ describe("composerDraftSchema", () => {
         assert.equal(result.text, "正文还在");
         assert.equal(result.attachments.length, 2, "两条合法附件应存活");
         assert.deepEqual(
-            result.attachments.map((a) => a.path),
+            result.attachments.map((a) => ("path" in a ? a.path : "")),
             ["/a.md", "/b.md"],
             "存活项应保持输入顺序",
         );
@@ -209,33 +155,21 @@ describe("composerDraftSchema", () => {
                 `顶层非草稿形状（${raw}）应整体降级为空草稿`,
             );
         }
-        // 非 attach 源仍被剥掉（既有行为）
+        // 非 ref 附件（批注）仍被剥掉
         const stripped = ComposerDraftSchema.parseJson(
             JSON.stringify({
                 text: "keep",
                 attachments: [
-                    {
-                        name: "/w.md",
-                        source: "workplace",
-                        type: "text",
-                        content: null,
-                        path: "/w.md",
-                    },
-                    {
-                        name: "/a.md",
-                        source: "attach",
-                        type: "text",
-                        content: null,
-                        path: "/a.md",
-                    },
+                    annotateFixture,
+                    { kind: "file", path: "/a.md" },
                 ],
             }),
         );
         assert.equal(stripped.text, "keep");
         assert.deepEqual(
-            stripped.attachments.map((a) => a.path),
+            stripped.attachments.map((a) => ("path" in a ? a.path : "")),
             ["/a.md"],
-            "非 attach 源仍应被剥掉",
+            "非 ref 附件仍应被剥掉",
         );
     });
 });
@@ -258,7 +192,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
         assert.deepEqual(ComposerDraftSchema.parseJson(json), draft);
     });
 
-    it("composerDraftSchema 拒收非法区间，合法区间放行", () => {
+    it("ComposerDraftSchema.decode 拒收非法区间，合法区间放行", () => {
         const badItems: unknown[] = [
             { start: 3, end: 1 }, // start > end
             { start: 2, end: 2 }, // 零长度
@@ -271,27 +205,27 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
             [0, 3],
         ];
         for (const item of badItems) {
-            const result = composerDraftSchema.safeParse({
+            const result = ComposerDraftSchema.decode({
                 text: "x",
                 attachments: [],
                 tokenRanges: [item],
                 annotates: [],
             });
             assert.equal(
-                result.success,
+                result.ok,
                 false,
                 `应拒收 ${JSON.stringify(item)}`
             );
         }
-        const okResult = composerDraftSchema.safeParse({
+        const okResult = ComposerDraftSchema.decode({
             text: "x",
             attachments: [],
             tokenRanges: [{ start: 0, end: 3 }],
             annotates: [],
         });
-        assert.equal(okResult.success, true);
+        assert.equal(okResult.ok, true);
         assert.deepEqual(
-            okResult.success ? okResult.data.tokenRanges : undefined,
+            okResult.ok ? okResult.value.tokenRanges : undefined,
             [{ start: 0, end: 3 }]
         );
     });
@@ -342,7 +276,7 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
         assert.equal(
             hasOwn(result, "tokenRanges"),
             false,
-            "非法字段不应留下自有键（防 zod optional 自带 undefined 键打破 deepEqual）"
+            "非法字段不应留下自有键（防 optional 自带 undefined 键打破 deepEqual）"
         );
     });
 
@@ -419,42 +353,6 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
         assert.equal(hasOwn(result, "tokenRanges"), false);
     });
 
-    it("旧代码读新 JSON（parse 自构造对象路径）→ text 保留、ranges 静默丢弃", () => {
-        const json = ComposerDraftSchema.serializeJson({
-            text: "$技能 尾追",
-            attachments: [],
-            tokenRanges: [{ start: 0, end: 3 }],
-        });
-        assert.ok(json != null);
-        const wire = JSON.parse(json) as {
-            text: string;
-            attachments: unknown[];
-            tokenRanges: unknown;
-        };
-        assert.ok(
-            Array.isArray(wire.tokenRanges),
-            "前提：新 JSON 确实带 tokenRanges"
-        );
-
-        // 旧实现只把自构造的 { text, attachments } 喂 schema——未知键到不了 .strict()，
-        // 因此新字段不会让旧代码把正文一起判废；ranges 静默丢弃（下次写回永久丢失）。
-        const legacyRead = composerDraftSchema.safeParse({
-            text: wire.text,
-            attachments: wire.attachments,
-            annotates: [],
-        });
-        assert.equal(legacyRead.success, true, "旧读取路径不应因新字段失败");
-        assert.equal(
-            legacyRead.success ? legacyRead.data.text : "",
-            "$技能 尾追"
-        );
-        assert.equal(
-            legacyRead.success ? hasOwn(legacyRead.data, "tokenRanges") : true,
-            false,
-            "旧读取路径不会带上 tokenRanges"
-        );
-    });
-
     it("既有清空口径不变：空正文 + 空附件 → null（即使带 ranges）", () => {
         assert.equal(
             ComposerDraftSchema.serializeJson({
@@ -471,13 +369,6 @@ describe("T-CA1: 草稿 schema 的 tokenRanges roundtrip 与降级口径", () =>
 // ---- T-CD1：批注随草稿持久化的契约 ----
 
 describe("T-CD1: 草稿 schema 的 annotates roundtrip 与降级口径", () => {
-    const annotateFixture = {
-        id: "a1",
-        path: "/ch.md",
-        originalText: "划词原文",
-        userAnnotation: "批注说明",
-    };
-
     it("roundtrip：带批注读写后逐字段相等", () => {
         const draft = {
             text: "正文",
@@ -549,4 +440,3 @@ describe("T-CD1: 草稿 schema 的 annotates roundtrip 与降级口径", () => {
         );
     });
 });
-

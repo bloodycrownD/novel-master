@@ -63,7 +63,7 @@ describe("T0 package exports (@novel-master/core entry)", () => {
         const featureBuckets = [
             "service/agent", "service/chat", "service/compaction-conditions", "service/kkv",
             "service/message", "service/provider", "service/session-fs",
-            "service/session-run-state", "service/skills",
+            "service/skills",
             "service/smart-sort-rule", "service/tokenizer",
             // service/workplace 桶已随 workplace 服务退役删除（src/dist 均无此桶）；
             // 死桶「import 必须失败」的契约由 package-exports/exports-resolve-api 的

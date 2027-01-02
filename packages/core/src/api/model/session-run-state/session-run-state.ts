@@ -1,5 +1,9 @@
 /**
- * Session Run State 行模型。
+ * Session Run State 数据模型：会话当前运行的状态快照（挂在 `chat_session.run_state` 列）。
+ *
+ * 半截正文与思考不再在这里重复存——消息表的流式 assistant 行由
+ * `AgentStreamRowCoalescer` 负责；这里只留「该会话当前/上一次 run」的
+ * 生命周期与指标，供重启水合与「上次生成」读取。
  *
  * @module domain/model/session-run-state/session-run-state
  */
@@ -20,48 +24,17 @@ export type SessionRunStatus = "starting" | "running" | "settled";
  */
 export type StreamTokenSource = "usage" | "heuristic";
 
-
-/**
- * `session_run_state` 行模型（每 sessionId 至多一行）。
- *
- * `settled` 行的字段语义：`partialText`/`partialThinking`/`pendingChildrenJson`
- * 清空（null），仅保留 metrics 字段（`textChars`/`thinkingChars`/
- * `completionTokens`/`tokenSource`/`startedAtMs`/`updatedAtMs` 等），供跨重启的
- * 「上次生成」读取。
- */
+/** 会话行 `run_state` 列的 JSON 形状。 */
 export interface SessionRunState {
-    readonly sessionId: string;
-    readonly projectId: string;
-    readonly runId: string;
     readonly status: SessionRunStatus;
+    readonly runId: string;
     readonly startedAtMs: number;
     readonly textChars: number;
     readonly thinkingChars: number;
     /** run 级累计输出 token（usage=基线来自事件真值，读值=基线+增量；heuristic=基线为 0 的纯估算）。 */
     readonly completionTokens: number;
     readonly tokenSource: StreamTokenSource;
-    readonly partialText: string | null;
-    readonly partialThinking: string | null;
-    readonly pendingChildrenJson: string | null;
     readonly updatedAtMs: number;
-}
-
-/**
- * {@link SessionRunStateService.settle} 的 metrics 输入（不含 partial 字段）。
- *
- * 数据类型随 service-rules 收口上移公开类型层 `api/model/session-run-state`
- * （服务端口面与 agent 域端口都要消费它，按公开数据类型跨域流通）；
- * `api/service/session-run-state` 与 `@novel-master/core/service/session-run-state`
- * 出口保留同名转出。
- */
-export interface SessionRunStateSettleInput {
-    readonly sessionId: string;
-    readonly projectId: string;
-    readonly runId: string;
-    readonly startedAtMs: number;
-    readonly textChars: number;
-    readonly thinkingChars: number;
-    readonly completionTokens: number;
-    readonly tokenSource: StreamTokenSource;
-    readonly updatedAtMs: number;
+    /** run 收尾冻结的末值速率快照（JSON 字符串，`StreamFinalRate` 编解码）；未收尾/已清为 null 或省略。 */
+    readonly finalRate?: string | null;
 }

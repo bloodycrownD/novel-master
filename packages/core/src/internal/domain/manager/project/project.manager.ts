@@ -32,9 +32,6 @@ export class ProjectManager extends BaseManager {
     /** 会话行（仓储行）；删项目时一次查出这些项目下的全部会话 id 给服务发事件。 */
     private get sessionRepository() { return this.container.get("sessionRepository"); }
 
-    /** 会话运行状态行（仓储行）；删项目时一并清掉，免得重启水合出幽灵单元。 */
-    private get sessionRunStateRepository() { return this.container.get("sessionRunStateRepository"); }
-
     /** 目录行管理器；新建和复制项目时建三级同构目录行。 */
     private get vfsManager() { return this.container.get("vfsManager"); }
 
@@ -81,26 +78,22 @@ export class ProjectManager extends BaseManager {
                     return Result.err(aliveCount.error);
                 }
                 if (aliveCount.value === unique.length) {
-                    const activeCount = await self.sessionRunStateRepository.countActiveByProjectIds(unique);
-                    if (!activeCount.ok) {
-                        return Result.err(activeCount.error);
+                    const activeSessions = await self.sessionRepository.queryByParams({ projectIds: unique, deleted: false, runStatuses: ["starting", "running"] });
+                    if (!activeSessions.ok) {
+                        return Result.err(activeSessions.error);
                     }
-                    if (activeCount.value === 0) {
+                    if (activeSessions.value.length === 0) {
                         const marked = await self.projectRepository.updateByIds(unique, { deletedAtMs: Date.now() }, { deleted: false });
                         if (!marked.ok) {
                             return Result.err(marked.error);
-                        }
-                        // 留着 starting/running 行会在重启水合时生成幽灵 interrupted 单元。
-                        const statesRemoved = await self.sessionRunStateRepository.deleteByProjectIds(unique);
-                        if (!statesRemoved.ok) {
-                            return Result.err(statesRemoved.error);
                         }
                         // 一次查出这几个项目下全部会话（含子会话、含已软删行）。
                         const sessions = await self.sessionRepository.queryByParams({ projectIds: unique });
                         if (!sessions.ok) {
                             return Result.err(sessions.error);
                         }
-                        return Result.ok(sessions.value.map((session) => session.id));
+                        const sessionIds = sessions.value.map((session) => session.id);
+                        return Result.ok(sessionIds);
                     }
                     return Result.err(new AppError("PROJECT_BUSY"));
                 }

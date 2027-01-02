@@ -6,12 +6,10 @@ import { type Row, type TdbcConnection } from "@novel-master/core/driver/tdbc";
 import { type MessageContent } from "@novel-master/core/model/message";
 import { TextBlocks } from "@novel-master/core/model/message";
 import {  freshCore, getInternalRow  } from "../helpers/fresh-core.js";
-import { TdbcTemplate } from "../../src/internal/infra/tdbc/logic/tdbc-template.js";
 import type {  SessionManager  } from "../../src/internal/domain/manager/session/session.manager.js";
 import {  SqliteProjectRepository  } from "../../src/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type {  NovelMasterTestContext  } from "../helpers/novel-master.js";
 import {  deleteAndPurge, getNovelMasterTestContext, novelMasterTestFixture, purgeSoftDeleted, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
-import {  SqliteSessionRunStateRepository  } from "../../src/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
 import {  createFailureInjector  } from "../helpers/failure-injection.js";
 import {  EVENT_PROJECT_DELETE, type ProjectDeletePayload  } from "../../src/api/model/events/event-types.js";
 import { NovelMasterChatMessage } from '@novel-master/core/model/message';
@@ -419,8 +417,19 @@ async function countRows(conn: TdbcConnection, sql: string, parameters: readonly
     return Number(rows[0]!.n);
 }
 
-function runState(sessionId: string, projectId: string, status: "starting" | "running" | "settled") {
-    return { sessionId, projectId, runId: `run-${sessionId}`, status, startedAtMs: 1, textChars: 0, thinkingChars: 0, completionTokens: 0, tokenSource: "heuristic" as const, partialText: null, partialThinking: null, pendingChildrenJson: null, updatedAtMs: 1 };
+function runState(sessionId: string, status: "starting" | "running" | "settled") {
+    return { runId: `run-${sessionId}`, status, startedAtMs: 1, textChars: 0, thinkingChars: 0, completionTokens: 0, tokenSource: "heuristic" as const, updatedAtMs: 1 };
+}
+
+/** 写会话行 run_state（经会话服务 updateByParams）。 */
+async function setRunState(ctx: ReturnType<typeof getNovelMasterTestContext>, sessionId: string, status: "starting" | "running" | "settled"): Promise<void> {
+    unwrap(await ctx.sessions.updateByParams({id: sessionId, runState: runState(sessionId, status)}));
+}
+
+/** 读会话行原始 run_state 文本（已删除行也读得到；无状态为 null）。 */
+async function rawRunState(conn: TdbcConnection, sessionId: string): Promise<string | null> {
+    const rows = await conn.query<{ run_state: string | null }>("SELECT run_state FROM chat_session WHERE id = ?", [sessionId]);
+    return rows[0]?.run_state ?? null;
 }
 
 /** 造一个「各域都有数据」的项目：模板 + meta 文件、会话消息、检查点、会话文件、会话 kkv、run_state。 */
@@ -433,7 +442,7 @@ async function seedFullProject(ctx: ReturnType<typeof getNovelMasterTestContext>
     await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
     unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
     await ctx.sessionKkv.set(session.id, "test", "k", "v");
-    await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "settled"));
+    await setRunState(ctx, session.id, "settled");
     // 技能负清单域已随技能注册表退役移除（fe457ec38 删注册表、skill-register-drop-v1 drop 表，
     // 技能状态改写 SKILL.md front matter），不再有种技能行的步骤。
     // 规则行以 dir_path / path（绝对路径）为主键——目录规则落在两级 workplace 根上。
@@ -452,7 +461,6 @@ async function assertProjectPurged(ctx: ReturnType<typeof getNovelMasterTestCont
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_file_cache_entry WHERE session_id IN (" + placeholders + ")", sessionIds), 0, "文件缓存引用");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id IN (" + placeholders + ")", sessionIds), 0, "会话 kkv");
     assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/%`]), 0, "VFS 项目子树（workplace/meta/sessions）的 entry");
-    assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_run_state WHERE project_id = ?", [projectId]), 0, "run_state");
     // 技能注册表行断言已退役：skill_register 表随 skill-register-drop-v1 迁移 drop
     // （fe457ec38 移除技能注册表，状态改写 SKILL.md front matter），purge 无表可清。
     // 条目规则是 vfs_entry 行上的元信息，随上面「VFS 项目子树的 entry」一并清掉。
@@ -504,22 +512,22 @@ describe("project soft delete", () => {
     it("T-C1: 有会话 starting/running 时返回 PROJECT_BUSY，项目与运行状态都不变", async () => {
         const ctx = getNovelMasterTestContext();
         const { project, session } = await seedFullProject(ctx, testIsolationSuffix());
-        const runStates = freshCore(ctx.conn).get("sessionRunStateService");
-        await runStates.upsert(runState(session.id, project.id, "running"));
+        await setRunState(ctx, session.id, "running");
 
         const busy = unwrapErr(await ctx.projects.deleteByIds([project.id]));
         assert.equal(busy.key, "PROJECT_BUSY");
         assert.ok((await ctx.projects.getById(project.id)).ok);
         assert.equal(unwrap(await ctx.projects.list()).some((p) => p.id === project.id), true);
-        assert.notEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), null, "运行状态行未被删");
+        assert.notEqual(await rawRunState(ctx.conn, session.id), null, "运行状态未被清");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1);
 
-        await runStates.upsert(runState(session.id, project.id, "starting"));
+        await setRunState(ctx, session.id, "starting");
         assert.equal(unwrapErr(await ctx.projects.deleteByIds([project.id])).key, "PROJECT_BUSY");
 
-        await runStates.upsert(runState(session.id, project.id, "settled"));
+        await setRunState(ctx, session.id, "settled");
+        const runStateBeforeDelete = await rawRunState(ctx.conn, session.id);
         unwrap(await ctx.projects.deleteByIds([project.id]));
-        assert.equal(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), null, "标记时删掉 run_state 行，避免重启水合出幽灵单元");
+        assert.equal(await rawRunState(ctx.conn, session.id), runStateBeforeDelete, "软删不清空 run_state，删前什么样保留什么样");
         await purgeSoftDeleted();
     });
 
@@ -557,7 +565,7 @@ describe("project soft delete", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`EvtBusy-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "running"));
+        await setRunState(ctx, session.id, "running");
 
         const eventBus = getInternalRow("eventBus");
         const published: ProjectDeletePayload[] = [];
@@ -700,7 +708,7 @@ describe("session soft delete / sync copy", () => {
         await ctx.sessionVfs(project.id, session.id).write(`${sessionWorkplaceRoot(project.id, session.id)}/cp.md`, "v1");
         unwrap(await ctx.messageCheckpoint.capture(session.id, project.id, assistant.id));
         await ctx.sessionKkv.set(session.id, "test", "k", "v");
-        await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(session.id, project.id, "settled"));
+        await setRunState(ctx, session.id, "settled");
         return { project, session };
     }
 
@@ -713,7 +721,6 @@ describe("session soft delete / sync copy", () => {
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_file_cache_entry WHERE session_id = ?", [sessionId]), 0, "文件缓存引用");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_kkv_entry WHERE session_id = ?", [sessionId]), 0, "会话 kkv");
         assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM vfs_entry WHERE path LIKE ?", [`/projects/${projectId}/sessions/${sessionId}/%`]), 0, "VFS 会话子树的 entry");
-        assert.equal(await countRows(conn, "SELECT COUNT(*) AS n FROM session_run_state WHERE session_id = ?", [sessionId]), 0, "run_state");
         // 条目规则是 vfs_entry 行上的元信息，随上面「VFS 会话子树的 entry」一并清掉。
     }
 
@@ -730,7 +737,7 @@ describe("session soft delete / sync copy", () => {
         assert.equal(rows.length, 1, "行仍在");
         assert.notEqual(rows[0]!.deleted_at_ms, null, "deleted_at_ms 已标记");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1, "消息数据等后台清理");
-        assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM session_run_state WHERE session_id = ?", [session.id]), 0, "标记时同步删 run_state 行");
+        assert.equal(await rawRunState(ctx.conn, session.id), null, "标记时同步清空 run_state");
 
         await purgeSoftDeleted();
         await assertSessionPurged(ctx, project.id, session.id);
@@ -742,28 +749,27 @@ describe("session soft delete / sync copy", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const child = unwrap(await sessionManagerFor(ctx).createSubSession(session.id, project.id));
         unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("keep")).build()));
-        const runStates = freshCore(ctx.conn).get("sessionRunStateService");
-        await runStates.upsert(runState(session.id, project.id, "running"));
+        await setRunState(ctx, session.id, "running");
 
         const busy = unwrapErr(await ctx.sessions.deleteByParams({ ids: [session.id] }));
         assert.equal(busy.key, "SESSION_BUSY");
         assert.equal((busy.details as { id: string }).id, session.id, "params 带第一个忙碌的会话 id");
         const rows = await ctx.conn.query<{ deleted_at_ms: number | null }>("SELECT deleted_at_ms FROM chat_session WHERE id = ?", [session.id]);
         assert.equal(rows[0]!.deleted_at_ms, null, "未标记");
-        assert.notEqual(unwrap(await new SqliteSessionRunStateRepository(new TdbcTemplate(ctx.conn)).get(session.id)), null, "运行状态行未被删");
+        assert.notEqual(await rawRunState(ctx.conn, session.id), null, "运行状态未被清");
         assert.equal(await countRows(ctx.conn, "SELECT COUNT(*) AS n FROM chat_message WHERE session_id = ?", [session.id]), 1, "消息未动");
 
-        await runStates.upsert(runState(session.id, project.id, "starting"));
+        await setRunState(ctx, session.id, "starting");
         assert.equal(unwrapErr(await ctx.sessions.deleteByParams({ ids: [session.id] })).key, "SESSION_BUSY");
 
         // 父会话已 settled、子会话 starting：整树守卫仍拦，忙碌 id 指向子会话。
-        await runStates.upsert(runState(session.id, project.id, "settled"));
-        await runStates.upsert(runState(child.id, project.id, "starting"));
+        await setRunState(ctx, session.id, "settled");
+        await setRunState(ctx, child.id, "starting");
         const childBusy = unwrapErr(await ctx.sessions.deleteByParams({ ids: [session.id] }));
         assert.equal(childBusy.key, "SESSION_BUSY");
         assert.equal((childBusy.details as { id: string }).id, child.id);
 
-        await runStates.upsert(runState(child.id, project.id, "settled"));
+        await setRunState(ctx, child.id, "settled");
         unwrap(await ctx.sessions.deleteByParams({ ids: [session.id] }));
         await purgeSoftDeleted();
     });
@@ -774,7 +780,7 @@ describe("session soft delete / sync copy", () => {
         const a = unwrap(await ctx.sessions.create(project.id, {title: "A"}));
         const b = unwrap(await ctx.sessions.create(project.id, {title: "B"}));
         const c = unwrap(await ctx.sessions.create(project.id, {title: "C"}));
-        await freshCore(ctx.conn).get("sessionRunStateService").upsert(runState(b.id, project.id, "running"));
+        await setRunState(ctx, b.id, "running");
 
         assert.equal(unwrapErr(await ctx.sessions.deleteByParams({ ids: [a.id, b.id, c.id] })).key, "SESSION_BUSY");
         for (const session of [a, b, c]) {

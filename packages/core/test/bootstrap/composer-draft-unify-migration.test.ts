@@ -65,10 +65,10 @@ describe("composer-draft-unify-v1 迁移 (T-MG1)", () => {
             assert.equal(normalRows.length, 1, "正常旧草稿搬进 kkv");
             assert.deepEqual(ComposerDraftSchema.parseJson(normalRows[0]!.value), {
                 text: "写了一半的正文",
-                attachments: [{ name: "/ch.md", source: "attach", type: "text", content: null, path: "/ch.md" }],
+                attachments: [{ kind: "file", path: "/ch.md" }],
                 tokenRanges: [{ start: 0, end: 2 }],
                 annotates: [],
-            }, "正文/附件/区间原样保留，annotates 补空数组");
+            }, "旧附件按新形态读回，正文/区间原样保留，annotates 补空数组");
 
             assert.equal((await composerDraftRows(conn, corrupt)).length, 0, "坏 JSON 行解析不出内容，不写 kkv");
             assert.equal((await composerDraftRows(conn, empty)).length, 0, "全空草稿序列化为 null，跳过");

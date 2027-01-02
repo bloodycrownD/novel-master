@@ -4,6 +4,8 @@
  * @module domain/model/session/session
  */
 
+import type { SessionRunState, SessionRunStatus } from "@/api/model/session-run-state/session-run-state.js";
+
 /** 会话行查询条件：字段都可省略，传了才作为 WHERE 条件（真源在 model，仓储端口与 DTO 别名共用）。 */
 export interface SessionQuery {
     readonly id?: string;
@@ -14,6 +16,8 @@ export interface SessionQuery {
     readonly parentSessionId?: string | null;
     /** true 只看已标记删除的行；false 只看未标记删除的行；省略全部。 */
     readonly deleted?: boolean;
+    /** 按持久化的运行状态筛选（如 starting/running 扫中断现场、settled 扫「上次生成」）。 */
+    readonly runStatuses?: readonly SessionRunStatus[];
 }
 
 /** 查询条件：管理器只列未删除的会话，`deleted` 不开放。 */
@@ -32,4 +36,6 @@ export interface SessionUpdateChanges {
     readonly agentId?: string | null;
     /** 会话记录的兜底模型编号；给了才改，传 null 清空。 */
     readonly modelId?: string | null;
+    /** 会话当前/上一次运行状态快照：给了才改，传 null 清空；只写 run_state 列，不触碰 updated_at_ms。 */
+    readonly runState?: SessionRunState | null;
 }

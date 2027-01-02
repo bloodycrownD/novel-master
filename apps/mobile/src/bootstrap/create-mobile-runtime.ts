@@ -19,8 +19,8 @@ export const MobileRuntimeFactory = {
    * Opens the app DB once and returns service handles aligned with CLI runtime.
    *
    * 返回 MobileRuntimeCore（不含 sessionStreamUnitManager）——该字段由
-   * bootstrap/app-entry 装配（见 runtime.port 字段注释），构造时经核心包行表
-   * CoreServices.get('sessionRunStateService') 注入 run 状态持久层（自动 kick 重启水合）。
+   * bootstrap/app-entry 装配（见 runtime.port 字段注释），装配后自动 kick 重启水合；
+   * 运行状态已随核心回合管理器落会话行 run_state，端上水合经会话服务与消息服务读取。
    *
    * 存储与登记表不再交应用持有（service-rules §4.2，裁决②）：abort/agent abort
    * 登记表与泛化 stream registry 随编排下沉进核心、由核心行表内部构造；

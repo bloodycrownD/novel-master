@@ -19,12 +19,6 @@ import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STREAM_TE
 import {Result, SimpleEventBus, TOKEN_ESTIMATE_START_RATES, type AppError} from '@novel-master/core/common';
 import {StreamFinalRate} from '@novel-master/core/model/chat';
 import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
-import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
-// R14 run 生命周期通道的真身（readPath：hydrateRunStates 的 KKV 读回 / runId 判定 /
-// writeFinalRate 的序列化都在这层 core 管理器内）：测试经 core internal 直引桥出
-// AgentTurnService 的 run 态成员（与 core tdbc-conformance 套件「从 internal 直引」
-// 同一口径），KKV 矩阵不桩化复刻。
-import {SessionRunUnitManager} from '../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js';
 import {CoreServices} from '@novel-master/core/registry';
 import {Container} from '@/lib/container';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
@@ -34,46 +28,56 @@ import {UserInput} from '@novel-master/core/model/agent';
 
 const TEST_SETTLED_GRACE_MS = 5_000;
 
-/** 与 manager 构造参数同形的 run 状态服务窄口（实现类型模块私有）。 */
-interface TestRunStateStore {
-    upsert(state: SessionRunState): Promise<Result<void, AppError>>;
-    settle(input: SessionRunStateSettleInput): Promise<Result<void, AppError>>;
-    listByStatuses(
-        statuses: readonly SessionRunStatus[],
-    ): Promise<Result<SessionRunState[], AppError>>;
+/** 冻结末值速率测试用的运行状态落盘入参（settle 收口行字段）。 */
+interface SeedRunStateInput {
+    readonly sessionId: string;
+    readonly projectId: string;
+    readonly runId: string;
+    readonly startedAtMs: number;
+    readonly textChars: number;
+    readonly thinkingChars: number;
+    readonly completionTokens: number;
+    readonly tokenSource: SessionRunState['tokenSource'];
+    readonly updatedAtMs: number;
 }
 
-/** 内存版 run 状态服务（真实 upsert/settle/listByStatuses 语义）。 */
+/** 会话服务替身（水合扫 run_status 的行数据源；settle 改会话行 run_state）。 */
+interface TestRunStateStore {
+    settle(input: SeedRunStateInput): Promise<Result<void, AppError>>;
+    queryByParams(params: {readonly runStatuses?: readonly SessionRunStatus[]}): Promise<Result<readonly {readonly id: string; readonly projectId: string; readonly title: string; readonly runState: SessionRunState | null}[], AppError>>;
+    queryById(sessionId: string): Promise<Result<{readonly id: string; readonly projectId: string; readonly title: string; readonly runState: SessionRunState | null} | null, AppError>>;
+}
+
+/** 内存版会话行服务（真实 queryByParams 按 runStatuses 筛 + settle 写 settled 行状态）。 */
 function createFakeRunStateStore() {
-    const rows = new Map<string, SessionRunState>();
+    const rows = new Map<string, {id: string; projectId: string; title: string; runState: SessionRunState | null}>();
     const store: TestRunStateStore = {
-        async upsert(state) {
-            rows.set(state.sessionId, {...state});
-            return Result.ok(undefined);
-        },
         async settle(input) {
             rows.set(input.sessionId, {
-                sessionId: input.sessionId,
+                id: input.sessionId,
                 projectId: input.projectId,
-                runId: input.runId,
-                status: 'settled',
-                startedAtMs: input.startedAtMs,
-                textChars: input.textChars,
-                thinkingChars: input.thinkingChars,
-                completionTokens: input.completionTokens,
-                tokenSource: input.tokenSource,
-                partialText: null,
-                partialThinking: null,
-                pendingChildrenJson: null,
-                updatedAtMs: input.updatedAtMs,
+                title: '会话',
+                runState: {
+                    status: 'settled',
+                    runId: input.runId,
+                    startedAtMs: input.startedAtMs,
+                    textChars: input.textChars,
+                    thinkingChars: input.thinkingChars,
+                    completionTokens: input.completionTokens,
+                    tokenSource: input.tokenSource,
+                    updatedAtMs: input.updatedAtMs,
+                },
             });
             return Result.ok(undefined);
         },
-        async listByStatuses(statuses) {
-            const rowsByStatus = [...rows.values()]
-                .filter(row => (statuses as readonly string[]).includes(row.status))
-                .map(row => ({...row}));
-            return Result.ok(rowsByStatus);
+        async queryByParams(params) {
+            const statuses = params.runStatuses;
+            const list = [...rows.values()].filter(row => row.runState != null && (statuses == null || statuses.includes(row.runState.status))).map(row => ({...row, runState: row.runState == null ? null : {...row.runState}}));
+            return Result.ok(list);
+        },
+        async queryById(sessionId) {
+            const row = rows.get(sessionId);
+            return Result.ok(row == null ? null : {...row, runState: row.runState == null ? null : {...row.runState}});
         },
     };
     return store;
@@ -121,61 +125,60 @@ function buildHarness(options?: {
     streamMetrics?: ReturnType<typeof createFakeStreamMetricsRepository>['service'];
 }) {
     const eventBus = new SimpleEventBus();
-    const runAgentTurn = jest.fn(
-        async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
-    );
-    // runRepository：core SessionRunUnitManager 真桥（AgentTurnService 成员名适配）。
-    // KKV 序列化、水合读回、runId 一致性判定全走 core 真实现。
-    // store / streamMetricsRepository / agentTurn 三依赖已上收核心内部行（构造参数随对象装配
-    // 退役）：逐行登记替身（条目优先于行，register 只盖同名）；速率仓储缺省给空转替身
-    //（读写恒空恒成功 = 无持久层，writeFinalRate 尾写 no-op 不抛错）。
-    const runUnit = new SessionRunUnitManager();
-    CoreServices.register('sessionRunStateService', (options?.runStateStore ?? {
-        async upsert() {
-            return Result.ok(undefined);
-        },
-        async listByStatuses() {
-            return Result.ok([]);
-        },
-    }) as never);
+    const store = options?.runStateStore ?? createFakeRunStateStore();
+    // streamMetricsRepository 已上收核心内部行（构造参数随对象装配退役）：逐行登记替身；
+    // 缺省给空转替身（读写恒空恒成功 = 无持久层，收尾写速率 no-op 不抛错）。
     (CoreServices as unknown as {register(name: string, value: unknown): void}).register('streamMetricsRepository', options?.streamMetrics ?? noopStreamMetricsRepository());
-    CoreServices.register('agentTurnService', {isSessionRunActive: () => false} as never);
+    let manager: SessionStreamUnitManager;
+    // 登记表 slim 面替身：submitRun 挂起（同核心在途 run），并模拟核心回合管理器在
+    // RUN_FINISHED 时把本轮 settled 快照落进会话行（供跨重启水合读回）。
+    const submitRun = jest.fn((sessionId: string) => {
+        const onSubmit = (payload: {readonly sessionId?: string; readonly runId?: string}): void => {
+            if (payload.sessionId !== sessionId) return;
+            const projection = manager.getSettledProjection(sessionId);
+            if (projection == null) return;
+            void store.settle({
+                sessionId,
+                projectId: 'p1',
+                runId: payload.runId ?? '',
+                startedAtMs: projection.settledAtMs - projection.elapsedMs,
+                textChars: projection.metrics.textChars,
+                thinkingChars: projection.metrics.thinkingChars,
+                completionTokens: projection.metrics.completionTokens,
+                tokenSource: projection.metrics.tokenSource,
+                updatedAtMs: projection.settledAtMs,
+            });
+        };
+        eventBus.subscribe(EVENT_AGENT_RUN_FINISHED, onSubmit);
+        return {result: new Promise<void>(() => undefined), abort: jest.fn()};
+    });
     const runRepository = {
-        canAcceptRun: (sessionId: string) => runUnit.canAcceptRun(sessionId),
-        isSessionRunActive: (sessionId: string) => runUnit.isRunStateActive(sessionId),
-        markRunStarted: (sessionId: string) => runUnit.markRunStarted(sessionId),
-        recordRunState: (state: SessionRunState) => runUnit.recordRunState(state),
-        writeThroughRunState: (state: SessionRunState) => runUnit.writeThroughRunState(state),
-        flushRunState: (sessionId: string) => runUnit.flushRunState(sessionId),
-        forgetRunState: (sessionId: string) => runUnit.forgetRunState(sessionId),
-        acceptRun: (input: {sessionId: string; projectId: string}) => runUnit.acceptRun(input),
-        settleRunState: (input: SessionRunStateSettleInput) => runUnit.settleRunState(input),
-        cancelRun: (_sessionId: string) => false,
-        hydrateRunStates: () => runUnit.hydrateRunStates(),
-        writeSessionFinalRate: (sessionId: string, payload: {readonly rate: number; readonly tokens: number; readonly atMs: number; readonly runId?: string} | null) => runUnit.writeFinalRate(sessionId, payload),
+        submitRun,
+        queryRun: jest.fn(() => null),
+        cancelRun: jest.fn(),
     };
     // 七个服务依赖已改登记表现取（对象装配拍板②）：逐槽给替身（条目优先于行），
     // 构造期即读 eventBus（订阅），其余调用时现取。
     Container.register('eventBus', eventBus as never);
     Container.register('runRepository', runRepository as never);
-    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / getById（旧 get 已收敛）。
-    Container.register('sessions', {queryById: async (sessionId: string) => ({ok: true as const, value: {id: sessionId, title: '会话'}})} as never);
+    // 错误通道迁移后 sessions/projects 读口走 Result：queryById / queryByParams 按 runStatuses 筛。
+    Container.register('sessions', store as never);
     Container.register('projects', {getById: async (projectId: string) => ({ok: true as const, value: {id: projectId, name: '项目'}})} as never);
     // 消息管线回源已统一走 queryByParams（旧 listBySessionTail/Page 两读口随核心消息口收敛退役）。
     Container.register('messages', {
         queryByParams: jest.fn(async () => ({ok: true as const, value: [] as unknown[]})),
     } as never);
-    Container.register('agentTurn', {run: runAgentTurn} as never);
+    Container.register('agentTurn', runRepository as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
     Container.register('streamUnitTuning', {settledGraceMs: TEST_SETTLED_GRACE_MS, yieldQuantum: async () => undefined} as never);
     Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
-    const manager = new SessionStreamUnitManager();
+    manager = new SessionStreamUnitManager();
     // 无持久层：水合手动标记完成（settled 投影读口受 hydrated 门禁约束）；
-    // 有持久层：交给构造 kick 的 hydrate（跨重启用例显式 await）。
+    // 有持久层：交给调用方显式 hydrate（跨重启用例）。
     if (options?.runStateStore == null) {
         manager.markHydrated();
     }
-    return {eventBus, manager};
+    return {eventBus, manager, store};
 }
 
 /** 跑一轮带流量的 run（每 250ms 一个 50 字符 delta）。 */

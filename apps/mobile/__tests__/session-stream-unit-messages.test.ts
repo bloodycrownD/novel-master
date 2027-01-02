@@ -30,8 +30,7 @@
  */
 import {describe, expect, it, jest, beforeEach, afterEach} from '@jest/globals';
 import {EVENT_AGENT_RUN_FINISHED, EVENT_AGENT_RUN_STARTED, EVENT_AGENT_STEP_COMMITTED, EVENT_AGENT_STREAM_TEXT_DELTA, EVENT_SUBAGENT_CHILD_SESSION_CREATED} from '@novel-master/core/model/events';
-import {ABORT_KEY} from '@novel-master/core/model/abort';
-import {AbortScopeFactory, SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
+import {SimpleEventBus, TOKEN_ESTIMATE_START_RATES} from '@novel-master/core/common';
 import {CoreServices} from '@novel-master/core/registry';
 import {SessionStreamUnitManager} from '@/lib/service/chat/impl/session-stream-unit-manager.service';
 import {StreamTokenEstimator} from '@/lib/logic/chat/stream-token-estimator';
@@ -45,31 +44,14 @@ import {AgentFinishedNotification} from '@/lib/manager/agent-finished-notificati
 import * as finishedNotification from '@/lib/manager/agent-finished-notification.manager';
 import {Container} from '@/lib/container';
 import type { ChatMessageData } from '@novel-master/core/model/message';
-import type {SessionRunState, SessionRunStatus} from '@novel-master/core/model/session-run-state';
-import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
 import {UserInput} from '@novel-master/core/model/agent';
 
-// R14：受理门禁/状态机/写通/水合真源收核心（session-run-unit.manager）——dist 直构
-// 真管理器 + 真 agent abort registry（与生产装配同源，session-stream-unit-persist.test
-// 同款 harness），runRepository 按 AgentTurnService 成员名做同参适配。
-const {SessionRunUnitManager} = require('../../../packages/core/dist/internal/domain/manager/session-run-state/session-run-unit.manager.js') as {SessionRunUnitManager: new (deps: Record<string, unknown>) => {canAcceptRun(sessionId: string): boolean; acceptRun(input: {sessionId: string; projectId: string}): void; markRunStarted(sessionId: string): void; recordRunState(state: SessionRunState): void; writeThroughRunState(state: SessionRunState): void; flushRunState(sessionId: string): void; settleRunState(input: SessionRunStateSettleInput): void; forgetRunState(sessionId: string): void; hydrateRunStates(): Promise<unknown>; writeFinalRate(sessionId: string, payload: unknown): void}};
-const {AbortRegistry: CoreAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/abort-registry.js') as {AbortRegistry: new () => unknown};
-const {createAgentAbortRegistry} = require('../../../packages/core/dist/internal/domain/component/abort/agent-abort-registry.js') as {createAgentAbortRegistry: (deps: Record<string, unknown>) => {has(sessionId: string): boolean; abort(sessionId: string): void}};
 
 /** 与单元实现同值的 ingress 合并窗口（32ms）。 */
 const SESSION_STREAM_INGRESS_COALESCE_MS = 32;
 
 /** 与单元实现同值的 apply 节拍（64ms）。 */
 const SESSION_STREAM_APPLY_INTERVAL_MS = 64;
-
-/** 与 manager 构造参数同形的 run 状态服务窄口（实现类型模块私有）。 */
-interface TestRunStateStore {
-    upsert(state: SessionRunState): Promise<void>;
-    settle(input: SessionRunStateSettleInput): Promise<void>;
-    listByStatuses(
-        statuses: readonly SessionRunStatus[],
-    ): Promise<SessionRunState[]>;
-}
 
 /** 时钟起点（fake timers 的 Date.now 从此起算）。 */
 const CLOCK_START_MS = 1_000_000;
@@ -131,59 +113,21 @@ function makeMessageStore(db: Map<string, ChatMessageData[]>) {
 
 function createHarness(options?: {
     readonly settledGraceMs?: number;
-    readonly runStateService?: TestRunStateStore;
 }) {
     const eventBus = new SimpleEventBus();
-    // R14：受理门禁/状态机真源在核心 SessionRunUnitManager（dist 直构，见文件头）；
-    // 未注入持久层的用例给内存空 store（纯内存模式：核心无挂接即无写通行为）。
-    const memoryStore: TestRunStateStore = {
-        async upsert() {
-            return;
-        },
-        async settle() {
-            return;
-        },
-        async listByStatuses() {
-            return [];
-        },
-    };
-    const storeForCore = options?.runStateService ?? memoryStore;
-    const sharedAbortRegistry = new CoreAbortRegistry();
-    const agentAbortRegistry = createAgentAbortRegistry({registry: sharedAbortRegistry, key: ABORT_KEY.agent, fromController: (controller: AbortController) => AbortScopeFactory.fromController(controller)});
-    // R14 后核心管理器零构造参数，持久层/门禁/速率读回改 CoreContainer 内部行现取：
-    // 逐行登记假件（缺行会让收尾写速率抛错、跳过 refcount decrement——T-U5 的红点）。
+    // 核心行替身：streamMetricsRepository 空转（缺行会让收尾写速率抛错、跳过 refcount
+    // decrement——T-U5 的红点）；登记表 run 服务只露 slim 三成员（submitRun 挂起 / queryRun 恒 null）。
     const registerInternalRow = (name: string, value: unknown): void => (CoreServices as unknown as {register(name: PropertyKey, value: unknown): void}).register(name, value);
-    registerInternalRow('sessionRunStateService', {
-        async upsert(state: unknown) {
-            return storeForCore.upsert(state as never);
-        },
-        async listByStatuses(statuses: readonly string[]) {
-            return storeForCore.listByStatuses(statuses);
-        },
-    });
     registerInternalRow('streamMetricsRepository', {
         query: async () => ({ok: true as const, value: null}),
         save: async () => ({ok: true as const, value: undefined}),
         clear: async () => ({ok: true as const, value: undefined}),
     });
-    registerInternalRow('agentTurnService', {isSessionRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId)});
-    const coreRunUnit = new SessionRunUnitManager();
+    const submitRunMock = jest.fn(() => ({result: new Promise<void>(() => undefined), abort: jest.fn()}));
     const runRepository = {
-        isSessionRunActive: (sessionId: string) => agentAbortRegistry.has(sessionId),
-        cancelRun: async (sessionId: string) => {
-            agentAbortRegistry.abort(sessionId);
-            return {ok: true as const, value: undefined};
-        },
-        canAcceptRun: (sessionId: string) => coreRunUnit.canAcceptRun(sessionId),
-        acceptRun: (input: {sessionId: string; projectId: string}) => coreRunUnit.acceptRun(input),
-        markRunStarted: (sessionId: string) => coreRunUnit.markRunStarted(sessionId),
-        recordRunState: (state: SessionRunState) => coreRunUnit.recordRunState(state),
-        writeThroughRunState: (state: SessionRunState) => coreRunUnit.writeThroughRunState(state),
-        flushRunState: (sessionId: string) => coreRunUnit.flushRunState(sessionId),
-        settleRunState: (input: SessionRunStateSettleInput) => coreRunUnit.settleRunState(input),
-        forgetRunState: (sessionId: string) => coreRunUnit.forgetRunState(sessionId),
-        hydrateRunStates: () => coreRunUnit.hydrateRunStates(),
-        writeSessionFinalRate: (sessionId: string, payload: unknown) => coreRunUnit.writeFinalRate(sessionId, payload),
+        submitRun: submitRunMock,
+        queryRun: jest.fn(() => null),
+        cancelRun: jest.fn(),
     };
     const sessions = {
         // 错误通道迁移四期：sessions/projects 读口走 Result；读口名收敛为 queryById / getById。
@@ -200,9 +144,6 @@ function createHarness(options?: {
     };
     const db = new Map<string, ChatMessageData[]>();
     const messages = makeMessageStore(db);
-    const runAgentTurn = jest.fn(
-        async (_runtime: unknown, _scope: unknown, _content: string) => undefined,
-    );
     // 对象装配拍板②：manager 七依赖改类内取值属性经登记表现取——套件走真登记表，
     // 逐名 Container.register 盖同名（构造 params 只剩 settledGraceMs / runStateService /
     // yieldQuantum）。
@@ -212,16 +153,15 @@ function createHarness(options?: {
     Container.register('projects', projects as never);
     Container.register('messages', messages as never);
     Container.register('notifications', {registerTapHandling: jest.fn(() => jest.fn()), navigateToChatTab: jest.fn(), startKeepAliveService: jest.fn(async () => undefined), stopKeepAliveService: jest.fn(async () => undefined), notifyRunFinished: jest.fn(async () => undefined)} as never);
-    // run 入口住 agentRunManager 行（同层依赖整改②）：manager 经 .run(scope, content,
-    // options) 触达——断言面保持打在 runAgentTurn 上。
-    Container.register('agentTurn', {run: runAgentTurn} as never);
+    // run 入口住 agentTurn 行：submitRun 挂起（受理型单元在飞），断言面打在 submitRunMock 上。
+    Container.register('agentTurn', runRepository as never);
     // 构造参数整改：旋钮收进 streamUnitTuning 行（原构造参数 settledGraceMs / yieldQuantum
     // 随行数据给；原 runStateService 持久层开关随纯内存死分支删除，触达一律经 runRepository 假件）。
     Container.register('streamUnitTuning', {settledGraceMs: options?.settledGraceMs, yieldQuantum: async () => undefined} as never);
     Container.register('tokenEstimatorFactory', {createForSession: () => StreamTokenEstimator.create(TOKEN_ESTIMATE_START_RATES)});
     const manager = new SessionStreamUnitManager();
     manager.markHydrated();
-    return {eventBus, manager, db, messages, runAgentTurn};
+    return {eventBus, manager, db, messages, submitRun: submitRunMock};
 }
 
 function publishStarted(
@@ -297,7 +237,6 @@ function startRunningRun(
     runId: string,
     projectId = 'p',
 ): void {
-    h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
     expect(h.manager.startRun(sessionId, projectId, new UserInput('hi')).ok).toBe(true);
     publishStarted(h.eventBus, sessionId, runId, projectId);
 }
@@ -948,12 +887,7 @@ describe('CR L1-5: idle 上翻 in-flight 不受 LRU 淘汰影响', () => {
  */
 describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H2）', () => {
     it('新单元接管 runId、旧 partial 清空、句柄继承、立刻回源历史、不写 run_state', async () => {
-        const runState = {
-            upsert: jest.fn(async () => undefined),
-            settle: jest.fn(async () => undefined),
-            listByStatuses: jest.fn(async () => []),
-        };
-        const h = createHarness({runStateService: runState});
+        const h = createHarness();
         h.db.set('kid', [makeMessage('kid', 1, 'user')]);
 
         // 第一轮：子会话 run 由 core 发起，manager 只做消耗型落点（屏幕侧订阅注入）
@@ -988,8 +922,6 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
             limit: SESSION_STREAM_MESSAGES_PAGE_SIZE + 1,
             descending: true,
         });
-        // 消耗型单元不写持久层
-        expect(runState.upsert).not.toHaveBeenCalled();
 
         // 句柄继承：第二轮 delta 仍能推到同一个 webview
         const before = recorder.payloads.length;
@@ -1036,8 +968,6 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
             publishFinished(h.eventBus, 'kid', 'r2');
             await flushAsync();
             expect(h.manager.snapshot('kid')?.status).toBe('finished');
-            expect(runState.upsert).not.toHaveBeenCalled();
-            expect(runState.settle).not.toHaveBeenCalled();
             expect(notifySpy).not.toHaveBeenCalled();
         } finally {
             notifySpy.mockRestore();
@@ -1054,9 +984,8 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
 describe('F-B3 守卫：替换吸收只发生在「消费型 + settled + 换了 runId」', () => {
     it('发起型 settled 单元收到新 runId 的 RUN_STARTED 不复活', async () => {
         const h = createHarness();
-        // 发起型 run 必须「在飞」（runAgentTurn 挂起）：若它立刻 resolve，startRun 的
+        // 发起型 run 必须「在飞」（submitRun 挂起）：若它立刻 resolve，startRun 的
         // .then 兜底会把单元摘掉，后续 RUN_STARTED 会走消费型落点，测的就不是这道守卫。
-        h.runAgentTurn.mockImplementation(() => new Promise(() => undefined));
         h.manager.startRun('a', 'p', new UserInput('hi'));
         await flushAsync();
         publishStarted(h.eventBus, 'a', 'r1');

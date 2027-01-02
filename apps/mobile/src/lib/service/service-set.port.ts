@@ -235,7 +235,7 @@ export interface ServiceRows {
     readonly agentActivityRepository: AgentActivityRepositoryPort;
     /** 云同步仓储（core CloudSyncService 经条目 cloudSyncSeams 的 service 面逐成员转调；cloudSync 行的 R12 下沉通道，同层依赖整改【仓储名不副实】补真仓储类）。 */
     readonly cloudSyncRepository: CloudSyncRepositoryPort;
-    /** core run 单元服务（AgentTurnService 的 R14 成员面：受理/写通/水合/收尾 + queryRun/cancelRun；session-stream-unit-manager/messages 的核心 run 通道）。 */
+    /** core run 服务（AgentTurnService slim 面：submitRun / queryRun / cancelRun；session-stream-unit-manager/messages 的核心 run 通道）。 */
     readonly runRepository: AgentTurnService;
     /** core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；chatMessages/manualCompaction 行通道，实例经 runtime.compactionRun 条目）。 */
     readonly compactionRepository: CompactionRunService;

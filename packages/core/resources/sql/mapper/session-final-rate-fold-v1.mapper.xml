@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  session-final-rate-fold-v1 迁移专用：把 session_kkv 里 stream_metrics 域 finalRate
+  键的末速快照搬进对应会话行 run_state JSON 的 finalRate 字段，搬完删除该域全部行。
+-->
+<mapper namespace="session_final_rate_fold_v1">
+
+  <select id="listFinalRateRows">
+    SELECT k.session_id, k.value, s.run_state
+    FROM session_kkv_entry k
+    JOIN chat_session s ON s.id = k.session_id
+    WHERE k.domain = 'stream_metrics' AND k.key = 'finalRate'
+    ORDER BY k.session_id
+  </select>
+
+  <delete id="deleteFinalRateRows">
+    DELETE FROM session_kkv_entry
+    WHERE domain = 'stream_metrics'
+  </delete>
+
+</mapper>

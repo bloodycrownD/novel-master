@@ -427,11 +427,11 @@ export class SessionStreamUnit {
    * 水合回填（Step 5）：从持久层 run_state 行恢复中断现场。
    *
    * 仅 interrupted 态可回填（manager 的水合流程先 adoptInterruptedUnit
-   * 再调这里）。partial/指标/startedAtMs 从行恢复；pendingChildren 只
-   * 存了 id 序列（title→id 映射不可恢复，后续同 title 新 child 的覆盖
-   * 语义自然退化为按 id 追加）；settledAtMs 用行的 updated_at_ms 近似
-   * 中断时刻，保证多次重启不刷新 LRU 新旧序。本单元不挂写通 coalescer
-   * （run 已死，只读）。
+   * 再调这里）。partial/指标/startedAtMs 从会话行 run_state 与最后一条
+   * assistant 消息行恢复；待回流子链接由 manager 从最后一条 assistant 消息的
+   * task tool_use 与配对 tool_result 还原后传入（无结果行的 pending 块跳过）；
+   * settledAtMs 用 run_state.updatedAtMs 近似中断时刻，保证多次重启不刷新
+   * LRU 新旧序。本单元不挂写通 coalescer（run 已死，只读）。
    *
    * nm-style: keep-public — manager 水合回填的唯一入口，写 partial 缓存/
    * metrics/startedAtMs/pendingChildren 等单元私有现场。
@@ -443,7 +443,8 @@ export class SessionStreamUnit {
         readonly metrics: SessionStreamUnitMetrics;
         readonly partialText: string;
         readonly partialThinking: string;
-        readonly pendingChildren: readonly string[];
+        /** 待回流子链接（水合时从最后一条 assistant 消息的 task 配对结果还原）；缺省按空处理。 */
+        readonly pendingChildren?: readonly string[];
     }): boolean {
         if (this.destroyed || this.status !== 'interrupted') {
             return false;
@@ -463,7 +464,7 @@ export class SessionStreamUnit {
         this.partialThinkingCache = state.partialThinking;
         this.partialTextDirty = false;
         this.partialThinkingDirty = false;
-        this.pendingChildrenValue = [...state.pendingChildren];
+        this.pendingChildrenValue = [...(state.pendingChildren ?? [])];
         // 中断现场投影（§2.1.2 规则 3）：partial 非空即构造一条 finished 流式行，
         // streamId 用 settledAtMs 固化（同一中断现场多次重启 id 稳定）；不
         // startStream——interrupted 单元没有「当前 step」，宿主只展示这条终态行。

@@ -15,8 +15,6 @@ import type { AgentManager } from "@/internal/domain/manager/agent/agent.manager
 import type { AgentRepository } from "@/internal/domain/repository/agent/impl/agent.repository.js";
 import type { SqliteProjectRepository } from "@/internal/domain/repository/project/impl/sqlite-project.repository.js";
 import type { SessionRepository } from "@/internal/domain/repository/session/impl/session.repository.js";
-import type { SqliteSessionRunStateRepository } from "@/internal/domain/repository/session-run-state/impl/sqlite-session-run-state.repository.js";
-import type { StreamMetricsRepository } from "@/internal/domain/repository/session-run-state/impl/stream-metrics.repository.js";
 import type { ComposerDraftRepository } from "@/internal/domain/repository/chat/impl/composer-draft.repository.js";
 import type { FileCacheRepository } from "@/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
 import type { SkillRepository } from "@/internal/domain/repository/skills/impl/skill.repository.js";
@@ -105,7 +103,6 @@ import type { WebsiteApiKeyManager } from "@/internal/domain/manager/website/web
 import type { WebsiteOauthManager } from "@/internal/domain/manager/website/website-oauth.manager.js";
 import type { WebsiteRequestManager } from "@/internal/domain/manager/website/website-request.manager.js";
 import type { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
-import type { SessionRunStateService } from "@/api/service/session-run-state/port/session-run-state.port.js";
 import type { SmartSortRuleService } from "@/api/service/smart-sort-rule/port/smart-sort-rule.port.js";
 import type { MessageCheckpointService } from "@/api/service/message/port/message-checkpoint.port.js";
 import type { PromptUsageService } from "@/api/service/tokenizer/port/prompt-usage.port.js";
@@ -157,9 +154,7 @@ import type { CloudSyncConfigManager } from "@/internal/domain/manager/cloud-syn
 import type { CloudSyncFlowManager } from "@/internal/domain/manager/cloud-sync/cloud-sync-flow.manager.js";
 import type { ManualCompactionManager } from "@/internal/domain/manager/compaction-conditions/manual-compaction.manager.js";
 import type { MaintenanceLongTasks } from "@/internal/domain/manager/maintenance/maintenance-long-tasks.manager.js";
-import type { SessionRunUnitManager } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
 import type { AgentTurnManager } from "@/internal/domain/manager/agent/agent-turn.manager.js";
-import type { SessionRunStateManager } from "@/internal/domain/manager/session-run-state/session-run-state.manager.js";
 import type { KkvManager } from "@/internal/domain/manager/kkv/kkv.manager.js";
 import type { DefaultCompactionConditionsStore } from "@/internal/domain/repository/compaction-conditions/impl/compaction-conditions-store.repository.js";
 import type { SkillManager } from "@/internal/domain/manager/skills/skill.manager.js";
@@ -208,7 +203,6 @@ export interface CoreRows {
     readonly sessionFsService: SessionFsService;
     /** 会话缓存服务：清会话提示词缓存与文件缓存（行体转调 SessionPromptCaches）。 */
     readonly sessionCacheService: SessionCacheService;
-    readonly sessionRunStateService: SessionRunStateService;
     /** 单树 VFS 管理器（直取行：行缓存实例，事务范围容器按行名现造事务内实例）。 */
     readonly vfsManager: VfsManager;
     /** 构造参数整改后行体拍平（原「每次现造」函数行随构造 options 退役取消）：服务无内存状态，缓存一代一份行为等价。 */
@@ -253,10 +247,9 @@ export interface CoreContainerRows {
     /** 项目事务与复制链（原 ProjectLifecycle 静态对象补成类 ProjectManager）。 */
     readonly projectManager: ProjectManager;
     /** 项目复制在途防重（常驻行）：同一项目在途时再复制返回 PROJECT_BUSY_COPYING。 */
-    /** 项目 / 会话 / 会话运行态 / 技能登记四个仓储各一行（仓储行试点：与管理器同一套取件写法，事务里按行名取到绑事务连接的实例）。 */
+    /** 项目 / 会话 / 技能登记三个仓储各一行（仓储行试点：与管理器同一套取件写法，事务里按行名取到绑事务连接的实例）。 */
     readonly projectRepository: SqliteProjectRepository;
     readonly sessionRepository: SessionRepository;
-    readonly sessionRunStateRepository: SqliteSessionRunStateRepository;
     readonly agentRepository: AgentRepository;
     readonly skillRepository: SkillRepository;
     readonly smartSortRuleRepository: SmartSortRuleRepository;
@@ -276,8 +269,6 @@ export interface CoreContainerRows {
     readonly composerDraftRepository: ComposerDraftRepository;
     /** 文件缓存仓储（session kkv file_cache 域的主人）。 */
     readonly fileCacheRepository: FileCacheRepository;
-    /** 流式指标仓储（session kkv stream_metrics 域的主人）。 */
-    readonly streamMetricsRepository: StreamMetricsRepository;
     readonly kkvRepository: SqliteKkvRepository;
     readonly dbMaintenanceRepository: SqliteDbMaintenanceRepository;
     readonly usageStatsRepository: SqliteUsageStatsRepository;
@@ -379,14 +370,10 @@ export interface CoreContainerRows {
     readonly manualCompactionManager: ManualCompactionManager;
     /** 维护长任务族（备份导入 / 回填 / 各 GC 的统一编排；原 maintenance 行字段直造改行间取）。 */
     readonly maintenanceLongTasks: MaintenanceLongTasks;
-    /** 会话运行态单元（run 状态落库 + 取消登记的每会话读写口；原 run-agent-turn 内 memo 直造改行间取）。 */
-    readonly sessionRunUnitManager: SessionRunUnitManager;
     /** 一轮聊天运行的完整链路（用户消息落库 / 前奏 / 子代理派生 / 失败收口）；服务行 agentTurnService 只做转交。 */
     readonly agentTurnManager: AgentTurnManager;
     /** KKV 存储访问管理器（kkv 行实现宿主；服务层不碰存储守卫清偿：仓储触碰收进本层）。 */
     readonly kkvManager: KkvManager;
-    /** Session run state 持久访问管理器（session-run-state 行实现宿主；同上清偿）。 */
-    readonly sessionRunStateManager: SessionRunStateManager;
     /** 压缩条件存储（compaction-conditions 服务行的 store() 现造收进行）。 */
     readonly compactionConditionsStore: DefaultCompactionConditionsStore;
     /** 技能域管理器（skills 行实现宿主；SkillsService 经 manager 零参现造改行间取）。 */

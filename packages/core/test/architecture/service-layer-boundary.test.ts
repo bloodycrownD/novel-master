@@ -123,7 +123,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-rows.ts -> @/api/service/website/impl/website.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-cache/impl/session-cache.service.js",
     "api/registry/core-rows.ts -> @/api/service/session-fs/impl/session-fs.service.js",
-    "api/registry/core-rows.ts -> @/api/service/session-run-state/impl/session-run-state.service.js",
     // 2026-12-26 对账登记：template / agent / skill 三个服务实现落进 core-rows 行表后的新装配边（账外即红，逐条登记；行号以扫描器为准）。
     "api/registry/core-rows.ts -> @/api/service/template/impl/template.service.js",
     "api/registry/core-rows.ts -> @/api/service/agent/impl/agent.service.js",
@@ -163,7 +162,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/website/port/website.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-cache/port/session-cache.port.js",
     "api/registry/core-set.port.ts -> @/api/service/session-fs/port/session-fs.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/session-run-state/port/session-run-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/skills/port/skill.port.js",
     "api/registry/core-set.port.ts -> @/api/service/smart-sort-rule/port/smart-sort-rule.port.js",
     "api/registry/core-set.port.ts -> @/api/service/tokenizer/port/prompt-usage.port.js",

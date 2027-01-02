@@ -44,10 +44,20 @@ describe("NovelMasterChatMessage.fromRow 的附件", () => {
         }
     });
 
-    it("附件只做 JSON 解析、不逐条校验：形状不合规的照常读出", () => {
-        const result = NovelMasterChatMessage.fromRow(baseRow({ attachments_json: JSON.stringify([{ name: 1 }]) }));
-        assert.ok(result.ok);
-        assert.deepEqual(result.ok ? result.value.attachments : undefined, [{ name: 1 }]);
+    it("认不出的附件条目逐条丢弃；全部丢光则没有 attachments", () => {
+        const dropped = NovelMasterChatMessage.fromRow(baseRow({ attachments_json: JSON.stringify([{ name: 1 }]) }));
+        assert.ok(dropped.ok);
+        assert.equal(dropped.ok ? dropped.value.attachments : "unexpected", undefined);
+
+        const mixed = NovelMasterChatMessage.fromRow(baseRow({
+            attachments_json: JSON.stringify([
+                { kind: "file", path: "/keep.md" },
+                { name: "ops", source: "user_ops", type: "text", content: '<action name="write">\n{}\n</action>', action: "write" },
+                { kind: "video", path: "/bad.mp4" },
+            ]),
+        }));
+        assert.ok(mixed.ok);
+        assert.deepEqual(mixed.ok ? mixed.value.attachments : undefined, [{ kind: "file", path: "/keep.md" }]);
     });
 });
 
@@ -120,7 +130,7 @@ describe("NovelMasterChatMessage.fromRow", () => {
     });
 
     it("有值列读成对应字段", () => {
-        const attachment = { name: "/a.md", source: "attach", type: "text", content: null, path: "/a.md", action: "userAttach" };
+        const attachment = { kind: "file", path: "/a.md" };
         const result = NovelMasterChatMessage.fromRow(baseRow({
             attachments_json: JSON.stringify([attachment]),
             prompt_tokens: 12,

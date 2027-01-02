@@ -56,9 +56,9 @@ describe("isPlainUserUndoSendEligible (T-CB3)", () => {
     });
 });
 
-/** 构造单个 annotate 批注附件（`source` 必为 `user_ops`）。 */
+/** 构造单个 annotate 批注附件。 */
 function annotateAttachment(path = "/x.md"): MessageAttachment {
-    return { name: path, source: "user_ops", type: "text", content: null, path, action: "annotate" };
+    return { kind: "annotate", id: "a1", path, originalText: "原文", userAnnotation: "批注" };
 }
 
 describe("Bug3: 批注附件补判 plain user 资格 (T-CB3)", () => {

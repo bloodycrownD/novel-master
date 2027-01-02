@@ -46,8 +46,8 @@ describe("ChatMessageClassifier 查询函数（T-CB3）", () => {
         // 宽容读法（逐条 safeParse 丢弃非法项）已退役为一次性迁移剪枝（chat-message-attachments-prune-v1），
         // 行读口 fromRow 对 attachments_json 是严格口径；这里直接钉分类器语义：含批注附件的 user 消息仍是 plain。
         const attachments = [
-            { name: "/bad.md", source: "user_ops", type: "text", content: null, path: "/bad.md", action: "annotate" },
-            { name: "__no_path__", source: "user_ops", type: "text", content: null, action: "annotate" },
+            { kind: "annotate" as const, id: "a1", path: "/bad.md", originalText: "原文", userAnnotation: "批注" },
+            { kind: "annotate" as const, id: "a2", path: "/other.md", originalText: "原文2", userAnnotation: "批注2" },
         ] as unknown as NovelMasterChatMessage["attachments"];
         const msg = makeMsg("user", [{ type: "text", text: "" }], attachments);
         assert.equal(ChatMessageClassifier.isPlainUserText(msg), true, "只有批注的 user 消息仍应按 plain user 处理（连续 user 守卫依赖它）");

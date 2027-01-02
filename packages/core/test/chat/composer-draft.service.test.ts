@@ -16,7 +16,6 @@ import { unwrap } from "../helpers/result-unwrap.js";
 import { Result } from "../../src/api/common/errors/result.js";
 import { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
 import { TextBlocks } from "../../src/api/model/message/text-blocks.js";
-import { AttachmentXmlCodec } from "../../src/internal/domain/component/chat/attachment/attachment-xml-codec.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
 import type { ComposerDraftService } from "../../src/api/service/chat/port/composer-draft.port.js";
 import type { AnnotateDraft } from "../../src/api/model/chat/annotate-draft.schema.js";
@@ -35,8 +34,8 @@ after(async () => {
     await conn.close();
 });
 
-const attach = (path: string): MessageAttachment => ({ name: path, source: "attach", type: "text", content: null, path });
-const annotate = (id: string, path: string): AnnotateDraft => ({ id, path, originalText: `原文-${id}`, userAnnotation: `批注-${id}` });
+const attach = (path: string): MessageAttachment => ({ kind: "file", path });
+const annotate = (id: string, path: string): AnnotateDraft => ({ kind: "annotate", id, path, originalText: `原文-${id}`, userAnnotation: `批注-${id}` });
 const userMessage = (text: string, attachments?: readonly MessageAttachment[]) =>
     NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText(text)).attachments(attachments).build();
 
@@ -108,7 +107,7 @@ describe("ComposerDraftService (T-CD4)", () => {
         unwrap(await service.addAnnotate(sessionId, { ...annotate("a3", "chat://__message__:42") }));
 
         const chips = unwrap(await service.annotateChips(sessionId));
-        assert.deepEqual(chips, [{ name: "/same.md", source: "user_ops", type: "text", content: null, path: "/same.md", action: "annotate" }], "同 path 只一只 chip，伪 path 被跳过");
+        assert.deepEqual(chips, [annotate("a1", "/same.md")], "同 path 只一只 chip，伪 path 被跳过");
 
         unwrap(await service.removeAnnotate(sessionId, "a1"));
         unwrap(await service.removeAnnotate(sessionId, "a2"));
@@ -153,22 +152,21 @@ describe("ComposerDraftService (T-CD4)", () => {
 });
 
 describe("ComposerDraftService resetAfterRollback (T-CD5)", () => {
-    it("undo_send 消息带批注附件 → 解析回 annotates，保留现有正文；恢复的批注 id 不与现有一致（新 id）", async () => {
+    it("undo_send 消息带批注附件 → 原样恢复回 annotates，保留现有正文", async () => {
         const sessionId = "cd5-restore";
         unwrap(await service.save(sessionId, { text: "写了一半的新正文", attachments: [] }));
         unwrap(await service.addAnnotate(sessionId, annotate("kept", "/keep.md")));
 
-        const message = userMessage("被撤销的发送", [
-            AttachmentXmlCodec.encodeAnnotateAttachment({ ...annotate("sent", "/sent.md"), originalText: "被撤销的原文", userAnnotation: "被撤销的批注" }),
-        ]);
+        const sent = annotate("sent", "/sent.md");
+        const message = userMessage("被撤销的发送", [sent]);
         unwrap(await service.resetAfterRollback(sessionId, message));
 
         const draft = unwrap(await service.get(sessionId));
         assert.equal(draft.text, "写了一半的新正文", "正文保留");
         assert.equal(draft.annotates.some((d) => d.path === "/keep.md"), true, "已有批注保留");
         const restored = draft.annotates.filter((d) => d.path === "/sent.md");
-        assert.equal(restored.length, 1, "撤销发送的批注解析回草稿");
-        assert.notEqual(restored[0]?.id, "sent", "恢复的批注 id 是新生成的，不复用消息里的 id");
+        assert.equal(restored.length, 1, "撤销发送的批注恢复回草稿");
+        assert.deepEqual(restored[0], sent, "恢复的批注原样带回（含 id）");
     });
 
     it("undo_send 纯文本消息（无批注附件）→ 草稿不动", async () => {

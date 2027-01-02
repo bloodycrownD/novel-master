@@ -24,6 +24,7 @@ import {  UserMessageFormatter  } from "../../src/internal/domain/component/chat
 const PROMPT_FILE_SEEN_SHORT_TIP = "该文件前文已引用，无需读取或加载";
 import {  DirAttachTreeFormatter  } from "../../src/internal/domain/component/chat/attachment/dir-attach-tree.formatter.js";
 import type { MessageAttachment } from "../../src/api/model/message/message-attachment.schema.js";
+import type { AnnotateDraft } from "../../src/api/model/chat/annotate-draft.schema.js";
 import {  ATTACH_PROMPT_CHAR_BUDGET  } from "../../src/internal/domain/component/chat/attachment/attachment-budget.tracker.js";
 import {  VfsPathScopePolicy  } from "../../src/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import {  FileCacheCodec  } from "../../src/internal/domain/component/session-kkv/file-cache-codec.js";
@@ -52,6 +53,24 @@ function userMsg(
         ...(options?.attachments != null
             ? { attachments: options.attachments }
             : {}),
+    };
+}
+
+function prepareMessages(
+    messages: readonly NovelMasterChatMessage[],
+    runtime: Parameters<PromptAssembler["prepare"]>[1],
+    referencedSkills: Set<string> = new Set<string>(),
+) {
+    return promptAssembler.prepare(messages, runtime, referencedSkills);
+}
+
+function annotateAttachment(overrides: Partial<AnnotateDraft> & Pick<AnnotateDraft, "path">): AnnotateDraft {
+    return {
+        kind: "annotate",
+        id: "ann-1",
+        originalText: "原文",
+        userAnnotation: "说明",
+        ...overrides,
     };
 }
 
@@ -86,7 +105,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const session = unwrap(await ctx.sessions.create(project.id));
         const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).build()));
         const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare([stored], {
+        const prepared = unwrap(await prepareMessages([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -102,20 +121,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        const annotateXml = `<action name="annotate">\n{"path":"/x.md","note":"备注"}\n</action>`;
         const attachments: MessageAttachment[] = [
-            {
-                name: "/x.md",
-                source: "user_ops",
-                type: "text",
-                content: annotateXml,
-                path: "/x.md",
-                action: "annotate",
-            },
+            annotateAttachment({ path: "/x.md", originalText: "原文", userAnnotation: "备注" }),
         ];
         const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).merge({ attachments }).build()));
         const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare([stored], {
+        const prepared = unwrap(await prepareMessages([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -127,7 +138,11 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             "<attachment>",
             "  <user-ops>",
             "    <action name=\"annotate\">",
-            '    {"path":"/x.md","note":"备注"}',
+            "    {",
+            '      "path": "/x.md",',
+            '      "originalText": "原文",',
+            '      "userAnnotation": "备注"',
+            "    }",
             "    </action>",
             "  </user-ops>",
             "  <extra-info>",
@@ -149,7 +164,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第二条")).build()));
         const third = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第三条")).build()));
         const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [first, second, third],
             {
                 sessionId: session.id,
@@ -178,7 +193,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const first = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第一条")).build()));
         const second = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("第二条")).build()));
         const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [first, second],
             {
                 sessionId: session.id,
@@ -205,7 +220,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             hidden: true,
         });
         const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [visible1, visible2, hiddenMsg],
             {
                 sessionId: session.id,
@@ -224,46 +239,29 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.match(MessageBodyText.fromBlocks(prepared[1]!.content), /背景说明/);
     });
 
-    it("T-AT2 / T-UO1: user_ops 手改(write)附件不进 prompt，annotate 附件仍进；库内仍为原文", async () => {
+    it("T-AT2 / T-UO1: annotate 附件进 prompt；库内仍为原文、附件原样不动", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
-        // 历史 write 手改附件：无 action 字段（D2 下不进 prompt）
-        const writeXml = `<action name="write">\n{"path":"/x.md","content":""}\n</action>`;
-        const annotateXml = `<action name="annotate">\n{"path":"/n.md","note":"批注"}\n</action>`;
         const attachments: MessageAttachment[] = [
-            {
-                name: "write",
-                source: "user_ops",
-                type: "text",
-                content: writeXml,
-            },
-            {
-                name: "/n.md",
-                source: "user_ops",
-                type: "text",
-                content: annotateXml,
-                path: "/n.md",
-                action: "annotate",
-            },
+            annotateAttachment({ path: "/n.md", originalText: "原句", userAnnotation: "批注" }),
         ];
         const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).merge({ attachments }).build()));
         assert.equal(MessageBodyText.fromBlocks(stored.content), "继续");
         assert.equal(MessageBodyText.fromBlocks(stored.content).includes("<attachment>"), false);
 
         const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare([stored], {
+        const prepared = unwrap(await prepareMessages([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
         }));
         const body = MessageBodyText.fromBlocks(prepared[0]!.content);
-        // D2：user_ops 仅 annotate 进 <user-ops>；write 手改附件被过滤
         assert.match(body, /<user-ops>/);
-        assert.doesNotMatch(body, /<action name="write">/);
         assert.match(body, /<action name="annotate">/);
+        assert.match(body, /"userAnnotation": "批注"/);
         assert.match(body, /<user-input>\n继续\n<\/user-input>/);
-        assert.ok((prepared[0]!.attachments?.length ?? 0) > 0);
+        assert.deepEqual(prepared[0]!.attachments, attachments);
 
         const reloaded = unwrap(await ctx.messages.queryById(stored.id));
         assert.equal(MessageBodyText.fromBlocks(reloaded.content), "继续");
@@ -316,15 +314,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionId: session.id,
             attachments: [
                 {
-                    name: "/notes",
-                    source: "attach",
-                    type: "dir",
-                    content: null,
+                    kind: "dir",
                     path: "/notes",
                 },
             ],
         });
-        const prepared = unwrap(await promptAssembler.prepare([msg], {
+        const prepared = unwrap(await prepareMessages([msg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -362,22 +357,16 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             sessionId: session.id,
             attachments: [
                 {
-                    name: "/doc.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
+                    kind: "file",
                     path: "/doc.md",
                 },
                 {
-                    name: "/pic.png",
-                    source: "attach",
-                    type: "image",
-                    content: null,
+                    kind: "image",
                     path: "/pic.png",
                 },
             ],
         });
-        unwrap(await promptAssembler.prepare([msg], {
+        unwrap(await prepareMessages([msg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -408,10 +397,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
 
         const attachments: MessageAttachment[] = [
             {
-                name: "/w.md",
-                source: "workplace",
-                type: "text",
-                content: null,
+                kind: "file",
                 path: "/w.md",
             },
         ];
@@ -422,7 +408,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         assert.equal(MessageBodyText.fromBlocks(stored.content).includes("<user-input>"), false);
     });
 
-    it("T-TX3/T-CR8: prepare 后提示词段含 attachment wrap 与原文（历史 workplace 重放）", async () => {
+    it("T-TX3/T-CR8: prepare 后提示词段含 attachment wrap 与原文（历史路径附件重放）", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -433,15 +419,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("你好")).merge({
                 attachments: [
                     {
-                        name: "/w.md",
-                        source: "workplace",
-                        type: "text",
-                        content: null,
+                        kind: "file",
                         path: "/w.md",
                     },
                 ],
             }).build()));
-        const prepared = unwrap(await promptAssembler.prepare([stored], {
+        const prepared = unwrap(await prepareMessages([stored], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -449,7 +432,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<attachment>/);
         assert.match(body, /<user-ops>/);
-        assert.match(body, /<action name="workplaceChange">/);
+        assert.match(body, /<action name="userAttach">/);
         assert.match(body, /<user-input>\n你好\n<\/user-input>/);
         assert.match(body, /workplace-body/);
         assert.ok(!body.includes("<workplace>"));
@@ -471,15 +454,12 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             hidden: true,
             attachments: [
                 {
-                    name: "/h.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
+                    kind: "file",
                     path: "/h.md",
                 },
             ],
         });
-        const prepared = unwrap(await promptAssembler.prepare([hidden], {
+        const prepared = unwrap(await prepareMessages([hidden], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs,
@@ -506,30 +486,15 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         await vfs.write("/wp.md", "workplace-body");
         const sk = testSessionKkv(ctx.conn);
 
-        const annotateXml =
-            '<action name="annotate">\n{"path":"/ops.md","note":"批注"}\n</action>';
         const stored = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("继续")).merge({
                 attachments: [
                     {
-                        name: "/wp.md",
-                        source: "workplace",
-                        type: "text",
-                        content: null,
+                        kind: "file",
                         path: "/wp.md",
                     },
+                    annotateAttachment({ path: "/ops.md", originalText: "原句", userAnnotation: "批注" }),
                     {
-                        name: "/ops.md",
-                        source: "user_ops",
-                        type: "text",
-                        content: annotateXml,
-                        path: "/ops.md",
-                        action: "annotate",
-                    },
-                    {
-                        name: "/wp.md",
-                        source: "attach",
-                        type: "text",
-                        content: null,
+                        kind: "file",
                         path: "/wp.md",
                     },
                 ],
@@ -542,7 +507,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
             seenPaths: [] as string[],
         };
         // Agent 路径：对 DB 原文 prepare
-        const agentPrepared = unwrap(await promptAssembler.prepare(
+        const agentPrepared = unwrap(await prepareMessages(
             [stored],
             prepareRuntime,
         ));
@@ -552,7 +517,7 @@ describe("userMessageFormatter / promptAssembler (Step 6)", () => {
         const listed = (unwrap(await ctx.messages.queryByParams({ sessionId: session.id }))).filter(
             (m) => !m.hidden,
         );
-        const realPromptPrepared = unwrap(await promptAssembler.prepare(
+        const realPromptPrepared = unwrap(await prepareMessages(
             listed,
             prepareRuntime,
         ));
@@ -601,16 +566,13 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write("/a.md", "FULL-BODY-A");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("first", {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/a.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/a.md",
                         },
                     ],
@@ -636,17 +598,14 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write("/a.md", "FULL-BODY-A");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("m1", {
                     id: "u1",
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/a.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/a.md",
                         },
                     ],
@@ -656,10 +615,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/a.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/a.md",
                         },
                     ],
@@ -676,7 +632,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         assert.equal(body2.includes('"content"'), false);
     });
 
-    it("T-PD3: 常驻前缀已含 path A 时再 @A（缺前导 /）→ alreadyReferenced；落库 path 带 /", async () => {
+    it("T-PD3: 常驻前缀已含 path A 时再 @A（缺前导 /）→ alreadyReferenced；附件原样不动", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -684,17 +640,13 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write("/pref.md", "PREFIX-BODY");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("again", {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "pref.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
-                            // 故意缺前导 /：规范化后与 S0 同 key
+                            kind: "file",
                             path: "pref.md",
                         },
                     ],
@@ -712,10 +664,10 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         assert.match(body, /"path": "\/pref\.md"/);
         assert.match(body, /"alreadyReferenced": true/);
         assert.equal(body.includes("PREFIX-BODY"), false);
-        assert.equal(prepared[0]!.attachments?.[0]?.path, "/pref.md");
+        assert.equal(prepared[0]!.attachments?.[0]?.path, "pref.md");
     });
 
-    it("T-PD4 / T-PR1: 同条 workplace+attach 同 path → 仅 userAttach 有内容；顺序 attach 先", async () => {
+    it("T-PD4 / T-PR1: 同条同 path 两个文件引用 → 首个全文、第二个 alreadyReferenced；附件原样", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -723,23 +675,17 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write("/same.md", "SAME-BODY");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("conflict", {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/same.md",
-                            source: "workplace",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/same.md",
                         },
                         {
-                            name: "/same.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/same.md",
                         },
                     ],
@@ -751,11 +697,14 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         assert.match(body, /<user-ops>/);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /SAME-BODY/);
+        assert.match(body, /"alreadyReferenced": true/);
         assert.equal(body.includes("<workplace>"), false);
         assert.equal(body.includes("<attach>"), false);
         assert.equal(body.includes('name="workplaceChange"'), false);
-        const wp = prepared[0]!.attachments?.find((a) => a.source === "workplace");
-        assert.equal(wp?.content, "");
+        assert.deepEqual(prepared[0]!.attachments, [
+            { kind: "file", path: "/same.md" },
+            { kind: "file", path: "/same.md" },
+        ]);
     });
 
     it("T-PD5: 目录 attach 两次均含 dirTree；目录计 seen 后同 path 文件为非首次", async () => {
@@ -772,17 +721,14 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write(`${dir}.md`, "FILE-AT-NOTES");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("d1", {
                     id: "d1",
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: dir,
-                            source: "attach",
-                            type: "dir",
-                            content: null,
+                            kind: "dir",
                             path: `${dir}/`,
                         },
                     ],
@@ -792,10 +738,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: dir,
-                            source: "attach",
-                            type: "dir",
-                            content: null,
+                            kind: "dir",
                             path: dir,
                         },
                     ],
@@ -805,12 +748,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: dir,
-                            source: "attach",
-                            type: "text",
-                            content: null,
-                            // 与目录 seen key 相同（去尾 /）→ 短提示；此处用目录 path 作为「伪文件」
-                            // 实际 VFS 上该 path 是目录，hydrate 会 missing；我们测 seen 降级即可
+                            kind: "file",
                             path: dir,
                         },
                     ],
@@ -837,17 +775,14 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         await vfs.write("/pic.png", "bin");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("i1", {
                     id: "i1",
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/pic.png",
-                            source: "attach",
-                            type: "image",
-                            content: null,
+                            kind: "image",
                             path: "/pic.png",
                         },
                     ],
@@ -857,10 +792,7 @@ describe("promptAssembler path degrade (T-PD*)", () => {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/pic.png",
-                            source: "attach",
-                            type: "image",
-                            content: null,
+                            kind: "image",
                             path: "/pic.png",
                         },
                     ],
@@ -879,29 +811,19 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         assert.equal(body2.includes("createdAt="), false);
     });
 
-    it("旧 <file> 落库内容 hydrate → 剥壳转 action JSON，不原样进 <user-ops>", async () => {
+    it("文件附件每轮从 VFS 现算 userAttach 全文；附件本体原样不动", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const vfs = ctx.sessionVfs(project.id, session.id);
+        await vfs.write("/legacy.md", "hello\nworld");
         const sk = testSessionKkv(ctx.conn);
-        const legacyFile = `<file path="/legacy.md" createdAt="x" updatedAt="x" updatedBy="user">
-1|hello
-2|world
-</file>`;
-        const prepared = unwrap(await promptAssembler.prepare(
+        const attachments: MessageAttachment[] = [{ kind: "file", path: "/legacy.md" }];
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("看旧附件", {
                     sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/legacy.md",
-                            source: "attach",
-                            type: "text",
-                            content: legacyFile,
-                            path: "/legacy.md",
-                        },
-                    ],
+                    attachments,
                 }),
             ],
             {
@@ -918,73 +840,24 @@ describe("promptAssembler path degrade (T-PD*)", () => {
         assert.match(body, /2\|world/);
         assert.equal(body.includes("<file "), false);
         assert.equal(body.includes("createdAt="), false);
-        const att = prepared[0]!.attachments?.[0];
-        assert.equal(att?.action, "userAttach");
-        assert.equal(att?.content?.includes("<file "), false);
+        assert.deepEqual(prepared[0]!.attachments, attachments);
     });
 
-    it("T-PD8: 仅 workplace/attach 但 hydrate 后全部 body 空 → wrap 等于 plainText", async () => {
+    it("T-PD8: 全部 action 为空串时 wrap 等于 plainText", () => {
         const plain = "只有原文";
-        const wrapped = UserMessageFormatter.wrapForLlm(plain, [
-            {
-                name: "/gone.md",
-                source: "workplace",
-                type: "text",
-                content: "",
-                path: "/gone.md",
-            },
-            {
-                name: "/gone.md",
-                source: "attach",
-                type: "text",
-                content: "   ",
-                path: "/gone.md",
-            },
-        ]);
+        const wrapped = UserMessageFormatter.wrapForLlm(plain, ["", "   "]);
         assert.equal(wrapped, plain);
         assert.equal(wrapped.includes("<attachment>"), false);
-
-        // prepare：S0 已含 path → workplace 空；无其它非空 section
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        const sk = testSessionKkv(ctx.conn);
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg(plain, {
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/gone.md",
-                            source: "workplace",
-                            type: "text",
-                            content: null,
-                            path: "/gone.md",
-                        },
-                    ],
-                }),
-            ],
-            {
-                sessionId: session.id,
-                sessionKkv: sk,
-                vfs,
-                seenPaths: ["/gone.md"],
-            },
-        ));
-        assert.equal(MessageBodyText.fromBlocks(prepared[0]!.content), plain);
     });
 });
 
 /**
- * S0 双读（task-attach-unref Step 12，spec G6）。
+ * S0 已见路径（`seenPaths` = assemble 的 `prefixPaths`）。
  *
- * 语义：`seenPaths`（= assemble 的 `prefixPaths`）只吃 full 档，用于抑制 attach 的
- * 全文；`workplaceSeenPaths`（= `visiblePaths`，含 header / filename）用于
- * workplace 附件的省略判定，且**不写入共享 seen**。缺省回落 `seenPaths`。
+ * 语义：`seenPaths` 用于抑制附件全文——命中即 alreadyReferenced。
  */
-describe("promptAssembler S0 双读（T-S0*）", () => {
-    it("T-S01: header 档目录的文件 attach 得全文——prefixPaths 不含它（不再被 S0 吞）", async () => {
+describe("promptAssembler S0 已见路径（T-S0*）", () => {
+    it("T-S01: seenPaths 不含该路径 → 文件 attach 得全文", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -992,16 +865,13 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         await vfs.write("/hdr.md", "HEADER-BODY");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("看设定", {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/hdr.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/hdr.md",
                         },
                     ],
@@ -1011,19 +881,17 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
                 sessionId: session.id,
                 sessionKkv: sk,
                 vfs,
-                // 显式 header 配置目录：assemble 侧只把它推进 visiblePaths，不进 prefixPaths。
                 seenPaths: [],
-                workplaceSeenPaths: ["/hdr.md"],
             },
         ));
         const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /<action name="userAttach">/);
         assert.match(body, /"display": "full"/);
-        assert.match(body, /1\|HEADER-BODY/, "header 档路径的 attach 必须拿到全文");
+        assert.match(body, /1\|HEADER-BODY/, "seenPaths 不含该路径时 attach 必须拿到全文");
         assert.equal(body.includes("alreadyReferenced"), false);
     });
 
-    it("T-S02: full 档路径（进 prefixPaths）attach 仍 alreadyReferenced——默认配置行为不变", async () => {
+    it("T-S02: seenPaths 含该路径 → attach alreadyReferenced", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
@@ -1031,16 +899,13 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
         await vfs.write("/full.md", "FULL-BODY");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("看设定", {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/full.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
+                            kind: "file",
                             path: "/full.md",
                         },
                     ],
@@ -1051,144 +916,11 @@ describe("promptAssembler S0 双读（T-S0*）", () => {
                 sessionKkv: sk,
                 vfs,
                 seenPaths: ["/full.md"],
-                workplaceSeenPaths: ["/full.md"],
             },
         ));
         const body = MessageBodyText.fromBlocks(prepared[0]!.content);
         assert.match(body, /"alreadyReferenced": true/);
         assert.equal(body.includes("FULL-BODY"), false);
-    });
-
-    it("T-S03: workplaceSeenPaths 缺省时回落 seenPaths（旧调用方零变化）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/gone.md", "GONE-BODY");
-        const sk = testSessionKkv(ctx.conn);
-
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("历史附件", {
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/gone.md",
-                            source: "workplace",
-                            type: "text",
-                            content: null,
-                            path: "/gone.md",
-                        },
-                    ],
-                }),
-            ],
-            {
-                sessionId: session.id,
-                sessionKkv: sk,
-                vfs,
-                // 只给 seenPaths，不给 workplaceSeenPaths ⇒ 回落同一集合。
-                seenPaths: ["/gone.md"],
-            },
-        ));
-        assert.equal(
-            prepared[0]!.attachments?.find((a) => a.source === "workplace")?.content,
-            "",
-            "缺省回落：workplace 附件仍按 seenPaths 省略"
-        );
-    });
-
-    it("T-S04: 显式 header 目录的**历史 workplace 附件** prepare 后仍 content===\"\"（省略语义不被 S0 改法破坏）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/hdr.md", "HEADER-BODY");
-        const sk = testSessionKkv(ctx.conn);
-
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("历史 workplace", {
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/hdr.md",
-                            source: "workplace",
-                            type: "text",
-                            content: null,
-                            path: "/hdr.md",
-                        },
-                    ],
-                }),
-            ],
-            {
-                sessionId: session.id,
-                sessionKkv: sk,
-                vfs,
-                // header 档：只在 visiblePaths、不在 prefixPaths。workplace 侧仍须省略——
-                // 这正是「双读」的意义：workplace 判定不吃收窄后的 attach 集合。
-                seenPaths: [],
-                workplaceSeenPaths: ["/hdr.md"],
-            },
-        ));
-        assert.equal(
-            prepared[0]!.attachments?.find((a) => a.source === "workplace")?.content,
-            "",
-            "workplace 附件在 workplaceSeen 命中时应省略，不重复注入 header"
-        );
-    });
-
-    it("T-S05: 双读互不串味——workplaceSeen 命中的路径不写共享 seen，后续 attach 仍得全文", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/hdr.md", "HEADER-BODY");
-        const sk = testSessionKkv(ctx.conn);
-
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("m1", {
-                    id: "w1",
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/hdr.md",
-                            source: "workplace",
-                            type: "text",
-                            content: null,
-                            path: "/hdr.md",
-                        },
-                    ],
-                }),
-                userMsg("m2", {
-                    id: "a1",
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/hdr.md",
-                            source: "attach",
-                            type: "text",
-                            content: null,
-                            path: "/hdr.md",
-                        },
-                    ],
-                }),
-            ],
-            {
-                sessionId: session.id,
-                sessionKkv: sk,
-                vfs,
-                seenPaths: [],
-                workplaceSeenPaths: ["/hdr.md"],
-            },
-        ));
-        // workplaceSeen 只在 workplace 判定里被读——绝不能写进共享 seen，
-        // 否则第二条 attach 会被误判 alreadyReferenced（这正是本用例的牙齿）。
-        assert.match(MessageBodyText.fromBlocks(prepared[1]!.content), /1\|HEADER-BODY/);
-        assert.equal(
-            MessageBodyText.fromBlocks(prepared[1]!.content).includes("alreadyReferenced"),
-            false
-        );
     });
 });
 
@@ -1216,7 +948,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             createdAtMs: 0,
             hidden: false,
         };
-        const prepared = unwrap(await promptAssembler.prepare([toolResultMsg], {
+        const prepared = unwrap(await prepareMessages([toolResultMsg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -1252,7 +984,7 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
             createdAtMs: 0,
             hidden: false,
         };
-        const prepared = unwrap(await promptAssembler.prepare([toolResultMsg], {
+        const prepared = unwrap(await prepareMessages([toolResultMsg], {
             sessionId: session.id,
             sessionKkv: sk,
             vfs: ctx.sessionVfs(project.id, session.id),
@@ -1264,11 +996,11 @@ describe("promptAssembler tool_result 透传 (T-S1)", () => {
 
 /**
  * T-A 组（spec R2）：附件体积预算与降级收敛到 prepare 链（core 单源）。
- * 预算 = 整个拼装共享一次 500k；恰好等于预算不降级；workplace 源豁免。
+ * 预算 = 整个拼装共享一次 500k；恰好等于预算不降级。
  */
 describe("promptAssembler 附件预算与降级 (T-A)", () => {
     function attachFile(path: string): MessageAttachment {
-        return { name: path, source: "attach", type: "text", content: null, path };
+        return { kind: "file", path };
     }
 
     it("T-A1: 合计超 500k → 超限项 display:\"filename\" + 分段读取引导；预算内项仍 full", async () => {
@@ -1282,7 +1014,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         await vfs.write("/big.md", big);
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("refs", {
                     sessionId: session.id,
@@ -1316,7 +1048,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         await vfs.write("/b.md", half);
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("refs", {
                     sessionId: session.id,
@@ -1339,16 +1071,13 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         await vfs.write("/blob.bin", "x");
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("m1", {
                     sessionId: session.id,
                     attachments: [
                         {
-                            name: "/blob.bin",
-                            source: "attach",
-                            type: "text",
-                            content: "1|blob.bin",
+                            kind: "file",
                             path: "/blob.bin",
                         },
                     ],
@@ -1362,98 +1091,6 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         assert.match(body, /"display": "filename"/);
     });
 
-    it("T-A4: workplace 侧目录规则 filename 档 → 仍 1|basename，且不吃预算不降级", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        const rootPath = `/projects/${project.id}/sessions/${session.id}/workplace`;
-        await vfs.write(`${rootPath}/fn.md`, "WORKPLACE-FILENAME-BODY");
-        await vfs.write(`${rootPath}/huge.md`, "H".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1));
-        const sk = testSessionKkv(ctx.conn);
-        // 规则是条目元信息：工作区根目录规则取 0 头 0 尾、其余补 filename 档。
-        unwrap(await freshCore(ctx.conn).get("vfsMetaService").update(rootPath, { kind: "directory", enabled: true, sortField: "name", sortOrder: "asc", headCount: 0, tailCount: 0, fillPolicy: "filename" }));
-
-        // 先用一条满预算的 attach 吃光预算，再看 workplace 侧是否被牵连
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("m1", {
-                    id: "m1",
-                    sessionId: session.id,
-                    attachments: [attachFile(`${rootPath}/huge.md`)],
-                }),
-                userMsg("m2", {
-                    id: "m2",
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: `${rootPath}/fn.md`,
-                            source: "workplace",
-                            type: "text",
-                            content: null,
-                            path: `${rootPath}/fn.md`,
-                        },
-                    ],
-                }),
-            ],
-            { sessionId: session.id, sessionKkv: sk, vfs, seenPaths: [], workplaceRootPath: rootPath },
-        ));
-        // attach 侧确实被降级（预算生效）
-        assert.match(MessageBodyText.fromBlocks(prepared[0]!.content), /文件过长，可用 read/);
-        // workplace 侧豁免：仍是 1|basename，且没有二进制/超限文案
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
-        assert.match(body2, /1\|fn\.md/);
-        assert.equal(body2.includes("文件过长"), false);
-        assert.equal(body2.includes("不提供正文"), false);
-    });
-
-    it("T-A4b: workplace 侧 full 档不计入预算（预算被 attach 恰好吃满也不降级）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/w.md", "1|WORKPLACE-FULL");
-        // ⚠️ 前置必须**恰好吃满**（`= BUDGET`）而不是超预算：
-        // `tryConsume` 超限时不动 `used`，前置若真是 `BUDGET + 1` 则 used 恒停 0，
-        // 「预算被吃光」这个前提压根不成立，workplace 豁免与否都看不出差别——
-        // 用例照绿，豁免判据可以整个删掉。恰好吃满时 used = ATTACH_PROMPT_CHAR_BUDGET 才是真前提。
-        await vfs.write("/fill.md", "F".repeat(ATTACH_PROMPT_CHAR_BUDGET));
-        const sk = testSessionKkv(ctx.conn);
-
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("m1", {
-                    id: "m1",
-                    sessionId: session.id,
-                    attachments: [attachFile("/fill.md")],
-                }),
-                userMsg("m2", {
-                    id: "m2",
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/w.md",
-                            source: "workplace",
-                            type: "text",
-                            content: null,
-                            path: "/w.md",
-                        },
-                    ],
-                }),
-            ],
-            { sessionId: session.id, sessionKkv: sk, vfs, seenPaths: [] },
-        ));
-        // 前提自查：前置附件确实恰好吃满、未被降级（降了就说明 used 没被填满）
-        assert.equal(
-            MessageBodyText.fromBlocks(prepared[0]!.content).includes("文件过长"),
-            false,
-            "前置应恰好吃满预算而不降级"
-        );
-        const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
-        assert.match(body2, /1\|WORKPLACE-FULL/);
-        assert.equal(body2.includes("文件过长"), false);
-    });
-
     it("T-A5: 降级附件仍写 seen → 同会话后续同路径走 alreadyReferenced，不重复试全文", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -1463,7 +1100,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         await vfs.write("/filler.md", "F".repeat(ATTACH_PROMPT_CHAR_BUDGET));
         const sk = testSessionKkv(ctx.conn);
 
-        const prepared = unwrap(await promptAssembler.prepare(
+        const prepared = unwrap(await prepareMessages(
             [
                 userMsg("m1", {
                     id: "m1",
@@ -1486,81 +1123,6 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
         assert.equal(body2.includes("文件过长"), false);
     });
 
-    it("T-A7: content 已是 action XML 的存量附件原样带过（不计量、不降级）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/huge.md", "H".repeat(ATTACH_PROMPT_CHAR_BUDGET));
-        const sk = testSessionKkv(ctx.conn);
-        const legacyXml =
-            '<action name="userAttach">\n{"path":"/huge.md","content":"1|OLD"}\n</action>';
-
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("m1", {
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/huge.md",
-                            source: "attach",
-                            type: "text",
-                            content: legacyXml,
-                            path: "/huge.md",
-                        },
-                    ],
-                }),
-            ],
-            { sessionId: session.id, sessionKkv: sk, vfs },
-        ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
-        // 主牙齿：原样带过 ⇒ **无 display 键**。走 fileRefAction 重排必然带上
-        // `display`，所以这条断言直接钉死「有没有被重排」，比断言文案有力得多。
-        assert.equal(body.includes('"display"'), false);
-        // 次牙齿：紧凑 JSON 形态原样保留。⚠️ 冒号后**不能**有空格——
-        // 带空格形态是 fileRefAction 的 `JSON.stringify(params, null, 2)` 出口产物，
-        // 写成带空格就把「重排后」当成了「原样带过」，写反了正确行为下当场红。
-        assert.match(body, /"content":"1\|OLD"/);
-        assert.match(body, /1\|OLD/);
-        assert.equal(body.includes("文件过长"), false);
-    });
-
-    it("T-A7 变体: 存量 action XML 正文撑到超预算仍不降级（钉「不计量」）", async () => {
-        const ctx = getNovelMasterTestContext();
-        const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-        const session = unwrap(await ctx.sessions.create(project.id));
-        const vfs = ctx.sessionVfs(project.id, session.id);
-        await vfs.write("/x.md", "x");
-        const sk = testSessionKkv(ctx.conn);
-        // 正文长度 = 预算 + 1：若「已是 action XML」旁路被删、正文参与计量，
-        // 这条必定降级 → 断言红。旁路在，则一个字符都不计。
-        const fatContent = "O".repeat(ATTACH_PROMPT_CHAR_BUDGET + 1);
-        const legacyXml = `<action name="userAttach">\n{"path":"/x.md","content":"${fatContent}"}\n</action>`;
-
-        const prepared = unwrap(await promptAssembler.prepare(
-            [
-                userMsg("m1", {
-                    sessionId: session.id,
-                    attachments: [
-                        {
-                            name: "/x.md",
-                            source: "attach",
-                            type: "text",
-                            content: legacyXml,
-                            path: "/x.md",
-                        },
-                    ],
-                }),
-            ],
-            { sessionId: session.id, sessionKkv: sk, vfs },
-        ));
-        const body = MessageBodyText.fromBlocks(prepared[0]!.content);
-        assert.equal(body.includes("文件过长"), false);
-        assert.equal(body.includes('"display"'), false);
-        // 原样带过 ⇒ 正文一个不少（无行号前缀：本就未经 fileRefAction 重排）
-        assert.match(body, /"content":"OOO/);
-  });
-
   it("T-A9: 预算跨消息累加——m1 恰好吃满 → m2 的 1000 字符附件降级", async () => {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
@@ -1570,7 +1132,7 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
     await vfs.write("/b.md", "B".repeat(1_000));
     const sk = testSessionKkv(ctx.conn);
 
-    const prepared = unwrap(await promptAssembler.prepare(
+    const prepared = unwrap(await prepareMessages(
       [
         userMsg("m1", { id: "m1", sessionId: session.id, attachments: [attachFile("/a.md")] }),
         userMsg("m2", { id: "m2", sessionId: session.id, attachments: [attachFile("/b.md")] }),
@@ -1586,50 +1148,5 @@ describe("promptAssembler 附件预算与降级 (T-A)", () => {
     const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
     assert.match(body2, /文件过长，可用 read/);
     assert.equal(body2.includes("1|BBBB"), false);
-  });
-
-  it("T-A10: 旧 `<file>` 外壳按明文计量（剥掉行号前缀，与读盘分支同口径）", async () => {
-    const ctx = getNovelMasterTestContext();
-    const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
-    const session = unwrap(await ctx.sessions.create(project.id));
-    const vfs = ctx.sessionVfs(project.id, session.id);
-    const sk = testSessionKkv(ctx.conn);
-
-    // 前置：一条 attach 挂载把预算吃到只剩 20 字符（attachFile 走读盘分支，纯明文）
-    const filler = "Z".repeat(ATTACH_PROMPT_CHAR_BUDGET - 20);
-    await vfs.write("/filler.md", filler);
-    // 被测：旧 `<file>` 外壳包 2 行、每行 10 字正文 → 明文 20 字符，剩余额度恰 20。
-    // 按明文计量：20 + 20 = 预算值 恰好不降级；
-    // 按含行号计量（`1|` / `2|` 共 4 字符）：20 + 24 > 预算值 → 降级。
-    // 差额 4 字符正好落在「剩余 20 与 24 之间」这条缝里，所以本用例对口径敏感。
-    const legacyFile =
-      '<file path="/legacy.md" createdAt="" updatedAt="" updatedBy="user">\n' +
-      "1|AAAAAAAAAA\n2|BBBBBBBBBB" +
-      "\n</file>";
-
-    const prepared = unwrap(await promptAssembler.prepare(
-      [
-        userMsg("m1", { id: "m1", sessionId: session.id, attachments: [attachFile("/filler.md")] }),
-        userMsg("m2", {
-          id: "m2",
-          sessionId: session.id,
-          attachments: [
-            {
-              name: "/legacy.md",
-              source: "attach",
-              type: "text",
-              content: legacyFile,
-              path: "/legacy.md",
-            },
-          ],
-        }),
-      ],
-      { sessionId: session.id, sessionKkv: sk, vfs },
-    ));
-    // 前提自查：前置吃掉 99_980，剩 20 额度恰等于明文 20。
-    const body2 = MessageBodyText.fromBlocks(prepared[1]!.content);
-    assert.equal(body2.includes("文件过长"), false, "按明文计量 → 20 字符在预算内，不降级");
-    assert.match(body2, /1\|AAAAAAAAAA/);
-    assert.match(body2, /2\|BBBBBBBBBB/);
   });
 });

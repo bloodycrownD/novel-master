@@ -82,14 +82,6 @@ jest.mock('../src/bootstrap/create-mobile-runtime', () => ({
         const {SimpleEventBus} = coreCommon;
         const skspDb = {map: new Map<string, string>(), get: async (ref: string) => skspDb.map.get(ref) ?? null, set: async (ref: string, plain: string) => {skspDb.map.set(ref, plain);}, delete: async (ref: string) => skspDb.map.delete(ref), has: async (ref: string) => skspDb.map.has(ref)};
         CoreServices.install({conn: mockRuntime.conn, eventBus: new SimpleEventBus(), requestFnFor: (timeoutMs: number): never => {throw new Error(`requestFnFor is not wired in this test (timeoutMs=${timeoutMs})`);}, skspDb});
-        // 补登 sessionRunState 行（真装配要 DB 依赖）：app-entry 装配链经
-        // CoreServices.get('sessionRunStateService') 取件（原 createSessionRunStateService({conn})），
-        // register 只进条目不动行缓存，取件时拿到这里的替身。
-        CoreServices.register('sessionRunStateService', {
-            upsert: async () => coreCommon.Result.ok(undefined),
-            settle: async () => coreCommon.Result.ok(undefined),
-            listByStatuses: async () => coreCommon.Result.ok([]),
-        });
         // app-entry 重建清场经核心行 mcpService.closeAll：本测试不读其行为，给最小 stub。
         CoreServices.register('mcpService', {prime: async () => undefined, closeAll: async () => undefined} as never);
         return {ok: true as const, value: mockRuntime};

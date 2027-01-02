@@ -12,8 +12,8 @@ import type { AppError } from "@/api/common/errors/app-error.js";
 import type { Result } from "@/api/common/errors/result.js";
 
 /**
- * 会话生命周期内的键值存储（裸键值面；三个业务域 composer / file_cache /
- * stream_metrics 各有专门的仓储当主人，应用不再直接经本端口读写某个域）。
+ * 会话生命周期内的键值存储（裸键值面；composer / file_cache 两个业务域各有
+ * 专门的仓储当主人，应用不再直接经本端口读写某个域）。
  *
  * @remarks
  * - {@link get} 缺失时返回 `Result.ok(null)`（不抛错），便于调用方按 miss 处理。

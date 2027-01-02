@@ -27,7 +27,6 @@ const SUBPATHS = [
     "service/provider",
     "service/website",
     "service/session-fs",
-    "service/session-run-state",
     "service/skills",
     "service/smart-sort-rule",
     "service/tokenizer",

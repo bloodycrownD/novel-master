@@ -1,12 +1,13 @@
 /**
- * 会话 run 状态写通 coalescer（`session_run_state` 表的节流写入口）。
+ * 会话 run 状态写通 coalescer（会话行 `run_state` 列的节流写入口）。
  *
  * 随 service-rules R14「核心收受理/状态机/写通/水合」从手机端
- * lib/logic/chat/run-state-writethrough 逐字平移（行为零改动；日志通道换
- * core LogFactory）。三态形态参照 sse-chunk-emitter（append / flush / dispose）：
+ * lib/logic/chat/run-state-writethrough 逐字平移；状态折进会话行后仍保留
+ * 节流合并语义（日志通道 core LogFactory）。三态形态参照 sse-chunk-emitter
+ * （append / flush / dispose）：
  * - `append(state)`：全量快照式暂存（多次 append 只保留最新一份，天然合并），
  *   并按需调度定时写——正常档 250ms；单次载荷超过阈值（约 1MB，按字符数
- *   近似）时降频到 1s，防大 partial 高频全量覆盖造成的写放大；
+ *   近似）时降频到 1s，防异常大快照高频全量覆盖造成的写放大；
  * - `flush()`：取消定时器并立即发起写（同步发起、异步完成；写失败吞错留
  *   日志，不外抛）。step 边界 / 单元替换 / manager dispose 前的「尽力
  *   落盘」都走这里；
@@ -38,15 +39,15 @@ export const RUN_STATE_WRITETHROUGH_INTERVAL_MS = 250;
 export const RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS = 1_000;
 
 /**
- * 大载荷阈值（字符数近似 1MB）：partial 全量覆盖写下，行体积主要由
- * partial_text/partial_thinking 贡献，按字符量估算足以触发降频。
+ * 大载荷阈值（字符数近似 1MB）：状态快照 JSON 超过该字符量时降频写。
+ * 半截正文已迁出到消息表，正常快照远小于阈值。
  */
 const RUN_STATE_WRITETHROUGH_LARGE_PAYLOAD_CHARS = 1_000_000;
 
-/** 实际落库函数（manager 注入 runState 持久层的 upsert 窄口）。 */
+/** 实际落库函数（manager 注入会话行 run_state 更新窄口）。 */
 type RunStateWritethroughWriteFn = (state: SessionRunState) => Promise<void>;
 
-/** 估算单次载荷大小（字符数）：partial 两段 + pending 链接 JSON。 */
+/** 估算单次载荷大小（字符数）：整份状态快照 JSON 的长度近似。 */
 export type RunStateWritethroughOptions = {
     /** 正常档间隔（测试可覆盖）。 */
     readonly intervalMs?: number;
@@ -104,7 +105,7 @@ export const RunStateWritethroughCoalescer = {
                     return;
                 }
                 slot.pending = state;
-                const payloadChars = (state.partialText?.length ?? 0) + (state.partialThinking?.length ?? 0) + (state.pendingChildrenJson?.length ?? 0);
+                const payloadChars = JSON.stringify(state).length;
                 const wantMs = payloadChars > largePayloadChars ? slowIntervalMs : intervalMs;
                 if (slot.timer == null) {
                     slot.timer = setTimeout(() => writeNow(slot, write), wantMs);

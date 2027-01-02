@@ -1,9 +1,8 @@
 /**
- * T-FC1：FileCacheRepository / StreamMetricsRepository（session kkv 域仓储）读写清。
+ * T-FC1：FileCacheRepository（session kkv 域仓储）读写清。
  *
  * 域名收敛进仓储私有常量后的行为契约：file_cache 的 set/get/getByKeys/clear 只碰
- * 本会话本域，别的域（composer / stream_metrics / unrelated）与会话互不干扰；
- * stream_metrics 的 save/query/clear 是单键快照的覆盖读写删。
+ * 本会话本域，别的域（composer / unrelated）与会话互不干扰。
  */
 
 import assert from "node:assert/strict";
@@ -15,7 +14,6 @@ import {  BETTER_SQLITE3_DRIVER_NAME, BetterSqlite3Register  } from "@novel-mast
 import { freshCore, getInternalRow } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import {  FileCacheRepository  } from "../../src/internal/domain/repository/session-kkv/impl/file-cache.repository.js";
-import {  StreamMetricsRepository  } from "../../src/internal/domain/repository/session-run-state/impl/stream-metrics.repository.js";
 
 let conn: TdbcConnection;
 
@@ -31,7 +29,6 @@ after(async () => {
 });
 
 const fileCache = (): FileCacheRepository => getInternalRow("fileCacheRepository");
-const streamMetrics = (): StreamMetricsRepository => getInternalRow("streamMetricsRepository");
 
 /** 直查 kkv 表，断言域隔离（不经过被测仓储自己）。 */
 const domainsOf = async (sessionId: string) =>
@@ -58,7 +55,7 @@ describe("FileCacheRepository (T-FC1)", () => {
         assert.equal(unwrap(await fileCache().getByKeys(sessionId, [])).size, 0);
     });
 
-    it("clear 只清本会话 file_cache 域；composer / stream_metrics / unrelated 与别的会话不动", async () => {
+    it("clear 只清本会话 file_cache 域；composer / unrelated 与别的会话不动", async () => {
         const sessionId = "fc1-clear-scope";
         const other = "fc1-other-session";
         unwrap(await fileCache().set(sessionId, "full:/a.md", "a"));
@@ -66,31 +63,13 @@ describe("FileCacheRepository (T-FC1)", () => {
         // 用 sessionKkv 端口种上别的域与别的会话，证明 clear 的清空半径只有本会话 file_cache。
         const sessionKkv = getInternalRow("sessionKkv");
         unwrap(await sessionKkv.set(sessionId, "composer", "draft", "{\"text\":\"x\",\"attachments\":[],\"annotates\":[]}"));
-        unwrap(await sessionKkv.set(sessionId, "stream_metrics", "finalRate", "{}"));
         unwrap(await sessionKkv.set(sessionId, "unrelated", "k", "v"));
         unwrap(await fileCache().set(other, "full:/b.md", "b"));
 
         unwrap(await fileCache().clear(sessionId));
 
         assert.equal(unwrap(await fileCache().get(sessionId, "full:/a.md")), null, "本会话 file_cache 被清");
-        assert.deepEqual(await domainsOf(sessionId), ["composer", "stream_metrics", "unrelated"], "本会话别的域全在");
+        assert.deepEqual(await domainsOf(sessionId), ["composer", "unrelated"], "本会话别的域全在");
         assert.equal(unwrap(await fileCache().get(other, "full:/b.md")), "b", "别的会话 file_cache 不动");
-    });
-});
-
-describe("StreamMetricsRepository (T-FC1)", () => {
-    it("缺行 query 返回 null；save → query 覆盖写往返；clear 删键", async () => {
-        const sessionId = "sm1-roundtrip";
-        assert.equal(unwrap(await streamMetrics().query(sessionId)), null);
-
-        unwrap(await streamMetrics().save(sessionId, "{\"tps\":12.5}"));
-        assert.equal(unwrap(await streamMetrics().query(sessionId)), "{\"tps\":12.5}");
-
-        unwrap(await streamMetrics().save(sessionId, "{\"tps\":30.1}"));
-        assert.equal(unwrap(await streamMetrics().query(sessionId)), "{\"tps\":30.1}", "save 是覆盖写");
-
-        unwrap(await streamMetrics().clear(sessionId));
-        assert.equal(unwrap(await streamMetrics().query(sessionId)), null);
-        assert.deepEqual(await domainsOf(sessionId).then((domains) => domains.filter((domain) => domain === "stream_metrics")), [], "clear 后不留残留行");
     });
 });

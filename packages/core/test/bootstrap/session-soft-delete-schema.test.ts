@@ -103,7 +103,6 @@ describe("chat_session 软删除列 / 复制状态列退役", () => {
             await conn.execute("ALTER TABLE chat_message ADD COLUMN checkpoint_record_hash TEXT NULL");
             await conn.execute("UPDATE chat_message SET checkpoint_record_hash = 'rec-copy' WHERE id = 'copy-m1'");
             await conn.execute("INSERT INTO session_kkv_entry (session_id, domain, key, value) VALUES ('copying-1', 'test', 'k', 'v')");
-            await conn.execute("INSERT INTO session_run_state (session_id, project_id, run_id, status, started_at_ms, updated_at_ms) VALUES ('copying-1', 'p-old', 'r1', 'settled', 1, 1)");
             await conn.execute("INSERT INTO session_file_cache_blob (content_hash, encoding, bytes, byte_len) VALUES ('fc-hash', 'zlib', X'00', 1)");
             await conn.execute("INSERT INTO session_file_cache_entry (session_id, key, content_hash, mtime_ms) VALUES ('copying-1', 'k', 'fc-hash', 1)");
             await conn.execute("INSERT INTO vfs_content_blob (content_hash, encoding, bytes, byte_len, ref_count) VALUES ('hash-copy', 'zlib', X'00', 1, 0)");
@@ -121,7 +120,6 @@ describe("chat_session 软删除列 / 复制状态列退役", () => {
             assert.equal(await rowCount(conn, "chat_message", "session_id = 'copying-1'"), 0, "copying 占位的消息应删除");
             assert.equal(await rowCount(conn, "checkpoint_record", "record_hash = 'rec-copy'"), 0, "孤立检查点记录应回收");
             assert.equal(await rowCount(conn, "session_kkv_entry", "session_id = 'copying-1'"), 0, "copying 占位的 KKV 应删除");
-            assert.equal(await rowCount(conn, "session_run_state", "session_id = 'copying-1'"), 0, "copying 占位的运行状态应删除");
             assert.equal(await rowCount(conn, "session_file_cache_entry", "session_id = 'copying-1'"), 0, "copying 占位的文件缓存引用应删除");
             assert.equal(await rowCount(conn, "session_file_cache_blob", "content_hash = 'fc-hash'"), 0, "孤立文件缓存 blob 应回收");
             assert.equal(await rowCount(conn, "vfs_entry", `path LIKE '${root}/%'`), 0, "copying 占位的 VFS 条目应删除");

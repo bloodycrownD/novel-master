@@ -7,15 +7,12 @@ import { ComposerDraftSchema } from "../../src/api/model/chat/composer-draft.sch
 import { MessageAttachmentSchema } from "../../src/api/model/message/message-attachment.schema.js";
 
 const ATTACHMENT = {
-    name: "/notes/a.md",
-    source: "attach" as const,
-    type: "text" as const,
-    content: null,
+    kind: "file" as const,
     path: "/notes/a.md",
-    action: "userAttach" as const,
 };
 
 const ANNOTATE = {
+    kind: "annotate" as const,
     id: "a1",
     path: "/ch.md",
     originalText: "原文",
@@ -72,12 +69,16 @@ describe("chat wire decoders: unknown keys", () => {
         assert.deepEqual(draft, DRAFT);
     });
 
-    it("composer 解码剥掉非 attach 的附件；tokenRanges 缺省时不带自有键", () => {
+    it("composer 解码剥掉非 ref 附件与旧操作记录；tokenRanges 缺省时不带自有键", () => {
         const { tokenRanges: _tokenRanges, ...draftWithoutRanges } = DRAFT;
         const draft = successOf(
             ComposerDraftSchema.decode({
                 ...draftWithoutRanges,
-                attachments: [{ name: "/w.md", source: "workplace", type: "text", content: null, path: "/w.md" }, ATTACHMENT],
+                attachments: [
+                    ANNOTATE,
+                    { name: "ops", source: "user_ops", type: "text", content: '<action name="write">\n{}\n</action>', action: "write" },
+                    ATTACHMENT,
+                ],
             }),
         );
         assert.deepEqual(draft.attachments, [ATTACHMENT]);
@@ -88,16 +89,11 @@ describe("chat wire decoders: unknown keys", () => {
 describe("chat wire decoders: structural errors carry paths", () => {
     it("消息附件字段类型不符带路径", () => {
         const cases: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
-            [{ name: 1 }, "name: expected non-empty string"],
-            [{ source: "skill" }, 'source: expected "workplace" | "attach" | "user_ops"'],
-            [{ type: "video" }, 'type: expected "text" | "image" | "dir"'],
-            [{ content: 1 }, "content: expected string | null"],
-            [{ path: 1 }, "path: expected string"],
-            [{ skillName: 1 }, "skillName: expected string"],
-            [
-                { action: "copy" },
-                'action: expected "delete" | "write" | "edit" | "mkdir" | "rename" | "move" | "workplaceChange" | "userAttach" | "annotate" | "skillAttach"',
-            ],
+            [{ kind: "video" }, 'kind: expected "file" | "image" | "dir" | "skill" | "annotate"'],
+            [{ path: "" }, "path: expected non-empty string"],
+            [{ path: 1 }, "path: expected non-empty string"],
+            [{ kind: "skill", name: "" }, "name: expected non-empty string"],
+            [{ kind: "annotate", id: "" }, "id: expected non-empty string"],
         ];
         for (const [patch, expectedDetail] of cases) {
             const error = failureOf(MessageAttachmentSchema.decode({ ...ATTACHMENT, ...patch }));
@@ -110,6 +106,7 @@ describe("chat wire decoders: structural errors carry paths", () => {
 
     it("批注草稿字段类型不符带路径", () => {
         const cases: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+            [{ kind: "file" }, 'kind: expected "annotate"'],
             [{ id: "" }, "id: expected non-empty string"],
             [{ path: 1 }, "path: expected non-empty string"],
             [{ originalText: 1 }, "originalText: expected string"],
@@ -132,7 +129,7 @@ describe("chat wire decoders: structural errors carry paths", () => {
             ["not-an-object", "expected object"],
             [{ ...DRAFT, text: 1 }, "text: expected string"],
             [{ ...DRAFT, attachments: "x" }, "attachments: expected array"],
-            [{ ...DRAFT, attachments: [{ ...ATTACHMENT, name: 1 }] }, "attachments.0.name: expected non-empty string"],
+            [{ ...DRAFT, attachments: [{ ...ATTACHMENT, path: "" }] }, "attachments.0.path: expected non-empty string"],
             [{ ...DRAFT, tokenRanges: "x" }, "tokenRanges: expected array"],
             [{ ...DRAFT, tokenRanges: [{ start: -1, end: 2 }] }, "tokenRanges.0.start: expected non-negative integer"],
             [{ ...DRAFT, tokenRanges: [{ start: 0, end: 1.5 }] }, "tokenRanges.0.end: expected non-negative integer"],
@@ -149,27 +146,6 @@ describe("chat wire decoders: structural errors carry paths", () => {
 });
 
 describe("chat wire decoders: preserved business errors", () => {
-    it("附件专门业务错误保留 i18n descriptor", () => {
-        assertBusinessError(
-            MessageAttachmentSchema.decode({ name: "demo", source: "attach", type: "text", content: null, action: "skillAttach" }),
-            "error.chat.attachment_skill_name_required",
-        );
-        assertBusinessError(
-            MessageAttachmentSchema.decode({ name: "demo", source: "attach", type: "text", content: null, skillName: "", action: "skillAttach" }),
-            "error.chat.attachment_skill_name_required",
-        );
-        assertBusinessError(
-            MessageAttachmentSchema.decode({ ...ATTACHMENT, name: "write:/a.md", action: "write" }),
-            "error.chat.attachment_name_display_tag_forbidden",
-        );
-        const mismatch = assertBusinessError(
-            MessageAttachmentSchema.decode({ ...ATTACHMENT, name: "/wrong.md", path: "/right.md" }),
-            "error.chat.attachment_name_storage_mismatch",
-        );
-        assert.deepEqual(mismatch.messageParams, { expected: "/right.md" });
-    });
-
-
     it("批注区间业务错误保留 i18n descriptor", () => {
         const { renderEnd: _renderEnd, ...withoutRenderEnd } = ANNOTATE;
         assertBusinessError(AnnotateDraftSchema.decode(withoutRenderEnd), "error.chat.annotate_render_range_pair_required");
@@ -190,14 +166,15 @@ describe("ComposerDraftSchema 公开方法", () => {
         }
     });
 
-    it("parseJson：坏附件/批注逐条丢弃、非 attach 剥掉、正文保留", () => {
+    it("parseJson：坏附件/批注逐条丢弃、非 ref 剥掉、正文保留", () => {
         const draft = ComposerDraftSchema.parseJson(
             JSON.stringify({
                 text: "正文",
                 attachments: [
                     ATTACHMENT,
-                    { name: "/w.md", source: "workplace", type: "text", content: null, path: "/w.md" },
-                    { name: "/bad.md", source: "attach", type: "text", content: null, action: "userAttach" },
+                    ANNOTATE,
+                    { name: "ops", source: "user_ops", type: "text", content: '<action name="write">\n{}\n</action>', action: "write" },
+                    { kind: "file", path: "" },
                     null,
                 ],
                 annotates: [ANNOTATE, { id: "", path: "/bad.md", originalText: "x", userAnnotation: "y" }],
@@ -208,6 +185,15 @@ describe("ComposerDraftSchema 公开方法", () => {
         assert.deepEqual(draft.attachments, [ATTACHMENT]);
         assert.deepEqual(draft.annotates, [ANNOTATE]);
         assert.equal(Object.prototype.hasOwnProperty.call(draft, "tokenRanges"), false);
+    });
+
+    it("parseJson：旧批注草稿缺 kind 时补 kind", () => {
+        const draft = ComposerDraftSchema.parseJson(JSON.stringify({
+            text: "",
+            attachments: [],
+            annotates: [{ id: "old", path: "/old.md", originalText: "旧", userAnnotation: "注" }],
+        }));
+        assert.deepEqual(draft.annotates, [{ kind: "annotate", id: "old", path: "/old.md", originalText: "旧", userAnnotation: "注" }]);
     });
 
     it("parseJson：tokenRanges 合法保留（含 []），非法整段丢弃且不留自有键", () => {
@@ -245,10 +231,10 @@ describe("ComposerDraftSchema 公开方法", () => {
         assert.deepEqual(ComposerDraftSchema.parseJson(annotateOnly).annotates, [ANNOTATE]);
     });
 
-    it("serializeJson：过滤非 attach 附件与非法区间/批注，坏区间全丢写 []", () => {
+    it("serializeJson：过滤非 ref 附件与非法区间/批注，坏区间全丢写 []", () => {
         const draft = {
             text: "正文",
-            attachments: [{ name: "/w.md", source: "workplace" as const, type: "text" as const, content: null, path: "/w.md" }, ATTACHMENT],
+            attachments: [ANNOTATE, ATTACHMENT],
             tokenRanges: [{ start: 0, end: 3 }, { start: 3, end: 3 }, { start: -1, end: 2 }, { start: 1.5, end: 2 }, null],
             annotates: [ANNOTATE, { id: "bad" }],
         };
@@ -266,11 +252,8 @@ describe("ComposerDraftSchema 公开方法", () => {
         assert.deepEqual((JSON.parse(allBad) as { tokenRanges?: unknown }).tokenRanges, []);
     });
 
-    it("storageName 与 isAttachment 公开方法保持原行为", () => {
-        assert.equal(MessageAttachmentSchema.storageName("/a.md"), "/a.md");
-        assert.equal(MessageAttachmentSchema.storageName(""), "__no_path__");
-        assert.equal(MessageAttachmentSchema.storageName(undefined), "__no_path__");
-        assert.equal(ComposerDraftSchema.isAttachment(ATTACHMENT), true);
-        assert.equal(ComposerDraftSchema.isAttachment({ name: "/w.md", source: "workplace", type: "text", content: null, path: "/w.md" }), false);
+    it("isRef：ref 附件为真，批注为假", () => {
+        assert.equal(ComposerDraftSchema.isRef(ATTACHMENT), true);
+        assert.equal(ComposerDraftSchema.isRef(ANNOTATE), false);
     });
 });

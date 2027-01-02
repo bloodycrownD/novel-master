@@ -126,15 +126,7 @@ describe("llmExport.normalize", () => {
             ...msg("user", "<attachment>\n  <attach></attach>\n</attachment>\n<user-input>\nhi\n</user-input>", {
                 id: "u-att",
             }),
-            attachments: [
-                {
-                    name: "/a.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: "/a.md",
-                },
-            ],
+            attachments: [{ kind: "file", path: "/a.md" }],
         };
         const plain = msg("user", "next", { id: "u-plain" });
         const out = llmExport.normalize([withAtt, plain], "anthropic", {

@@ -199,6 +199,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
                 "s1",
                 new UserInput("", [
                     {
+                        kind: "annotate",
                         id: "a1",
                         path: "/note.md",
                         originalText: "选区",
@@ -213,12 +214,12 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         assert.equal(deleted.length, 0, "有 annotateDrafts 时不得 delete 末条");
         assert.ok(appended.length >= 1, "须新 append");
         const atts = appended[0]!.attachments ?? [];
-        assert.ok(atts.some((a) => a.action === "annotate"));
+        assert.ok(atts.some((a) => a.kind === "annotate"));
         // user ops 拆除（E-core）：手改 write 附件不再随发送产生
-        assert.equal(atts.some((a) => a.action === "write"), false);
+        assert.equal(atts.some((a) => (a as { action?: string }).action === "write"), false);
     });
 
-    it("T-AN3: append 成功后附件含 annotate action XML", async () => {
+    it("T-AN3: append 成功后 attachments 含 AnnotateDraft 本体", async () => {
         let appendedAtts: readonly MessageAttachment[] | undefined;
         const runtime = await makeRuntime({
             append: async (_s, message) => {
@@ -232,6 +233,7 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
                 "s1",
                 new UserInput("hello", [
                     {
+                        kind: "annotate",
                         id: "d1",
                         path: "/c.md",
                         originalText: "原文",
@@ -244,42 +246,44 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
         }
 
         assert.ok(appendedAtts != null);
-        const ann = appendedAtts!.filter((a) => a.action === "annotate");
+        const ann = appendedAtts!.filter((a) => a.kind === "annotate");
         assert.equal(ann.length, 1);
-        assert.equal(ann[0]!.name, "/c.md");
-        assert.equal(ann[0]!.source, "user_ops");
-        assert.match(ann[0]!.content ?? "", /name="annotate"/);
-        assert.match(ann[0]!.content ?? "", /"originalText"/);
-        assert.match(ann[0]!.content ?? "", /"userAnnotation"/);
+        assert.equal(ann[0]!.kind, "annotate");
+        if (ann[0]!.kind === "annotate") {
+            assert.equal(ann[0]!.id, "d1");
+            assert.equal(ann[0]!.path, "/c.md");
+            assert.equal(ann[0]!.originalText, "原文");
+            assert.equal(ann[0]!.userAnnotation, "批");
+            const xml = AttachmentXmlCodec.encodeAnnotate(ann[0]!);
+            assert.match(xml, /name="annotate"/);
+            assert.match(xml, /"originalText": "原文"/);
+            assert.match(xml, /"userAnnotation": "批"/);
+        }
     });
 
     it("T-AN6: 同 path 两条 annotate concat 进落库；禁 path 去重丢条", async () => {
-        const drafts = [
+        const drafts: AnnotateDraft[] = [
             {
+                kind: "annotate",
                 id: "1",
                 path: "/same.md",
                 originalText: "a",
                 userAnnotation: "一",
             },
             {
+                kind: "annotate",
                 id: "2",
                 path: "/same.md",
                 originalText: "b",
                 userAnnotation: "二",
             },
         ];
-        const annotateAtts = drafts.map((draft) => AttachmentXmlCodec.encodeAnnotateAttachment(draft));
-        // 若误走 mergeAttachmentsByPath 会丢一条
-        const wronglyMerged = AttachmentScanner.mergeByPath([], annotateAtts);
-        assert.equal(
-            wronglyMerged.length,
-            1,
-            "对照：path 去重会静默丢条",
-        );
+        // 批注不参与 path 去重：dedupeKey 为 null，mergeByPath 原样保留两条
+        assert.equal(AttachmentScanner.dedupeKey(drafts[0]!), null);
+        const kept = AttachmentScanner.mergeByPath([], drafts);
+        assert.equal(kept.length, 2, "批注不参与 path 去重");
 
-        const concat = [...annotateAtts];
-        assert.equal(concat.length, 2);
-        const wrapped = UserMessageFormatter.wrapForLlm("x", concat);
+        const wrapped = UserMessageFormatter.wrapForLlm("x", drafts.map((d) => AttachmentXmlCodec.encodeAnnotate(d)));
         const matches = wrapped.match(/name="annotate"/g) ?? [];
         assert.equal(matches.length, 2);
         assert.match(wrapped, /"userAnnotation": "一"/);
@@ -302,26 +306,28 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
             // runner 可能失败；append 语义仍可检
         }
         assert.ok(appendedAtts != null, "须走 append");
-        const ann = (appendedAtts ?? []).filter((a) => a.action === "annotate");
+        const ann = (appendedAtts ?? []).filter((a) => a.kind === "annotate");
         assert.equal(ann.length, 2, "同 path 两条 annotate 均须进 append attachments");
         assert.equal(ann[0]!.path, "/same.md");
         assert.equal(ann[1]!.path, "/same.md");
-        assert.match(ann[0]!.content ?? "", /"userAnnotation": "一"/);
-        assert.match(ann[1]!.content ?? "", /"userAnnotation": "二"/);
+        if (ann[0]!.kind === "annotate" && ann[1]!.kind === "annotate") {
+            assert.equal(ann[0]!.userAnnotation, "一");
+            assert.equal(ann[1]!.userAnnotation, "二");
+        }
     });
 
-    it("T-MA6: 文件形 AttachmentXmlCodec.encodeAnnotateAttachment(AnnotateDraft) 签名仍可用", () => {
-        const fileOnly: AnnotateDraft = {
+    it("T-MA6: AnnotateDraft 本体可过 MessageAttachmentSchema.decode；encodeAnnotate 产出 annotate action", () => {
+        const draft: AnnotateDraft = {
+            kind: "annotate",
             id: "desktop-ok",
             path: "/desktop.md",
             originalText: "x",
             userAnnotation: "y",
         };
-        const att = AttachmentXmlCodec.encodeAnnotateAttachment(fileOnly);
-        assert.equal(att.path, "/desktop.md");
-        assert.equal(att.action, "annotate");
-        assert.equal(att.name, "/desktop.md");
-        assert.equal(MessageAttachmentSchema.decode(att).ok, true);
+        assert.deepEqual(unwrap(MessageAttachmentSchema.decode(draft)), draft);
+        const xml = AttachmentXmlCodec.encodeAnnotate(draft);
+        assert.match(xml, /^<action name="annotate">/);
+        assert.match(xml, /"path": "\/desktop\.md"/);
     });
 
     it("无输入且无 annotate → 仍返回消息不能为空", async () => {
@@ -339,9 +345,10 @@ describe("annotateDrafts send (T-AN3/T-AN4/T-AN6 core)", () => {
     });
 });
 
-describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", () => {
+describe("AttachmentXmlCodec.encodeAnnotate：locationLabel 注入", () => {
     it("有 startLine/endLine → params 含 locationLabel 自然语言", () => {
-        const att = AttachmentXmlCodec.encodeAnnotateAttachment({
+        const xml = AttachmentXmlCodec.encodeAnnotate({
+            kind: "annotate",
             id: "x",
             path: "/a.md",
             originalText: "原文",
@@ -349,14 +356,14 @@ describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", (
             startLine: 5,
             endLine: 7,
         });
-        assert.ok(att.content != null);
-        assert.match(att.content, /"locationLabel": "第 5-7 行"/);
-        assert.match(att.content, /"startLine": 5/);
-        assert.match(att.content, /"endLine": 7/);
+        assert.match(xml, /"locationLabel": "第 5-7 行"/);
+        assert.match(xml, /"startLine": 5/);
+        assert.match(xml, /"endLine": 7/);
     });
 
     it("单行 locationLabel", () => {
-        const att = AttachmentXmlCodec.encodeAnnotateAttachment({
+        const xml = AttachmentXmlCodec.encodeAnnotate({
+            kind: "annotate",
             id: "x",
             path: "/a.md",
             originalText: "原文",
@@ -364,24 +371,23 @@ describe("AttachmentXmlCodec.encodeAnnotateAttachment：locationLabel 注入", (
             startLine: 3,
             endLine: 3,
         });
-        assert.ok(att.content != null);
-        assert.match(att.content, /"locationLabel": "第 3 行"/);
+        assert.match(xml, /"locationLabel": "第 3 行"/);
     });
 
-    it("无行号 → 不写 locationLabel（老附件兼容）", () => {
-        const att = AttachmentXmlCodec.encodeAnnotateAttachment({
+    it("无行号 → 不写 locationLabel", () => {
+        const xml = AttachmentXmlCodec.encodeAnnotate({
+            kind: "annotate",
             id: "x",
             path: "/a.md",
             originalText: "原文",
             userAnnotation: "批",
         });
-        assert.ok(att.content != null);
-        assert.doesNotMatch(att.content, /locationLabel/);
+        assert.doesNotMatch(xml, /locationLabel/);
     });
 });
 
 describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", () => {
-    it("草稿缺 startLine、VFS 能读到源文本且 originalText 命中 → 落库附件含行号 + locationLabel", async () => {
+    it("草稿缺 startLine、VFS 能读到源文本且 originalText 命中 → 落库附件补行号 + XML 带 locationLabel", async () => {
         // 源文件第 3 行包含 "find-me"
         const source = "L1\nL2\nfind-me\nL4\nL5\n";
         let appendedAtts: readonly MessageAttachment[] | undefined;
@@ -400,6 +406,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 "s1",
                 new UserInput("hi", [
                     {
+                        kind: "annotate",
                         id: "d1",
                         path: "/note.md",
                         originalText: "find-me",
@@ -412,11 +419,17 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         }
 
         assert.ok(appendedAtts != null);
-        const ann = (appendedAtts ?? []).filter((a) => a.action === "annotate");
+        const ann = (appendedAtts ?? []).filter((a) => a.kind === "annotate");
         assert.equal(ann.length, 1);
-        // padding=0 精确行号：命中原第 3 行
-        assert.match(ann[0]!.content ?? "", /"startLine": 3/);
-        assert.match(ann[0]!.content ?? "", /"locationLabel": "第 3 行"/);
+        assert.equal(ann[0]!.kind, "annotate");
+        if (ann[0]!.kind === "annotate") {
+            // padding=0 精确行号：命中原第 3 行
+            assert.equal(ann[0]!.startLine, 3);
+            assert.equal(ann[0]!.endLine, 3);
+            const xml = AttachmentXmlCodec.encodeAnnotate(ann[0]!);
+            assert.match(xml, /"startLine": 3/);
+            assert.match(xml, /"locationLabel": "第 3 行"/);
+        }
     });
 
     it("草稿缺 startLine、VFS 拿不到源文本（read 招错） → 静默跳过，不写行号也不报错", async () => {
@@ -437,6 +450,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 "s1",
                 new UserInput("hi", [
                     {
+                        kind: "annotate",
                         id: "d1",
                         path: "/missing.md",
                         originalText: "x",
@@ -449,11 +463,15 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
         }
 
         assert.ok(appendedAtts != null);
-        const ann = (appendedAtts ?? []).filter((a) => a.action === "annotate");
+        const ann = (appendedAtts ?? []).filter((a) => a.kind === "annotate");
         assert.equal(ann.length, 1);
-        // 招错 → 不行行号补算，locationLabel / startLine 均不出现
-        assert.doesNotMatch(ann[0]!.content ?? "", /locationLabel/);
-        assert.doesNotMatch(ann[0]!.content ?? "", /startLine/);
+        // 招错 → 不做行号补算，locationLabel / startLine 均不出现
+        if (ann[0]!.kind === "annotate") {
+            assert.equal(ann[0]!.startLine, undefined);
+            const xml = AttachmentXmlCodec.encodeAnnotate(ann[0]!);
+            assert.doesNotMatch(xml, /locationLabel/);
+            assert.doesNotMatch(xml, /startLine/);
+        }
     });
 
     it("originalText 在源文本里查不到 → 静默跳过行号补算", async () => {
@@ -474,6 +492,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 "s1",
                 new UserInput("hi", [
                     {
+                        kind: "annotate",
                         id: "d1",
                         path: "/note.md",
                         originalText: "不存在的选区文本 xyz",
@@ -485,9 +504,12 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
             // runner 可能失败
         }
 
-        const ann = (appendedAtts ?? []).filter((a) => a.action === "annotate");
+        const ann = (appendedAtts ?? []).filter((a) => a.kind === "annotate");
         assert.equal(ann.length, 1);
-        assert.doesNotMatch(ann[0]!.content ?? "", /locationLabel/);
+        if (ann[0]!.kind === "annotate") {
+            assert.equal(ann[0]!.startLine, undefined);
+            assert.doesNotMatch(AttachmentXmlCodec.encodeAnnotate(ann[0]!), /locationLabel/);
+        }
     });
 
     it("草稿已带 startLine/endLine → 不覆盖，原样物化", async () => {
@@ -508,6 +530,7 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
                 "s1",
                 new UserInput("hi", [
                     {
+                        kind: "annotate",
                         id: "d1",
                         path: "/note.md",
                         originalText: "target",
@@ -521,10 +544,13 @@ describe("runAgentTurn 批注行号补算（VFS read + originalText 反查）", 
             // runner 可能失败
         }
 
-        const ann = (appendedAtts ?? []).filter((a) => a.action === "annotate");
+        const ann = (appendedAtts ?? []).filter((a) => a.kind === "annotate");
         assert.equal(ann.length, 1);
         // 草稿自带 99/99 不应被 VFS 反查出的 3 覆盖
-        assert.match(ann[0]!.content ?? "", /"startLine": 99/);
-        assert.match(ann[0]!.content ?? "", /"locationLabel": "第 99 行"/);
+        if (ann[0]!.kind === "annotate") {
+            assert.equal(ann[0]!.startLine, 99);
+            assert.equal(ann[0]!.endLine, 99);
+            assert.match(AttachmentXmlCodec.encodeAnnotate(ann[0]!), /"locationLabel": "第 99 行"/);
+        }
     });
 });

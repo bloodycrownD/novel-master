@@ -26,7 +26,7 @@ import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 const log = LogFactory.create("maintenance.purge-deleted");
 
 /**
- * 会话数据公共五步清（不含 run_state、不含 chat_session 行删除）。必须在事务内调。
+ * 会话数据公共五步清（不含 chat_session 行删除；运行状态已折进会话行，随删行一并清）。必须在事务内调。
  *
  * 行缺失时各项都是按 id 的空操作——项目 purge 连带清「已删未清会话」靠它幂等清残留。
  */
@@ -70,7 +70,6 @@ export class PurgeDeletedSoft extends BaseManager {
 
     private get projectRepository() { return this.container.get("projectRepository"); }
     private get sessionRepository() { return this.container.get("sessionRepository"); }
-    private get sessionRunStateRepository() { return this.container.get("sessionRunStateRepository"); }
     private get vfsRevisionRepository() { return this.container.get("vfsRevisionRepository"); }
     private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
 
@@ -178,16 +177,11 @@ export class PurgeDeletedSoft extends BaseManager {
 
         return this.transactional(async (self) => {
             // 忙碌检查漏掉「标记之后才写运行状态行」的生成任务时保留标记等下一轮。
-            const activeCount = await self.sessionRunStateRepository.countActiveByProjectIds([projectId]);
-            if (!activeCount.ok) {
-                return Result.err(activeCount.error);
+            const activeSessions = await self.sessionRepository.queryByParams({ projectIds: [projectId], deleted: false, runStatuses: ["starting", "running"] });
+            if (!activeSessions.ok) {
+                return Result.err(activeSessions.error);
             }
-            if (activeCount.value === 0) {
-                // run_state 表带 project_id 列，一条 DELETE 等价于逐会话清理。
-                const statesRemoved = await self.sessionRunStateRepository.deleteByProjectIds([projectId]);
-                if (!statesRemoved.ok) {
-                    return Result.err(statesRemoved.error);
-                }
+            if (activeSessions.value.length === 0) {
                 const sessionRowsDeleted = await self.sessionRepository.deleteByProject(projectId);
                 if (!sessionRowsDeleted.ok) {
                     return Result.err(sessionRowsDeleted.error);

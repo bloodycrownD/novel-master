@@ -8,10 +8,8 @@
  * 存储与登记表随裁决②收回核心：savedModelRepo / providerRepo / sessionKkv /
  * websiteConfig / agentAbortRegistry / agentManager / workplace 七项从应用装配
  * 参数撤除，实现类内部经取值属性自取仓储、行与管理器；应用只装平台端口条目
- * （连接、mcp seams、事件总线）。R14 扩员：run 生命周期
- * 与 run 态持久化（受理门禁/状态机/写通/水合）经本服务成员出（编排住
- * internal/domain/manager/session-run-state/ 的 run 单元管理器），两端留投影/
- * 缓冲/通知/保活。
+ * （连接、mcp seams、事件总线）。运行状态与登记表已合并进回合管理器
+ * agentTurnManager（会话行 run_state 落地），本端口只保留在途请求的发起 / 取消 / 查询。
  *
  * @module api/service/agent/port/agent-turn
  */
@@ -19,16 +17,15 @@
 import type { AppError } from "@/api/common/errors/app-error.js";
 import type { InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { Result } from "@/api/common/errors/result.js";
-import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";;
+import type {SimpleEventBus} from "@/api/common/events/simple-event-bus.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
-import type { SessionRunState, SessionRunStateSettleInput } from "@/api/model/session-run-state/session-run-state.js";
+import type { UserInput } from "@/api/model/agent/user-input.js";
+import type { Session } from "@/api/model/session/session.js";
 import type { WebsiteQueryParams } from "@/api/model/website/website-site.js";
 import type { WebsiteSiteDto } from "@/api/model/website/website-site.dto.js";
 import type { McpEnabledTool } from "@/api/model/mcp/mcp-tool-definition.js";
 import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { VfsManager } from "@/internal/domain/manager/vfs/vfs.manager.js";
-import type { SessionRunHydration } from "@/internal/domain/manager/session-run-state/session-run-unit.manager.js";
-import type { StreamFinalRateSnapshot } from "@/api/model/chat/stream-final-rate.js";
 
 
 /**
@@ -123,10 +120,8 @@ export interface AgentTurnDeps {    /**
  * Agent turn 服务（App 发送编排入口；实现为 run-agent-turn.service 的
  * {@link AgentTurnServiceImpl} 类）。
  *
- * R14 扩员：run 生命周期与 run 态持久化——`isSessionRunActive`/`cancelRun` 吃掉
- * desktop agent.ts 对 agentAbortRegistry 的直打；受理门禁/状态机/写通/水合/
- * 收尾编排住 run 单元管理器（核心收受理/状态机/写通/水合，两端留投影/缓冲/
- * 通知/保活），本服务逐方法转调。
+ * 在途运行登记表已与运行状态合并进 agentTurnManager：受理门禁只看登记表，
+ * 本端口只保留发起 / 取消 / 查询在途请求三项。
  */
 export interface AgentTurnService {
     /**
@@ -140,49 +135,7 @@ export interface AgentTurnService {
     /** 查询该 sessionId 登记着的在途运行，没有就交回 null；受理门禁与占用判定自己判 `!= null`。 */
     queryRun(sessionId: string): InFlightRequest<AgentRunResult> | null;
 
-    /** 中断指定 sessionId 的当前 run（控制器按 `"user-stop"` 中断；未注册静默 no-op，R14）。 */
+    /** 中断指定 sessionId 的当前 run（控制器按 `"user-stop"` 中断；未注册静默 no-op）。 */
     cancelRun(sessionId: string): void;
-
-    /** 受理门禁（R14 双判据）：状态机 starting|running 在途或 registry 已注册即拒绝。 */
-    canAcceptRun(sessionId: string): boolean;
-
-    /** 受理：状态机登记 starting（starting 行在 run() 读到会话行后落库，runId 空串占位，R14）。 */
-    acceptRun(sessionId: string): void;
-
-    /** 状态机登记是否 starting|running（端上单元活跃判据的核心对应）。 */
-    isRunStateActive(sessionId: string): boolean;
-
-    /** RUN_STARTED 到达：状态机迁 running、按需挂写通 coalescer。 */
-    markRunStarted(sessionId: string): void;
-
-    /** 按需挂写通 coalescer（幂等）。 */
-    beginRunWriteThrough(sessionId: string): void;
-
-    /** 一次性覆盖写 `session_run_state` 行（fire-and-forget，失败吞错留日志）。 */
-    recordRunState(state: SessionRunState): void;
-
-    /** 把当前行快照 append 进该会话的写通 coalescer（250ms 合并；无 coalescer no-op）。 */
-    writeThroughRunState(state: SessionRunState): void;
-
-    /** step 边界立即刷写通（落盘行反映 step 边界状态）。 */
-    flushRunState(sessionId: string): void;
-
-    /** 收尾写 settled 行：丢弃在途 pending（不 flush）+ settle 落库 + 状态机登记 settled。 */
-    settleRunState(input: SessionRunStateSettleInput): void;
-
-    /** 遗忘会话：在途写通 coalescer 尽力 flush + dispose、状态机出表（会话删除链路）。 */
-    forgetRunState(sessionId: string): void;
-
-    /** 重启水合：扫 starting/running 行（中断现场）与 settled 行（「上次生成」+ KKV 冻结末值速率）。 */
-    hydrateRunStates(): Promise<Result<SessionRunHydration, AppError>>;
-
-    /**
-     * 冻结末值速率落库 / 清残留（stream-metrics-tokens，R14 收口端上收尾段的
-     * session KKV 直写）：payload 非空 = serialize 后写 KKV（runId 为本次 run
-     * 身份加固字段，空串省略）；payload 空 = 删掉上一轮残留（本轮无速率时必须
-     * 清，防水合把旧速率拼到本轮）。展示派生值——写失败只丢速率段（吞错留日志）。
-     */
-    writeSessionFinalRate(sessionId: string, payload: StreamFinalRateSnapshot | null): void;
 }
-import type {UserInput} from "@/api/model/agent/user-input.js";
-import type { Session } from "@/api/model/session/session.js";
+

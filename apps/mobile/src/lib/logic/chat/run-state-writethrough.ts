@@ -1,5 +1,6 @@
 /**
- * 会话 run 状态写通 coalescer（`session_run_state` 表的节流写入口）。
+ * 会话 run 状态写通 coalescer（状态快照的节流写入口；核心同款组件在 core internal，
+ * 本端保留同语义实现与纯逻辑测试）。
  *
  * 三态形态参照 sse-chunk-emitter（append / flush / dispose）：
  * - `append(state)`：全量快照式暂存（多次 append 只保留最新一份，天然合并），
@@ -29,15 +30,13 @@ export const RUN_STATE_WRITETHROUGH_INTERVAL_MS = 250;
 export const RUN_STATE_WRITETHROUGH_SLOW_INTERVAL_MS = 1_000;
 
 /**
- * 大载荷阈值（字符数近似 1MB）：partial 全量覆盖写下，行体积主要由
- * partial_text/partial_thinking 贡献，按字符量估算足以触发降频。
+ * 大载荷阈值（字符数近似 1MB）：状态快照 JSON 超过该字符量时降频写。
  */
 const RUN_STATE_WRITETHROUGH_LARGE_PAYLOAD_CHARS = 1_000_000;
 
-/** 实际落库函数（manager 注入 runState 服务的 upsert 窄口）。 */
+/** 实际落库函数（注入状态快照的写口）。 */
 type RunStateWritethroughWriteFn = (state: SessionRunState) => Promise<void>;
 
-/** 估算单次载荷大小（字符数）：partial 两段 + pending 链接 JSON。 */
 type RunStateWritethroughOptions = {
     /** 正常档间隔（测试可覆盖）。 */
     readonly intervalMs?: number;
@@ -95,7 +94,7 @@ export const RunStateWritethrough = {
                     return;
                 }
                 slot.pending = state;
-                const payloadChars = (state.partialText?.length ?? 0) + (state.partialThinking?.length ?? 0) + (state.pendingChildrenJson?.length ?? 0);
+                const payloadChars = JSON.stringify(state).length;
                 const wantMs = payloadChars > largePayloadChars ? slowIntervalMs : intervalMs;
                 if (slot.timer == null) {
                     slot.timer = setTimeout(() => writeNow(slot, write), wantMs);

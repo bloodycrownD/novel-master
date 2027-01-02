@@ -196,18 +196,9 @@ describe("AgentRunner", () => {
         const session = new InMemoryAgentSession();
         const userMsg = unwrap(await session.append(NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("用 $demo 改一下")).build()));
         // InMemoryAgentSession.append 不收 attachments；返回对象与内部存储同
-        // 引用，直接补字段（skillAttach 附件：无 path、skillName 为准）。
+        // 引用，直接补字段（技能引用附件：kind=skill、name 为准）。
         Object.assign(userMsg, {
-            attachments: [
-                {
-                    name: "demo",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    skillName: "demo",
-                    action: "skillAttach",
-                },
-            ],
+            attachments: [{ kind: "skill", name: "demo" }],
         });
 
         const histories: unknown[] = [];

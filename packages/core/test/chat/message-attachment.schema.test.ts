@@ -1,161 +1,136 @@
 /**
- * MessageAttachment zod wire 单测（含 T-SCH1）。
+ * MessageAttachment 手写解码器单测：新 kind 联合、旧格式转换、旧操作记录得 null。
  */
 
 import assert from "node:assert/strict";
-import {  describe, it  } from "node:test";
-import {  MessageAttachmentSchema, messageAttachmentSchema  } from "../../src/api/model/message/message-attachment.schema.js";
+import { describe, it } from "node:test";
+import { MessageAttachmentSchema } from "../../src/api/model/message/message-attachment.schema.js";
 
-describe("messageAttachmentSchema", () => {
-    it("accepts workplace/attach/user_ops 合法条目", () => {
-        const att = messageAttachmentSchema.parse({
-            name: "/a.md",
-            source: "attach",
-            type: "text",
-            content: null,
-            path: "/a.md",
-            action: "userAttach",
-        });
-        assert.equal(att.source, "attach");
-        assert.equal(att.action, "userAttach");
+function okValue(raw: unknown) {
+    const decoded = MessageAttachmentSchema.decode(raw);
+    assert.equal(decoded.ok, true, `expected decode success, got ${decoded.ok ? "" : decoded.error.message}`);
+    assert.ok(decoded.ok);
+    return decoded.value;
+}
+
+describe("MessageAttachmentSchema.decode 新格式", () => {
+    it("按 kind 解码 file / image / dir / skill / annotate，并忽略未知键", () => {
+        assert.deepEqual(okValue({ kind: "file", path: "/a.md", extra: 1 }), { kind: "file", path: "/a.md" });
+        assert.deepEqual(okValue({ kind: "image", path: "/a.png" }), { kind: "image", path: "/a.png" });
+        assert.deepEqual(okValue({ kind: "dir", path: "/notes/" }), { kind: "dir", path: "/notes/" });
+        assert.deepEqual(okValue({ kind: "skill", name: "demo" }), { kind: "skill", name: "demo" });
+        assert.deepEqual(
+            okValue({
+                kind: "annotate",
+                id: "a1",
+                path: "/ch.md",
+                originalText: "原文",
+                userAnnotation: "批注",
+                renderStart: 0,
+                renderEnd: 4,
+                startLine: 2,
+                endLine: 2,
+            }),
+            {
+                kind: "annotate",
+                id: "a1",
+                path: "/ch.md",
+                originalText: "原文",
+                userAnnotation: "批注",
+                renderStart: 0,
+                renderEnd: 4,
+                startLine: 2,
+                endLine: 2,
+            },
+        );
     });
 
-    it("T-SCH1: 新附件 action+path，name===path；空 path → __no_path__；禁 write:/ 展示 tag", () => {
-        const withPath = messageAttachmentSchema.parse({
-            name: "/b.md",
+    it("结构不符带字段路径；未知 kind 与空 path/name 均拒绝", () => {
+        const cases: ReadonlyArray<readonly [unknown, string]> = [
+            [{ kind: "video", path: "/a.md" }, 'kind: expected "file" | "image" | "dir" | "skill" | "annotate"'],
+            [{ kind: "file" }, "path: expected non-empty string"],
+            [{ kind: "file", path: "" }, "path: expected non-empty string"],
+            [{ kind: "skill", name: "" }, "name: expected non-empty string"],
+            [{ kind: "annotate", id: "", path: "/a.md", originalText: "x", userAnnotation: "y" }, "id: expected non-empty string"],
+        ];
+        for (const [raw, expectedDetail] of cases) {
+            const decoded = MessageAttachmentSchema.decode(raw, "attachments.0");
+            assert.equal(decoded.ok, false);
+            if (decoded.ok) continue;
+            assert.equal(decoded.error.key, "CONFIG_DECODE_INVALID_SCHEMA");
+            assert.equal(decoded.error.message, `attachments.0.${expectedDetail}`);
+        }
+        const root = MessageAttachmentSchema.decode("not-an-object");
+        assert.equal(root.ok, false);
+        if (!root.ok) {
+            assert.equal(root.error.message, "expected object");
+        }
+    });
+});
+
+describe("MessageAttachmentSchema.decode 旧格式转换", () => {
+    it("skillAttach → skill；缺 skillName 报错", () => {
+        assert.deepEqual(
+            okValue({ name: "demo", source: "attach", type: "text", content: null, skillName: "demo", action: "skillAttach" }),
+            { kind: "skill", name: "demo" },
+        );
+        assert.deepEqual(
+            okValue({ name: "demo", source: "attach", type: "text", content: null, skillName: "demo" }),
+            { kind: "skill", name: "demo" },
+        );
+        const missing = MessageAttachmentSchema.decode({ name: "demo", source: "attach", type: "text", content: null, action: "skillAttach" });
+        assert.equal(missing.ok, false);
+        if (!missing.ok) {
+            assert.equal(missing.error.message, "skillName: expected non-empty string");
+        }
+    });
+
+    it("旧 annotate → 从 content XML 解出字段并现造 ann- id", () => {
+        const decoded = okValue({
+            name: "/legacy.md",
             source: "user_ops",
             type: "text",
-            content: '<action name="write">\n{}\n</action>',
-            path: "/b.md",
-            action: "write",
+            content: '<action name="annotate">\n{"path":"/legacy.md","originalText":"旧文","userAnnotation":"旧注","renderStart":2,"renderEnd":6}\n</action>',
+            path: "/legacy.md",
+            action: "annotate",
         });
-        assert.equal(withPath.name, withPath.path);
-        assert.equal(withPath.action, "write");
-
-        const emptyPath = messageAttachmentSchema.parse({
-            name: MessageAttachmentSchema.storageName(undefined),
-            source: "user_ops",
-            type: "text",
-            content: null,
-            action: "mkdir",
-        });
-        assert.equal(emptyPath.name, "__no_path__");
-        assert.equal(MessageAttachmentSchema.storageName(""), "__no_path__");
-        assert.equal(MessageAttachmentSchema.storageName(undefined), "__no_path__");
-
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "write:/x.md",
-                source: "user_ops",
-                type: "text",
-                content: null,
-                path: "/x.md",
-                action: "write",
-            }),
-        );
-
-        // 有 action 时 name 须 === MessageAttachmentSchema.storageName(path)
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "/wrong.md",
-                source: "user_ops",
-                type: "text",
-                content: null,
-                path: "/right.md",
-                action: "write",
-            }),
-        );
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "自定义名",
-                source: "user_ops",
-                type: "text",
-                content: null,
-                action: "mkdir",
-            }),
-        );
-
-        // 历史无 action：仍允许旧展示 name（不做批量迁移）
-        const legacy = messageAttachmentSchema.parse({
-            name: "write:/old.md",
-            source: "user_ops",
-            type: "text",
-            content: null,
-            path: "/old.md",
-        });
-        assert.equal(legacy.name, "write:/old.md");
-        assert.equal(legacy.action, undefined);
+        assert.ok(decoded != null);
+        assert.equal(decoded.kind, "annotate");
+        assert.ok(decoded.kind === "annotate");
+        assert.match(decoded.id, /^ann-/);
+        assert.equal(decoded.path, "/legacy.md");
+        assert.equal(decoded.originalText, "旧文");
+        assert.equal(decoded.userAnnotation, "旧注");
+        assert.equal(decoded.renderStart, 2);
+        assert.equal(decoded.renderEnd, 6);
     });
 
-    it("rejects unknown source / extra keys", () => {
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "x",
-                source: "skill",
-                type: "text",
-                content: null,
-            }),
+    it("旧 type:dir → dir；图片扩展名 → image；其余 → file", () => {
+        assert.deepEqual(
+            okValue({ name: "/notes", source: "attach", type: "dir", content: null, path: "/notes/" }),
+            { kind: "dir", path: "/notes/" },
         );
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "x",
-                source: "attach",
-                type: "text",
-                content: null,
-                extra: 1,
-            }),
+        assert.deepEqual(
+            okValue({ name: "/pic.png", source: "attach", type: "image", content: null, path: "/pic.png" }),
+            { kind: "image", path: "/pic.png" },
+        );
+        assert.deepEqual(
+            okValue({ name: "/notes/a.md", source: "attach", type: "text", content: null, path: "/notes/a.md" }),
+            { kind: "file", path: "/notes/a.md" },
         );
     });
 
-    it("T-SK11: skillAttach 附件——skillName 必填、跳过 name===path 规则；严格模式仍拒未知键", () => {
-        const att = messageAttachmentSchema.parse({
-            name: "demo",
-            source: "attach",
-            type: "text",
-            content: null,
-            skillName: "demo",
-            action: "skillAttach",
-        });
-        assert.equal(att.action, "skillAttach");
-        assert.equal(att.skillName, "demo");
-        assert.equal(att.path, undefined);
-
-        // 缺 skillName → 拒绝（分支内必填校验）
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "demo",
-                source: "attach",
+    it("旧操作记录（无 path）没有对应形态 → null", () => {
+        for (const action of ["delete", "write", "edit", "mkdir", "rename", "move"]) {
+            const decoded = MessageAttachmentSchema.decode({
+                name: "ops",
+                source: "user_ops",
                 type: "text",
-                content: null,
-                action: "skillAttach",
-            }),
-        );
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "demo",
-                source: "attach",
-                type: "text",
-                content: null,
-                skillName: "",
-                action: "skillAttach",
-            }),
-        );
-
-        // messageAttachmentObjectSchema 是 .strict()：skillName 已声明可解，其余未知键仍拒
-        assert.throws(() =>
-            messageAttachmentSchema.parse({
-                name: "demo",
-                source: "attach",
-                type: "text",
-                content: null,
-                skillName: "demo",
-                action: "skillAttach",
-                extra: 1,
-            }),
-        );
+                content: `<action name="${action}">\n{}\n</action>`,
+                action,
+            });
+            assert.equal(decoded.ok, true);
+            assert.equal(decoded.ok ? decoded.value : "unexpected", null, `${action} 应得 null`);
+        }
     });
-
-    // parseJson 宽容读法（逐条 safeParse 丢弃非法项）已随附件治理退役为一次性迁移剪枝
-    // （internal/bootstrap/schema-migrations/chat-message-attachments-prune-v1），
-    // 行读口 NovelMasterChatMessage.fromRow 对 attachments_json 是严格口径（Json.parseArray + 非合法即 CHAT_MESSAGE_CORRUPT）。
 });

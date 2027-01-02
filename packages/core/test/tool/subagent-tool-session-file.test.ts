@@ -23,7 +23,7 @@ import {  describe, it  } from "node:test";
 import {  AppErrorOps  } from "../../src/api/common/errors/app-error.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
 import type { NovelMasterChatMessage } from "../../src/api/model/message/message.js";
-import {  MessageAttachmentSchema, messageAttachmentsSchema  } from "../../src/api/model/message/message-attachment.schema.js";
+import {  MessageAttachmentSchema  } from "../../src/api/model/message/message-attachment.schema.js";
 import {  subagentTool, TASK_SESSION_RESUME_MAX_MESSAGES  } from "../../src/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
 import type {
     BuiltinToolContext,
@@ -460,7 +460,7 @@ describe("task sessionId 续用（T-TS*）", () => {
 });
 
 describe("task fileAttachment 物化与预算（T-TA*）", () => {
-    it("T-TA1: 预算内路径物化为合规新写入附件（name=storageName / userAttach / content:null / attach），且过落库硬 parse", async () => {
+    it("T-TA1: 预算内路径物化为规范路径附件（kind=file + path），且过 MessageAttachmentSchema.decode", async () => {
         const { ctx, capturedOpts } = makeSubagent({});
         unwrap(await subagentTool.run(
             {
@@ -473,22 +473,13 @@ describe("task fileAttachment 物化与预算（T-TA*）", () => {
         ));
         const atts = capturedOpts[0]!.attachments!;
         assert.equal(atts.length, 2);
-        for (const [i, path] of ["/notes/a.md", "/notes/b.md"].entries()) {
-            const a = atts[i]!;
-            assert.equal(a.path, path);
-            // 牙齿：name 必须等于 MessageAttachmentSchema.storageName(path)，写成 basename 会被 zod refine 拒绝
-            assert.equal(a.name, MessageAttachmentSchema.storageName(a.path));
-            assert.notEqual(a.name, "a.md");
-            assert.equal(a.action, "userAttach");
-            assert.equal(a.content, null);
-            assert.equal(a.source, "attach");
+        assert.deepEqual(atts, [
+            { kind: "file", path: "/notes/a.md" },
+            { kind: "file", path: "/notes/b.md" },
+        ]);
+        for (const a of atts) {
+            assert.equal(MessageAttachmentSchema.decode(a).ok, true);
         }
-        // 落库走 parse（非 safeParse）：这份形态必须一次通过。
-        assert.doesNotThrow(() => messageAttachmentsSchema.parse(atts));
-        // 反向牙齿：basename name 必被拒。
-        assert.throws(() =>
-            messageAttachmentsSchema.parse([{ ...atts[0]!, name: "a.md" }])
-        );
     });
 
     it("T-TA1b: 重复路径去重（同一绝对路径只占一个名额），去重发生在分配名额之前", async () => {

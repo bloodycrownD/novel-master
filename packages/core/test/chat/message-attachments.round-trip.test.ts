@@ -23,19 +23,8 @@ describe("message attachments round-trip (Step 5)", () => {
         assert.equal(plain.attachments, undefined);
 
         const attachments: MessageAttachment[] = [
-            {
-                name: "/notes/a.md",
-                source: "attach",
-                type: "text",
-                content: null,
-                path: "/notes/a.md",
-            },
-            {
-                name: "ops",
-                source: "user_ops",
-                type: "text",
-                content: `<action name="write">\n{"path":"/x.md","content":""}\n</action>`,
-            },
+            { kind: "file", path: "/notes/a.md" },
+            { kind: "annotate", id: "a1", path: "/notes/a.md", originalText: "原句", userAnnotation: "批注" },
         ];
         const withAtt = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("你好")).merge({ attachments }).build()));
         assert.equal(withAtt.content[0]?.type, "text");
@@ -65,13 +54,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const attachments: MessageAttachment[] = [
-            {
-                name: "/a.md",
-                source: "workplace",
-                type: "text",
-                content: null,
-                path: "/a.md",
-            },
+            { kind: "file", path: "/a.md" },
         ];
         const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("body")).merge({ attachments }).build()));
         const forked = unwrap(await ctx.sessions.fork(session.id, msg.id));
@@ -85,13 +68,7 @@ describe("message attachments round-trip (Step 5)", () => {
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
         const attachments: MessageAttachment[] = [
-            {
-                name: "/a.md",
-                source: "attach",
-                type: "text",
-                content: null,
-                path: "/a.md",
-            },
+            { kind: "file", path: "/a.md" },
         ];
         const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("old")).merge({ attachments }).build()));
         // 旧 messages.updateContent(id, content) 已并入 updateByParams(sessionId, id, changes)；
@@ -111,24 +88,18 @@ describe("message attachments round-trip (Step 5)", () => {
         assert.deepEqual(updated.attachments, attachments);
     });
 
-    it("MA-4: 含不合规附件的消息读回原样返回（读侧只做 JSON 解析，存量由迁移清理）", async () => {
+    it("MA-4: 读回 attachments_json 时逐条解码，认不出的条目丢弃、合法条目保留", async () => {
         const ctx = getNovelMasterTestContext();
         const project = unwrap(await ctx.projects.create(`P-${testIsolationSuffix()}`));
         const session = unwrap(await ctx.sessions.create(project.id));
 
         // 先用严格写侧落一条合法附件的消息
         const legal: MessageAttachment[] = [
-            {
-                name: "/keep.md",
-                source: "attach",
-                type: "text",
-                content: null,
-                path: "/keep.md",
-            },
+            { kind: "file", path: "/keep.md" },
         ];
         const msg = unwrap(await ctx.messages.append(session.id, NovelMasterChatMessage.builder().role("user").content(TextBlocks.fromText("正文")).merge({ attachments: legal }).build()));
 
-        // 直接把 attachments_json 改成「一条合法 + 一条含未知键的非法」，
+        // 直接把 attachments_json 改成「一条合法 + 一条旧操作记录 + 一条坏条目」，
         // 模拟历史行里今天不再接受的附件形态（append-only，不可重写）
         await ctx.conn.execute(
             `UPDATE chat_message
@@ -137,7 +108,8 @@ describe("message attachments round-trip (Step 5)", () => {
             [
                 JSON.stringify([
                     legal[0],
-                    { ...legal[0], name: "/bad.md", path: "/bad.md", extra: 1 },
+                    { name: "ops", source: "user_ops", type: "text", content: '<action name="write">\n{}\n</action>', action: "write" },
+                    { kind: "video", path: "/bad.mp4" },
                 ]),
                 msg.id,
             ],
@@ -146,14 +118,15 @@ describe("message attachments round-trip (Step 5)", () => {
         const listed = unwrap(await ctx.messages.queryByParams({ sessionId: session.id }));
         const reloaded = listed.find((m) => m.id === msg.id);
         assert.ok(reloaded, "消息应能读回");
-        // 行为变更（88fed988f）：附件读侧只做 JSON 解析、不再逐条 schema 过滤，
-        // 存量不合规附件由迁移 chat-message-attachments-prune-v1 清理
-        // （见 test/bootstrap/chat-message-attachments-prune-migration.test.ts）。
-        // 所以这里断言的是「读侧不丢数据、整数组原样返回」——旧断言「一条非法
-        // 不牵连合法那条」对应已删除的逐条过滤行为。
-        assert.ok(reloaded.attachments != null, "消息不应丢光附件字段");
-        assert.equal(reloaded.attachments.length, 2, "读侧不逐条过滤，整数组原样返回");
-        assert.equal(reloaded.attachments[0]?.path, "/keep.md");
+        assert.deepEqual(reloaded.attachments, legal, "认不出的条目丢弃，合法条目保留");
+
+        // 全部丢光则消息没有 attachments 字段
+        await ctx.conn.execute(
+            "UPDATE chat_message SET attachments_json = ? WHERE id = ?",
+            [JSON.stringify([{ kind: "video", path: "/bad.mp4" }]), msg.id],
+        );
+        const allDropped = unwrap(await ctx.messages.queryById(msg.id));
+        assert.equal(allDropped.attachments, undefined);
     });
 
     it("空数组附件当作没有附件（写侧附件校验已随 bef554dcb 移除）", async () => {

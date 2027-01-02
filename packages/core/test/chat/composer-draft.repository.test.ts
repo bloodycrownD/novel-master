@@ -40,7 +40,8 @@ const rawRows = async (sessionId: string) =>
         [sessionId],
     );
 
-const attach = (path: string): MessageAttachment => ({ name: path, source: "attach", type: "text", content: null, path });
+const attach = (path: string): MessageAttachment => ({ kind: "file", path });
+const annotate = (id: string, path: string) => ({ kind: "annotate" as const, id, path, originalText: "a", userAnnotation: "b" });
 
 describe("ComposerDraftRepository (T-CD2)", () => {
     it("缺行 query 返回 null；save → query 往返含 annotates", async () => {
@@ -51,7 +52,7 @@ describe("ComposerDraftRepository (T-CD2)", () => {
             text: "写了一半的正文",
             attachments: [attach("/ch1.md")],
             tokenRanges: [{ start: 0, end: 3 }],
-            annotates: [{ id: "a1", path: "/ch1.md", originalText: "原句", userAnnotation: "改成这样" }],
+            annotates: [annotate("a1", "/ch1.md")],
         };
         unwrap(await repo().save(sessionId, draft));
 
@@ -66,7 +67,7 @@ describe("ComposerDraftRepository (T-CD2)", () => {
 
     it("仓储是整份覆盖写：入参不带 annotates 字段即清空批注，保留批注是服务层的事", async () => {
         const sessionId = "cd2-overwrite";
-        unwrap(await repo().save(sessionId, { text: "v1", attachments: [], annotates: [{ id: "a1", path: "/x.md", originalText: "a", userAnnotation: "b" }] }));
+        unwrap(await repo().save(sessionId, { text: "v1", attachments: [], annotates: [annotate("a1", "/x.md")] }));
         // 仓储层语义：save 的入参即整份草稿，不带 annotates 字段 = 清空批注。
         unwrap(await repo().save(sessionId, { text: "v2", attachments: [] }));
         const loaded = unwrap(await repo().query(sessionId));
@@ -110,15 +111,15 @@ describe("ComposerDraftRepository (T-CD2)", () => {
         assert.deepEqual(unwrap(await repo().query(sessionId)), { text: "", attachments: [], annotates: [] }, "数字也不是 record 形状");
     });
 
-    it("非 attach 附件在写侧被剥掉、读侧不回灌；只有批注的草稿仍写出 JSON", async () => {
+    it("批注附件在写侧被剥掉、读侧不回灌；只有批注的草稿仍写出 JSON", async () => {
         const sessionId = "cd2-attach-filter";
-        const workplaceAtt: MessageAttachment = { name: "/w.md", source: "workplace", type: "text", content: null, path: "/w.md", action: "workplaceChange" };
-        unwrap(await repo().save(sessionId, { text: "正文", attachments: [attach("/a.md"), workplaceAtt] }));
+        const annotateAtt = annotate("in-attachments", "/w.md");
+        unwrap(await repo().save(sessionId, { text: "正文", attachments: [attach("/a.md"), annotateAtt as never] }));
         const loaded = unwrap(await repo().query(sessionId));
-        assert.deepEqual(loaded.attachments, [attach("/a.md")], "workplace 附件不进草稿持久层");
+        assert.deepEqual(loaded.attachments, [attach("/a.md")], "批注附件不进草稿附件池");
 
         const annotateOnly = "cd2-annotate-only";
-        unwrap(await repo().save(annotateOnly, { text: "", attachments: [], annotates: [{ id: "a1", path: "/x.md", originalText: "a", userAnnotation: "b" }] }));
+        unwrap(await repo().save(annotateOnly, { text: "", attachments: [], annotates: [annotate("a1", "/x.md")] }));
         assert.equal((await rawRows(annotateOnly))[0]?.key, "draft", "只有批注也是有效草稿，写出 JSON 不删键");
     });
 });

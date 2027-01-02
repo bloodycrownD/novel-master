@@ -56,9 +56,9 @@ describe("TokenFeatureBuckets 特征提取（T-TE2）", () => {
                 new ToolResultBlock("t1", "grep", Result.ok("done")),
             ])
             .attachments([
-                { name: "a.png", source: "attach", type: "image", content: null },
-                { name: "b.png", source: "attach", type: "image", content: null },
-                { name: "c.txt", source: "attach", type: "text", content: "x" },
+                { kind: "image", path: "a.png" },
+                { kind: "image", path: "b.png" },
+                { kind: "file", path: "c.txt" },
             ])
             .build();
         const view = TokenFeatureBuckets.requestView({ history: [message] });

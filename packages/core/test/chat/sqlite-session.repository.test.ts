@@ -63,15 +63,7 @@ describe("SessionRepository", () => {
         const draftRepo = new ComposerDraftRepository(new TdbcTemplate(ctx.conn));
         const draft = {
             text: "重启后仍在",
-            attachments: [
-                {
-                    name: "/chapter.md",
-                    source: "attach" as const,
-                    type: "text" as const,
-                    content: null,
-                    path: "/chapter.md",
-                },
-            ],
+            attachments: [{ kind: "file" as const, path: "/chapter.md" }],
             annotates: [],
         };
         unwrap(await draftRepo.save(session.id, draft));
@@ -159,16 +151,7 @@ describe("SessionRepository legacy 库 bootstrap", () => {
         // 直接写原始 kkv 行（绕过严格写侧），模拟历史存量行里今天不合法的附件形态
         const poisoned = JSON.stringify({
             text: "我写了一半的正文",
-            attachments: [
-                {
-                    name: "/bad.md",
-                    source: "attach",
-                    type: "text",
-                    content: null,
-                    path: "/bad.md",
-                    extra: 1,
-                },
-            ],
+            attachments: [{ kind: "video", path: "/bad.md" }],
             annotates: [],
         });
         await new TdbcTemplate(ctx.conn).execute(

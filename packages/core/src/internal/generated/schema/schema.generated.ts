@@ -25,7 +25,8 @@ export const CHAT_SCHEMA_STATEMENTS: readonly string[] = [
     parent_session_id TEXT NULL,
     created_at_ms INTEGER NOT NULL,
     updated_at_ms INTEGER NOT NULL,
-    deleted_at_ms INTEGER NULL
+    deleted_at_ms INTEGER NULL,
+    run_state TEXT NULL
   )
 `,
     `CREATE INDEX IF NOT EXISTS idx_chat_session_project
@@ -164,29 +165,6 @@ export const SESSION_KKV_SCHEMA_STATEMENTS: readonly string[] = [
   )
 `,
     `CREATE INDEX IF NOT EXISTS idx_session_kkv_session ON session_kkv_entry(session_id)
-`,
-] as const;
-
-/** session-run-state.sql 的幂等 DDL 语句序列（执行顺序 = 文件内顺序）。 */
-export const SESSION_RUN_STATE_SCHEMA_STATEMENTS: readonly string[] = [
-    `CREATE TABLE IF NOT EXISTS session_run_state (
-    session_id TEXT NOT NULL PRIMARY KEY,
-    project_id TEXT NOT NULL,
-    run_id TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('starting', 'running', 'settled')),
-    started_at_ms INTEGER NOT NULL,
-    text_chars INTEGER NOT NULL DEFAULT 0,
-    thinking_chars INTEGER NOT NULL DEFAULT 0,
-    completion_tokens INTEGER NOT NULL DEFAULT 0,
-    token_source TEXT NOT NULL DEFAULT 'heuristic',
-    partial_text TEXT NULL,
-    partial_thinking TEXT NULL,
-    pending_children_json TEXT NULL,
-    updated_at_ms INTEGER NOT NULL
-  )
-`,
-    `CREATE INDEX IF NOT EXISTS idx_session_run_state_project
-    ON session_run_state(project_id)
 `,
 ] as const;
 

@@ -13,7 +13,7 @@ import { NovelMasterBootstrap } from "../../src/internal/bootstrap/novel-master-
 
 const MIGRATION_ID = "chat-message-attachments-prune-v1";
 
-const LEGAL_ATTACHMENT = { name: "/a.md", source: "user_ops", type: "text", content: null, path: "/a.md", action: "annotate" };
+const LEGAL_ATTACHMENT = { kind: "file", path: "/a.md" };
 
 async function openMemoryConn(): Promise<TdbcConnection> {
     BetterSqlite3Register.register();
@@ -35,7 +35,7 @@ describe("chat-message-attachments-prune-v1 迁移", () => {
         try {
             await NovelMasterBootstrap.init(conn);
             const legalText = JSON.stringify([LEGAL_ATTACHMENT]);
-            await insertRow(conn, "row-1", JSON.stringify([LEGAL_ATTACHMENT, { ...LEGAL_ATTACHMENT, name: "/legacy.md", path: "/legacy.md", legacyUnknownKey: "x" }]));
+            await insertRow(conn, "row-1", JSON.stringify([LEGAL_ATTACHMENT, { ...LEGAL_ATTACHMENT, kind: "video", path: "/legacy.md", legacyUnknownKey: "x" }]));
             await insertRow(conn, "row-2", "{not json");
             await insertRow(conn, "row-3", legalText);
             await insertRow(conn, "row-4", "[]");

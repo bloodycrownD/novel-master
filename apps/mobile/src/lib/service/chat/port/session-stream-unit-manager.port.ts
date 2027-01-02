@@ -9,13 +9,11 @@
  *   载体，但投影/句柄/控制消息类型是 manager 方法面的传递闭包
  *   （snapshot() 的 View、attachWebview 的 Handle、startRun options 的
  *   RunSettledStatus 等），按「port 放显式 interface 与随迁类型」的约定收编于此。
- * - manager 对外契约（构造参数、startRun options、三桥、run 态持久层窄口、
- *   settled 投影与 idle 消息面读口形状）。
+ * - manager 对外契约（startRun options、三桥、settled 投影与 idle 消息面读口形状）。
  */
 import type { NovelMasterChatMessage } from '@novel-master/core/model/message';
 import {Result, type AppError} from '@novel-master/core/common';
-import type {SessionRunState, SessionRunStatus, StreamTokenSource} from '@novel-master/core/model/session-run-state';
-import type {SessionRunStateSettleInput} from '@novel-master/core/service/session-run-state';
+import type {StreamTokenSource} from '@novel-master/core/model/session-run-state';
 import type {IncrementalTokenCounter} from '@novel-master/core/model/tokenizer';
 import type {StreamWireChunk} from '@/lib/logic/chat/stream-wire-queue';
 import type {SessionStreamRunSettledStatus} from '@/lib/model/chat/stream-run-settled-status';
@@ -231,17 +229,6 @@ export interface SessionStreamScopeBridge {
 }
 
 /**
- * run 状态持久层窄口（manager 只消费这三个方法；真装配为 core 的
- * `createSessionRunStateService(conn)`，测试注入 mock）。不注入时
- * manager 无持久化行为（纯内存，Step 2-4 的既有语义）。
- */
-export interface SessionStreamRunStateStore {
-    upsert(state: SessionRunState): Promise<void>;
-    settle(input: SessionRunStateSettleInput): Promise<void>;
-    listByStatuses(statuses: readonly SessionRunStatus[]): Promise<SessionRunState[]>;
-}
-
-/**
  * manager 级 settled 投影条目：run 收尾后的「上次生成」快照。
  *
  * 常驻 map（sessionId → 条目），独立于单元生命周期：不随单元宽限销毁或
@@ -290,10 +277,9 @@ export interface IdleMessageView extends IdleMessageViewEntry {
 }
 
 /**
- * 流式单元编排器的调优旋钮（构造参数整改：原 manager 构造 params 的三个旋钮
- * 收进登记行 streamUnitTuning——行体给生产缺省值，装配根/测试经 register 换
- * 数据，不往构造函数里塞）。run 状态持久层与 token 估算器工厂另走登记行
- * runStateService / tokenEstimatorFactory。
+ * 流式单元编排器的调优旋钮（原 manager 构造 params 的三个旋钮收进登记行
+ * streamUnitTuning——行体给生产缺省值，装配根/测试经 register 换数据，不往
+ * 构造函数里塞）。token 估算器工厂另走登记行 tokenEstimatorFactory。
  */
 export interface SessionStreamUnitTuning {
     /** settled(finished/failed) 的宽限销毁时长（毫秒）；缺省（未装配）用单元模块默认值。 */

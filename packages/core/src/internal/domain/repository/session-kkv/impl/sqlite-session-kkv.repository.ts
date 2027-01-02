@@ -4,9 +4,9 @@
  * file_cache 域分流到 `session_file_cache_entry` + `session_file_cache_blob`
  * 两张新表（storage-cache-dedup-and-cleanup feature A）：同 body 全库单份
  * blob、会话侧只存轻量引用，`SessionKkvPort` 六方法签名与语义不变。
- * 其余域保持 `session_kkv_entry` 原表原逻辑；三个业务域（composer /
- * file_cache / stream_metrics）的日常读写清由各自的仓储当主人，本仓储只留
- * 裸键值面、整会话清与 blob 回收。
+ * 其余域保持 `session_kkv_entry` 原表原逻辑；两个业务域（composer /
+ * file_cache）的日常读写清由各自的仓储当主人，本仓储只留裸键值面、整会话清
+ * 与 blob 回收。
  *
  * @module domain/repo/session-kkv/sqlite-session-kkv.repository
  */
