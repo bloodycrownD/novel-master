@@ -407,16 +407,6 @@ nm-style baseline write dup --baseline D:/tmp/dup.json            # 交叉验证
 
 **三种 OOP 信号：**
 
-**① `createXxxState()` + 一串 `fn(state, …)`**
-
-```ts
-createAnthropicSseParserState(): AnthropicSseParserState
-feedAnthropicSseChunk(state, chunk, onStream?, toolNames?): void
-finishAnthropicSse(state, ...): ...
-```
-
-「create state → 每个函数首参都是它」= **闭包/类被手写成显式穿参**。改成 `createAnthropicSseParser()` 返回 `{feed, finish, finishPartial}`，state 收进闭包。
-
 **② 同一元组在 N 个自由函数间反复出现**
 
 ```ts
@@ -544,7 +534,7 @@ class ChatMessageEntity {
 - 域逻辑里还有 throw 吗？throw 是否都收在边界？不变量破坏用 `assert` 了吗？
 - 这个 `Result` 真的有失败分支吗，还是为了"统一"硬加的？
 - 有没有第二份通用工具/守卫/纯映射该进 `core/common`？（跑 §5.1 的 dup 扫描）
-- 有没有「同一首参反复出现 / createXxxState + fn(state) / clear·ForTests 痕迹」该收成对象？（跑 §9.4 的 `list-all-signatures`）
+- 有没有「同一首参反复出现 / clear·ForTests 痕迹」该收成对象？（跑 §9.4 的 `list-all-signatures`）
 - 改完 typecheck、相关测试、lint 都跑了吗？测试红先降并发复跑过吗？
 
 ## 未处理项报告（强制）
