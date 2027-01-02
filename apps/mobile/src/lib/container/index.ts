@@ -241,7 +241,7 @@ const rows: {[K in keyof ServiceRows]: (get: ServiceAccessor) => ServiceSet[K]} 
     runRepository: () => new RunRepository(),
     // compaction 仓储（core compactionRun 行逐成员转调：runCompaction/runManualCompaction/cancelManualCompaction，R15 后分词器家族收核心；同层依赖整改【仓储名不副实】：原 runtime compactionRun 条目直通补真仓储类，行名不变）
     compactionRepository: () => new CompactionRepository(),
-    // compactionConditions 仓储（core compactionConditions 行逐成员转调：getConditions/setConditions/shouldRequestCompaction/getHideStartDepth，chatConfig 行消费；同层依赖整改【仓储名不副实】：原 runtime compactionConditions 条目直通补真仓储类，行名不变）
+    // compactionConditions 仓储（core compactionConditions 行逐成员转调：getConditions/setConditions，chatConfig 行消费；同层依赖整改【仓储名不副实】：原 runtime compactionConditions 条目直通补真仓储类，行名不变）
     compactionConditionsRepository: () => new CompactionConditionsRepository(),
 };
 

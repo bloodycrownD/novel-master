@@ -117,7 +117,7 @@ function flushPromises(): Promise<void> {
 function makeChatMessages(): {abortRegistry: AbortRegistry; chatMessages: MessagesService} {
     const coreManual = new ManualCompactionManager();
     coreEntries.clear();
-    coreEntries.set('compactionConditionsService', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
+    coreEntries.set('compactionConditionEvaluator', {getHideStartDepth: (...args: unknown[]) => mockGetHideStartDepth(...args)});
     // 编排取压缩本体走 CoreContainer.get("compactionOps")（构造参数整改：CompactionOps
     // 登记成行，manual-compaction.manager 类内取行）：假表登记 mock 过的类实例，
     // run 仍转接 mockRunCompaction。

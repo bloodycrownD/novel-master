@@ -566,11 +566,6 @@ const SERVICE_IMPL_COMPANION_FILES = new Set([
     "llm-protocol/impl/anthropic/anthropic-api-version.ts",
     "llm-protocol/impl/anthropic/anthropic-tool-names.ts",
     // —— llm-protocol：Gemini 家伴生件 ——
-    // —— compaction-conditions：三个压缩条件触发器（契约随异步成员归位，与触发器类同居
-    //    服务实现旁；repo-as-parameter 账本归位 2026-12-13 定稿落点）——
-    "compaction-conditions/impl/composite-trigger.ts",
-    "compaction-conditions/impl/token-ratio-trigger.ts",
-    "compaction-conditions/impl/visible-floor.trigger.ts",
 ]);
 
 /** 命名③的收集器：service/<功能>/impl/ 递归枚举，报出非 *.service.ts、非 index.ts 且不在钉样清单内的文件。 */

@@ -92,8 +92,7 @@ export interface AgentTurnDeps {    /**
     readonly messageCheckpointManager: AgentTurnCheckpointOps;
     readonly eventBus: SimpleEventBus;
     /**
-     * 压缩条件评估器（对话轨压缩编排用）：评估器构造收在
-     * CompactionConditionsService 内部（裁决 F），装配点经其读口喂入。
+     * 压缩条件评估（对话轨压缩编排用）：登记表 compactionConditionEvaluator 行的管理器。
      */
     readonly compactionConditionEvaluator: CompactionConditionEvaluator;
 

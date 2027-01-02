@@ -144,6 +144,7 @@ import type { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.man
 import type { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
 import type { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import type { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
+import type { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import type { WorkplaceManager } from "@/internal/domain/manager/workplace/workplace.manager.js";
 import type { WorkplaceViewCacheSlot } from "@/internal/domain/manager/workplace/workplace-view-cache.manager.js";
 import type { ProviderManager } from "@/internal/domain/manager/provider/provider.manager.js";
@@ -432,6 +433,8 @@ export interface CoreContainerRows {
     readonly attachmentHydrator: AttachmentHydrator;
     /** 压缩执行器本体（compaction-conditions/run-compaction.manager 的 CompactionOps；无构造函数零参托管——agent-turn / manual-compaction / compactionRunDefault 行经本行取）。 */
     readonly compactionOps: CompactionOps;
+    /** 压缩条件评估器（每步评估要不要压缩、读隐藏起始深度；无构造函数零参托管——agent-turn / manual-compaction 经本行取）。 */
+    readonly compactionConditionEvaluator: CompactionConditionEvaluator;
     // —— 以下为「管理器不碰连接守卫」（拍板⑨）清偿线新增：manager 树内现造仓储 / 取连接的依赖收进行，行名 = 类名小驼峰（类型标注端口，同 modelsAbortRegistry 口径）——
     /** kkv 模型建议仓储（providers 行的模型建议读写下层）。 */
     /** 工作区指针状态（models 行的 setCurrentModelId 指针下层）。 */

@@ -26,14 +26,4 @@ export class CompactionConditionsRepository implements CompactionConditionsRepos
     setConditions(...args: Parameters<CompactionConditionsService['setConditions']>): ReturnType<CompactionConditionsService['setConditions']> {
         return this.compactionConditionsCoreService.setConditions(...args);
     }
-
-    /** 评估持久化的压缩条件（OR 触发器），命中时由调用方直调 runCompaction。（契约类型经索引透传。） */
-    shouldRequestCompaction(...args: Parameters<CompactionConditionsService['shouldRequestCompaction']>): ReturnType<CompactionConditionsService['shouldRequestCompaction']> {
-        return this.compactionConditionsCoreService.shouldRequestCompaction(...args);
-    }
-
-    /** 当前持久化配置的 hide-message 起始深度（未配置回落 DEFAULT_HIDE_START_DEPTH）。（契约类型经索引透传。） */
-    getHideStartDepth(...args: Parameters<CompactionConditionsService['getHideStartDepth']>): ReturnType<CompactionConditionsService['getHideStartDepth']> {
-        return this.compactionConditionsCoreService.getHideStartDepth(...args);
-    }
 }

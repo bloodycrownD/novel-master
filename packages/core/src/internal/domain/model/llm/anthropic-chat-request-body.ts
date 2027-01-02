@@ -10,8 +10,6 @@ import type { ModelThinkingParams } from "@/internal/domain/model/provider/model
 import { AnthropicToolDefinition } from "./anthropic-chat-message.js";
 import type { AnthropicChatMessage, AnthropicToolNameWire } from "./anthropic-chat-message.js";
 
-type AnthropicThinking = Extract<ModelThinkingParams, { protocol: "anthropic" }>["anthropic"];
-
 /** 采样参数与用户额外字段按「已知字段 → 采样 → 思考 → 额外」的先后盖成出站请求体。 */
 export class AnthropicChatRequestBody {
     readonly model: string;
@@ -23,7 +21,8 @@ export class AnthropicChatRequestBody {
     readonly temperature?: number;
     readonly top_p?: number;
     readonly top_k?: number;
-    readonly thinking?: AnthropicThinking;
+    /** 思考深浅：新款 Claude 思考常开，只调 effort，不带 thinking 字段。 */
+    readonly output_config?: { readonly effort: Extract<ModelThinkingParams, { protocol: "anthropic" }>["anthropic"]["effort"] };
     private readonly extra: Readonly<object>;
 
     /** `messages` 是已经转换好的 Anthropic 消息列表；工具名映射与请求上的其余字段都在这里取。 */
@@ -54,7 +53,7 @@ export class AnthropicChatRequestBody {
             }
         }
         if (req.thinking?.protocol === "anthropic") {
-            this.thinking = { type: req.thinking.anthropic.type, budget_tokens: req.thinking.anthropic.budget_tokens };
+            this.output_config = { effort: req.thinking.anthropic.effort };
         }
         this.extra = req.extraBody ?? {};
     }
@@ -70,7 +69,7 @@ export class AnthropicChatRequestBody {
             ...(this.temperature != null ? { temperature: this.temperature } : {}),
             ...(this.top_p != null ? { top_p: this.top_p } : {}),
             ...(this.top_k != null ? { top_k: this.top_k } : {}),
-            ...(this.thinking != null ? { thinking: this.thinking } : {}),
+            ...(this.output_config != null ? { output_config: this.output_config } : {}),
             ...this.extra,
         };
     }

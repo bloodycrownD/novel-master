@@ -15,7 +15,9 @@ type ThinkingOf<P extends ThinkingProtocol> = Extract<ModelThinkingParams, { pro
 /** 各协议把本协议的思考参数写进请求体的位置。 */
 const THINKING_WRITERS: { [P in ThinkingProtocol]: (body: Record<string, unknown>, thinking: ThinkingOf<P>) => void } = {
     anthropic: (body, t) => {
-        body.thinking = { type: t.anthropic.type, budget_tokens: t.anthropic.budget_tokens };
+        // 新款 Claude 不带 thinking 字段，深浅由 output_config.effort 控制；与已有 output_config 浅合并。
+        const existing = (body.output_config ?? {}) as Record<string, unknown>;
+        body.output_config = { ...existing, effort: t.anthropic.effort };
     },
     gemini: (body, t) => {
         // 父字段与采样参数共用（generationConfig）：浅合并，保留已有键。

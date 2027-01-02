@@ -37,38 +37,31 @@ describe("builtinDefaultApiKey", () => {
     });
 });
 
-describe("ProviderManager.queryApiKeyByProvider", () => {
+describe("ProviderManager.queryWithApiKey", () => {
     it("uses stored secret key when set", async () => {
         const secrets = { [`provider/${BUILTIN_PROVIDER_UUID_OPENAI}/apiKey`]: "user-key" };
-        wireCore(secrets, []);
-        const key = unwrap(await new ProviderManager().queryApiKeyByProvider(
-            providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai"),
-        ));
-        assert.equal(key, "user-key");
+        wireCore(secrets, [providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai")]);
+        const resolved = unwrap(await new ProviderManager().queryWithApiKey(BUILTIN_PROVIDER_UUID_OPENAI));
+        assert.equal(resolved.apiKey, "user-key");
+        assert.equal(resolved.provider.id, BUILTIN_PROVIDER_UUID_OPENAI);
     });
 
     it("falls back to builtin default for opencode（按 builtin_key）", async () => {
-        wireCore({}, []);
-        const key = unwrap(await new ProviderManager().queryApiKeyByProvider(
-            providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode"),
-        ));
-        assert.equal(key, "public");
+        wireCore({}, [providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode")]);
+        const resolved = unwrap(await new ProviderManager().queryWithApiKey(BUILTIN_PROVIDER_UUID_OPENCODE));
+        assert.equal(resolved.apiKey, "public");
     });
 
     it("prefers stored secret over builtin default", async () => {
         const secrets = { [`provider/${BUILTIN_PROVIDER_UUID_OPENCODE}/apiKey`]: "paid-key" };
-        wireCore(secrets, []);
-        const key = unwrap(await new ProviderManager().queryApiKeyByProvider(
-            providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode"),
-        ));
-        assert.equal(key, "paid-key");
+        wireCore(secrets, [providerEntity(BUILTIN_PROVIDER_UUID_OPENCODE, "opencode")]);
+        const resolved = unwrap(await new ProviderManager().queryWithApiKey(BUILTIN_PROVIDER_UUID_OPENCODE));
+        assert.equal(resolved.apiKey, "paid-key");
     });
 
     it("returns PROVIDER_API_KEY_NOT_SET without stored secret or builtin default", async () => {
-        wireCore({}, []);
-        const resolved = await new ProviderManager().queryApiKeyByProvider(
-            providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai"),
-        );
+        wireCore({}, [providerEntity(BUILTIN_PROVIDER_UUID_OPENAI, "openai")]);
+        const resolved = await new ProviderManager().queryWithApiKey(BUILTIN_PROVIDER_UUID_OPENAI);
         assert.equal(resolved.ok, false);
         if (!resolved.ok) {
             assert.equal(resolved.error.key, "PROVIDER_API_KEY_NOT_SET");
@@ -77,6 +70,15 @@ describe("ProviderManager.queryApiKeyByProvider", () => {
                 `API key not set for provider ${BUILTIN_PROVIDER_UUID_OPENAI}. Configure it in provider settings.`,
             );
             assert.equal(resolved.error.details?.providerId, BUILTIN_PROVIDER_UUID_OPENAI);
+        }
+    });
+
+    it("returns PROVIDER_NOT_FOUND when the provider row does not exist", async () => {
+        wireCore({}, []);
+        const resolved = await new ProviderManager().queryWithApiKey(BUILTIN_PROVIDER_UUID_OPENAI);
+        assert.equal(resolved.ok, false);
+        if (!resolved.ok) {
+            assert.equal(resolved.error.key, "PROVIDER_NOT_FOUND");
         }
     });
 });

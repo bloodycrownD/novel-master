@@ -93,6 +93,7 @@ import { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.
 import { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
 import { AttachmentHydrator } from "@/internal/domain/manager/chat/attachment-hydrator.manager.js";
 import { CompactionOps } from "@/internal/domain/manager/compaction-conditions/run-compaction.manager.js";
+import { CompactionConditionEvaluator } from "@/internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.js";
 import { SqliteSessionKkv } from "@/internal/domain/manager/session-kkv/sqlite-session-kkv.manager.js";
 import { ComposerDraftManager } from "@/internal/domain/manager/chat/composer-draft.manager.js";
 import { SessionRollbackManager } from "@/internal/domain/manager/chat/session-rollback.manager.js";
@@ -294,10 +295,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     oauthClient: () => new SdkOAuthClient(),
     mcpService: () => new DefaultMcpService(),
 
-    // 来自 CompactionFactory.createConditionsStore（api/factory/compaction-conditions/compaction-factory.ts）；
-    // 装配（store 现造 + provider 读口接线 + PromptTokenUsage.resolve 参数组装）收进
-    // DefaultCompactionConditionsService 类内取值属性与私有方法（对象装配拍板②，经 models /
-    // promptTokenUsage 行间取），行体只剩 new
+    // 压缩条件读写：逐字转调内部行 compactionConditionsStore，行体只剩 new
     compactionConditionsService: () => new DefaultCompactionConditionsService(),
 
     // 来自 CompactionFactory.createRunService（api/factory/compaction-conditions/compaction-factory.ts）；
@@ -316,7 +314,7 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 来自 AgentServiceFactory.createTurnService（api/factory/agent/agent-service-factory.ts，
     // 装配工厂随「不许工厂函数造对象」红线退役）：行体只剩 new；依赖构造参数（AgentTurnDeps）
     // 改 AgentTurnServiceImpl 类内取值属性——条目与行在用的时候才经 CoreContainer 取
-    // （compactionConditionEvaluator ← compactionConditions 行、mcp ← mcp 行、skills 懒提供者
+    // （compactionConditionEvaluator ← 同名管理器行、mcp ← mcp 行、skills 懒提供者
     // ← skills 行）；websiteConfig 经行间取。
     agentTurnService: () => new AgentTurnServiceImpl(),
 
@@ -577,4 +575,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),
     compactionOps: () => new CompactionOps(),
+    // 压缩条件评估器（读 compactionConditionsStore 与 sessionUsageManager 行间取）；agent-turn / manual-compaction 经本行取
+    compactionConditionEvaluator: () => new CompactionConditionEvaluator(),
 };

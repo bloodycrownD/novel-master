@@ -71,8 +71,8 @@ export class ManualCompactionManager {
     // nm-style: keep-local — registry 是编排与取消成员共享的进程级登记表（cancelManualCompaction 中断的必须是 runManualCompaction 登记的那一份），参数化会拆散配对不变量；公开只读供观测（ProjectManager.copyingIds 同款自有状态先例）。
     readonly registry = new Map<string, AbortHandle>();
 
-    /** `getHideStartDepth` 经 compactionConditions 行进核心（R21）。 */
-    private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditionsService"); }
+    /** `getHideStartDepth` 经 compactionConditionEvaluator 行进核心（R21）。 */
+    private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditionEvaluator"); }
 
     /** 取消在途的手动压缩（kind `compaction`）：对未登记 sessionId 静默 no-op。 */
     cancelManualCompaction(sessionId: string): void {

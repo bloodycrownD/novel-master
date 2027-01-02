@@ -43,7 +43,7 @@ const mockRunOps = jest.fn<(...args: unknown[]) => Promise<unknown>>();
 
 /** 核心编排的登记假件（与原端上编排同形状；sessionKkv 其余方法兜底空实现）。 */
 function stubCoreManager() {
-    CoreServices.register('compactionConditionsService', {getHideStartDepth: () => mockGetHideStartDepth()} as never);
+    CoreServices.register('compactionConditionEvaluator' as never, {getHideStartDepth: () => mockGetHideStartDepth()} as never);
     CoreServices.register('messageRuntimeService', {
         listMessageHeadersBySession: jest.fn(async () => ({ok: true, value: []})),
         listBySessionFromSeq: jest.fn(async () => ({kind: 'completed' as const, value: []})),

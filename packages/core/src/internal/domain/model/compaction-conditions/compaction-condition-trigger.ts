@@ -1,10 +1,6 @@
 /**
- * 压缩评估入参（runner 填充的数据形状）。
+ * 压缩评估入参：agent-turn 每步填好交给 CompactionConditionEvaluator 的数据形状。
  *
- * 触发器契约（CompactionConditionTrigger）原住本文件，
- * repo-as-parameter 规则二判定纯逻辑层类型上不许声明返回 Promise 的函数成员，随实现
- * 迁 api/service/compaction-conditions/impl/composite-trigger.ts（服务端口旁）；
- * sessionKkv 成员随「仓储不当参数传」撤下入参，触发器经内部行 sessionKkv 自取。
  *
  * @module domain/model/compaction-conditions/compaction-condition-trigger
  */

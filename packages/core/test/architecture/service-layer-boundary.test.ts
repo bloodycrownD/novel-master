@@ -152,7 +152,6 @@ const ASSEMBLY_FACES_ALLOWED = new Set([
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/compaction-run.port.js",
     "api/registry/core-set.port.ts -> @/api/service/compaction-conditions/port/conditions.service.port.js",
     "api/registry/core-set.port.ts -> @/api/service/maintenance/port/maintenance.port.js",
-    "api/registry/core-set.port.ts -> @/api/service/message/port/message-checkpoint.port.js",
     "api/registry/core-set.port.ts -> @/api/service/persistent-state/port/persistent-state.port.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt-orchestration.service.js",
     "api/registry/core-set.port.ts -> @/api/service/prompt/impl/prompt.service.js",

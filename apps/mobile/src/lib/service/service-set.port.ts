@@ -237,7 +237,7 @@ export interface ServiceRows {
     readonly runRepository: AgentTurnService;
     /** core 压缩执行服务（runCompaction/runManualCompaction/cancelManualCompaction；chatMessages/manualCompaction 行通道，实例经 runtime.compactionRun 条目）。 */
     readonly compactionRepository: CompactionRunService;
-    /** core 压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；chatConfig 行通道，实例经 runtime.compactionConditions 条目）。 */
+    /** core 压缩条件服务（getConditions/setConditions；chatConfig 行通道，实例经 runtime.compactionConditions 条目）。 */
     readonly compactionConditionsRepository: CompactionConditionsService;
 }
 

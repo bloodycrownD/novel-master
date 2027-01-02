@@ -39,13 +39,33 @@ export class ProviderManager extends BaseManager {
 
     async queryById(id: string): Promise<Result<LlmProvider, AppError>> {
         const found = await this.providerRepository.queryById(id);
+        const provider = found.ensure((row) => row != null, new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
+        if (!provider.ok) {
+            return Result.err(provider.error);
+        }
+        return Result.ok(provider.value);
+    }
+
+    /**
+     * 发请求用的服务商：服务商行加上它实际能用的密钥——先读它自己保存的，没有再按内置编号取内置默认密钥。
+     */
+    async queryWithApiKey(id: string): Promise<Result<{ provider: LlmProvider; apiKey: string }, AppError>> {
+        const found = await this.queryById(id);
         if (!found.ok) {
             return Result.err(found.error);
         }
-        if (found.value == null) {
-            return Result.err(new AppError("PROVIDER_NOT_FOUND", { detail: `Provider not found: ${id}`, providerId: id }));
+        const provider = found.value;
+        const stored = await this.secretManager.queryByRef(ProviderModel.apiKeyRef(provider.id));
+        if (stored.ok) {
+            if (stored.value != null && stored.value !== "") {
+                return Result.ok({ provider, apiKey: stored.value });
+            }
+            const fallback = provider.builtinKey != null ? BuiltinProviders.defaultApiKey(provider.builtinKey) : undefined;
+            if (fallback != null && fallback !== "") {
+                return Result.ok({ provider, apiKey: fallback });
+            }
         }
-        return Result.ok(found.value);
+        return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: `API key not set for provider ${provider.id}. Configure it in provider settings.`, providerId: provider.id }));
     }
 
     async insert(input: CreateProviderInput): Promise<Result<LlmProvider, AppError>> {
@@ -133,23 +153,5 @@ export class ProviderManager extends BaseManager {
             }
             return Result.ok(undefined);
         });
-    }
-
-    /**
-     * 这个服务商发请求时能用的密钥：先读它自己保存的，没有再按内置编号取内置默认密钥。
-     */
-    async queryApiKeyByProvider(provider: Pick<LlmProvider, "id" | "builtinKey">): Promise<Result<string, AppError<"PROVIDER_API_KEY_NOT_SET">>> {
-        const found = await this.secretManager.queryByRef(ProviderModel.apiKeyRef(provider.id));
-        if (found.ok) {
-            const stored = found.value;
-            if (stored != null && stored !== "") {
-                return Result.ok(stored);
-            }
-            const fallback = provider.builtinKey != null ? BuiltinProviders.defaultApiKey(provider.builtinKey) : undefined;
-            if (fallback != null && fallback !== "") {
-                return Result.ok(fallback);
-            }
-        }
-        return Result.err(new AppError("PROVIDER_API_KEY_NOT_SET", { detail: `API key not set for provider ${provider.id}. Configure it in provider settings.`, providerId: provider.id }));
     }
 }

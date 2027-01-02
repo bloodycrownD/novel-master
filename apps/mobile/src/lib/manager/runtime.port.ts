@@ -58,7 +58,7 @@ export interface MobileNovelMasterRuntime {
     readonly cloudSyncSeams: {readonly service: CoreCloudSyncService; readonly createStorage: CloudSyncStorageCreate};
     /** 核心压缩执行服务（R21：runManualCompaction/cancelManualCompaction；registry compactionRepository 行通道）。 */
     readonly compactionRun: CompactionRunService;
-    /** 核心压缩条件服务（getConditions/setConditions/shouldRequestCompaction/getHideStartDepth；registry compactionConditionsRepository 行通道）。 */
+    /** 核心压缩条件服务（getConditions/setConditions；registry compactionConditionsRepository 行通道）。 */
     readonly compactionConditions: CompactionConditionsService;
     /**
    * 核心行表新增公开行（对象装配）里界面层要用的三个零件服务：字段名 = 核心行名

@@ -15,10 +15,10 @@ describe("Gemini thinking body", () => {
         const body: Record<string, unknown> = {};
         ThinkingBodyCodec.apply("gemini", body, {
             protocol: "gemini",
-            gemini: { thinkingConfig: { thinkingBudget: -1 } },
+            gemini: { thinkingConfig: { thinkingLevel: "medium" } },
         });
         assert.deepEqual(body.generationConfig, {
-            thinkingConfig: { thinkingBudget: -1 },
+            thinkingConfig: { thinkingLevel: "medium" },
         });
     });
 
@@ -66,13 +66,13 @@ describe("Gemini thinking body", () => {
             history: [userMessage("hi")],
             thinking: {
                 protocol: "gemini",
-                gemini: { thinkingConfig: { thinkingBudget: -1 } },
+                gemini: { thinkingConfig: { thinkingLevel: "medium" } },
             },
         }).result);
 
         const generationConfig = captured.generationConfig as {
-            thinkingConfig?: { thinkingBudget?: number };
+            thinkingConfig?: { thinkingLevel?: string };
         };
-        assert.deepEqual(generationConfig.thinkingConfig, { thinkingBudget: -1 });
+        assert.deepEqual(generationConfig.thinkingConfig, { thinkingLevel: "medium" });
     });
 });

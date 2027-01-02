@@ -15,7 +15,7 @@ import { PREF_KEY_CHAT_LLM_STREAM, PREF_KEY_CHAT_SUBAGENT_STREAM, PREF_KEY_CHAT_
 const BOOLEAN_PREFS = {
     llmStream: { key: PREF_KEY_CHAT_LLM_STREAM, defaultValue: true },
     subagentStream: { key: PREF_KEY_CHAT_SUBAGENT_STREAM, defaultValue: true },
-    thinkingContext: { key: PREF_KEY_CHAT_THINKING_CONTEXT, defaultValue: false },
+    thinkingContext: { key: PREF_KEY_CHAT_THINKING_CONTEXT, defaultValue: true },
     userVfsUnifiedToolTurn: { key: PREF_KEY_VFS_USER_VFS_UNIFIED_TOOL_TURN, defaultValue: true },
 } as const;
 type BooleanPrefName = keyof typeof BOOLEAN_PREFS;

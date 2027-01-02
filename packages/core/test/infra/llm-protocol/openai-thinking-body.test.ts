@@ -42,7 +42,7 @@ describe("OpenAI thinking body", () => {
         const body: Record<string, unknown> = { model: "gpt-4o" };
         ThinkingBodyCodec.apply("openai", body, {
             protocol: "anthropic",
-            anthropic: { type: "enabled", budget_tokens: 1000 },
+            anthropic: { effort: "low" },
         });
         assert.equal(body.reasoning_effort, undefined);
     });

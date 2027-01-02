@@ -28,32 +28,29 @@ export class ModelFetchManager extends BaseManager {
     fetchByProviderId(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
         const existing = ModelFetchManager.inFlight.get(providerId);
         if (existing == null) {
-            const requestPromise = this.providerManager.queryById(providerId).then(async (got): Promise<InFlightRequest<FetchedModel[]>> => {
-                if (got.ok) {
-                    const provider = got.value;
-                    const apiKey = await this.providerManager.queryApiKeyByProvider(provider);
-                    if (apiKey.ok) {
-                        const listRequest = this.llmProtocolManager.listModels(provider.protocol, {
-                            baseUrl: provider.baseUrl,
-                            apiKey: apiKey.value,
-                            extraHeaders: provider.headers,
-                        });
-                        return {
-                            abort: () => listRequest.abort(),
-                            result: listRequest.result.then((outcome): Outcome<FetchedModel[]> => {
-                                if (outcome.kind === "completed") {
-                                    return new Completed(outcome.value.models.map((model) => ({
-                                        vendorModelId: ModelIdCodec.normalize(providerId, model.vendorModelId),
-                                        displayName: model.displayName ?? null,
-                                    })));
-                                }
-                                return outcome;
-                            }),
-                        };
-                    }
-                    return { result: Promise.resolve(new Failed(apiKey.error)), abort: () => {} };
+            const requestPromise = this.providerManager.queryWithApiKey(providerId).then((got): InFlightRequest<FetchedModel[]> => {
+                // nm-style: keep-branch — 查不到服务商或密钥未设置：失败原样交回在途结果，不往下发拉取请求。
+                if (!got.ok) {
+                    return { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
                 }
-                return { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
+                const { provider, apiKey } = got.value;
+                const listRequest = this.llmProtocolManager.listModels(provider.protocol, {
+                    baseUrl: provider.baseUrl,
+                    apiKey,
+                    extraHeaders: provider.headers,
+                });
+                return {
+                    abort: () => listRequest.abort(),
+                    result: listRequest.result.then((outcome): Outcome<FetchedModel[]> => {
+                        if (outcome.kind === "completed") {
+                            return new Completed(outcome.value.models.map((model) => ({
+                                vendorModelId: ModelIdCodec.normalize(providerId, model.vendorModelId),
+                                displayName: model.displayName ?? null,
+                            })));
+                        }
+                        return outcome;
+                    }),
+                };
             });
             ModelFetchManager.inFlight.set(providerId, requestPromise);
             void requestPromise.then((request) => request.result).finally(() => {

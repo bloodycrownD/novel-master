@@ -198,3 +198,162 @@ assistant:
 验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 34、throw-audit PASS、mobile 437；run-compaction 7/7、agent-runner-stream-bus 6/6、constructor-form 4/4、domain-layer-direction 24/25（基线一致）。全仓 `runChildAgent / RunChildAgent* / AgentRunOptions / AgentRunHandle` 零残留（含三处注释）。
 
 行为上的小变化（如实）：以前 task 的 prompt 是纯空白时子运行会带着空历史照跑，现在走 `submitRun` 的空输入规则会报 `AGENT_MESSAGE_EMPTY`（schema 已 `minLength: 1`，只有纯空白能漏到这里）。
+
+user:
+清理下过期的注释，然后可以提交。
+
+assistant:
+清了 22 处过期注释（agent-turn.manager.ts 13 处，另 9 处散在 core-rows / core-set.port / prompt-input / run-compaction / tool-context / tool-use-workspace-mutation-policy / 手机端的流单元端口 / stream-bus 测试）：去掉运行器、desktop refcount、已删的「检查点②」、backfill、搬迁来历等说法，只留「现在为什么这样」。注释改写只动注释行、逐行核对原文后替换。
+
+提交：`6d04144c8`（refactor(agent): 运行器并进 AgentTurnManager 并内联 run；删 runChildAgent 与 task 闭包接线，子运行改走 submitRun），22 个文件、+1040/−1347，未推送。提交说明起初误把上一次提交里的 TextBlocks 改动列了进来，amend 改正。
+
+教训：写提交说明前先 `git show --stat` 对照本次实际内容，别凭会话记忆列条目。
+
+user:
+`let stopped / inner / wake` 加 `RunStop` 这是啥？既然主循环不直接看 `signal.aborted`，为什么不复用外面的 signal、要重复搞一个状态机？删除吧。
+
+assistant:
+先解释了它是什么：一轮运行（= 一个 `submitRun` = 唯一一个按步数走的 react loop，一步 = 一次模型请求 + 工具执行）的停止信号。三成员：`isStopped()` 十处检查点；`hold()` 把当前内层请求接到信号上（三处：提示词组装 / 模型请求 / 并行工具）；`wait()` 重试退避的可中断等待（一处）。
+
+评估结论：`stopped` 布尔是 `signal.aborted` 的影子——它是「独立运行器拿不到 AbortSignal」时代的遗物，内联后前提没了。`hold` / `wait` 是信号给不了的能力，但只是信号的纯函数，不需要 `inner` / `wake` 槽位。
+
+删除（未提交，`agent-turn.manager.ts` 降到 1010 行）：
+- 十处 `stop.isStopped()` → `signal.aborted`；
+- 三处 `stop.hold(x)` 就地写成「`signal.addEventListener("abort", x.abort, { once: true })` + `x.result.then(() => removeEventListener)`」——按 `nm-inflight-rule` §1.3 / §1.4：不手搓布尔+内层槽+hold，也不往 `InFlightRequest` 或 common 加通用助手（我最初提的「放进 api/common/cancel」被规范否掉）。落定后解绑是为了不让监听在长运行里累积（Node 对 AbortSignal 超 10 个监听会告警）。两个握住站点与前一检查点之间都没有 await，所以不必在挂之前再看信号；
+- `stop.wait(ms)` 就地写成可中断的 Promise 定时器；
+- `RunStop` 接口与 24 行状态机删除，`runTurn` 中间那段没了。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 34、throw-audit PASS；四个活测试与基线一致。规范要求的「起工前 / 跑到一半 / 完成后再按停」三条测试没法补——主循环的测试在基线上就是死的。
+
+user:
+`const runResult = await (async (): Promise<Result<…>> => { … })();` 这个闭包立即函数是何意味？应该直接拆出来吧。
+
+assistant:
+是上一轮内联 `run` 时留下的壳：只去了参数、正文照搬，于是多了一层「定义完立刻调用」的异步箭头。已拆成私有方法 `runLoop(params: RunLoopParams)`（未提交，`agent-turn.manager.ts` 1025 行）：
+
+- `RunLoopParams { session, definition, savedModelId, stream, signal }`——五个入参按规范收成参数对象（>4 参），传的是整个会话对象；
+- 正文原样搬进去（整体减一层缩进，`handleAbort` 上方那几行本来就错位三个空格的文档注释顺手对齐），方法开头自己解出 `sessionId / projectId`；
+- `runTurn` 尾部只剩 `await this.runLoop({…})` 加 `Result → Outcome` 的三行映射；
+- 方法带 `keep-public`，理由是它有自己的运行级状态（停止原因、末次回复、流式行收尾、用量基线、死循环检测器）。
+
+tmp-rule 基线做了一条键对换（STARTED 发布点 `#result` → `#runLoop`）。前奏那条 FINISHED 发布和 `parallelResults` 的长三元是本轮之前就未登记的存量，没碰。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33（比之前少一）、throw-audit PASS；四个活测试与基线一致。
+
+教训（又犯）：给脚本打补丁时用 indexOf 截区间，把中间一行定义一起吃掉了——第二次了。以后脚本出错就整份重写，不打补丁。
+
+用户中途纠正：让人家不要立即调用函数，不是让人家拆私有方法——要的是内联（平铺进 runTurn）。
+
+assistant:
+改平铺了（未提交，`agent-turn.manager.ts` 999 行）：`runLoop` 方法与 `RunLoopParams` 删除，正文直接落在 `runTurn` 里（前奏最后一道按停检查之后），不再有任何包装。平铺的前提是正文里的 `return` 直接交回 Outcome，只动了四处：`failBeforeStart` 改回 `new Failed(error)`；`finishRunFailure` 的取消分支回 `Cancelled("user-stop")`、失败分支回 `new Failed(AppErrorOps.fromUnknown(e))`；正文最后一句直接 `new Completed({ stop: stopReason, last })`（类型系统证明落出循环时 `stopReason` 不可能是 cancelled——取消路径都从收尾闭包走了，所以原映射里的那个条件是多余的）。十几处 `return finishRunFailure(...)` 一字未改。原尾部的 `Result → Outcome` 映射随之删除。
+
+tmp-rule 基线里 `#runLoop` 那条键成了死键，已删。验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit PASS；四个活测试与基线一致。
+
+教训：① 用户说「不要理解函数 / 拆出来」在这个上下文里指的是**去掉包装、平铺**，不是抽方法——前面整段对话的主题就是内联，应该顺着主题理解；② 脚本连续出错（缩进方向反、预期数量写错、const 赋值、删多数一行把类右括号吃掉）——每次校验都拦住了写坏，但最终那次多数一行是真写坏了，靠类型检查抓回。删区间前先把区间首尾行打印出来。
+
+用户：
+```ts
+const compactionConditions = CoreContainer.get("compactionConditionsService");
+```
+getter 写法，而且不应该依赖 Service，应该依赖 manager。
+
+assistant:
+改了（未提交）。评估逻辑从 service 搬进管理器：
+
+- `CompactionConditionEvaluator` 原本只是个接口（注释里说的「评估器本体装配在工厂」从没落到管理器层），现在换成真正的管理器类（`internal/domain/manager/compaction-conditions/compaction-condition-evaluator.manager.ts`），装 `shouldRequestCompaction` 与 `getHideStartDepth`；三个触发器类（composite / token-ratio / visible-floor，都只有配置加一步判断）折平进这个方法，文件删除。登记表新增 `compactionConditionEvaluator` 行。判断顺序与原 OR 组合逐项等价（token 占比先、错误即返回、命中即真，再看可见条数）。
+- `DefaultCompactionConditionsService` 与端口类型只剩 `getConditions / setConditions`（手机端设置页用）。
+- `agent-turn`：主循环里六处内联 `CoreContainer.get` 全改取值属性（compactionConditionEvaluator / compactionOps / promptBuilder / llmExport / orphanToolResults）；压缩那段「先取 messageRuntimeService、判空、再取 compactionOps、assert」的绕路删掉——CompactionOps 自己在类内取消息。
+- 手动压缩管理器改取 `compactionConditionEvaluator` 行。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过；分层守卫 24/1、服务层边界 9/0（比基线多绿一条：顺手删了上次提交遗留的失效放行条目 `core-set.port.ts -> message-checkpoint.port.js`）、constructor-form 4/4、runtime-contract 7/7；手机端类型错误 437 与基线一致。
+
+教训：
+1. **查消费方要连方法名一起查，不能只查行名。** 这次只搜了 `compactionConditionsService`，漏了手机端仓储 `compaction-conditions.repository.ts` 逐字转调 `shouldRequestCompaction / getHideStartDepth`，到手机端类型检查才暴露。好在手机端对这两个方法只有转调、没有真实调用方（死转手），直接删了转调即可。
+2. **管理器目录不能带类型导入去引别的功能的管理器**（分层守卫对 type-only 也不豁免，跨功能 manager→manager 要登记欠账）。登记表能推出类型时不要写返回类型标注，导入就没了。
+3. 分层守卫的服务层边界清单「账内失效也红」：删一个被放行的文件时要同步删放行条目。上次提交漏了。
+4. 新出现的守卫 / 单调用点公开方法会被 nm-style 判为新增，要么按规范改写、要么带 `keep-branch` / `keep-public` 说明理由。
+5. 手机端两个测试（`manual-compaction.test.ts`、`use-chat-tab-message-actions-compaction.test.ts`）靠往核心行上挂 `getHideStartDepth` 假件驱动手动压缩，行名改了要跟着改挂 `compactionConditionEvaluator`；内部行的键过不了公开类型，加 `as never`（同文件第 61 行挂 `compactionOps` 基线上就是同样的错）。这两个测试在基线上就是死的（`test-utils/core-shim.ts` 引用的 `abort-registry.js` 早已不存在），假件接没接上没法用运行验证。
+6. 又一次「删区间少数一行」：删手机端仓储的两个方法时按 3 行删、实际每个是 4 行，留下两个孤立的花括号——核心的类型检查管不到手机端所以没报，靠回读文件尾发现。删之前先把区间首尾打印出来。
+
+用户：`failBeforeStart` 闭包直接内联，像其他失败处理一样。
+
+assistant:
+内联了（未提交）。主循环起步前五处已知失败（模型查不到 / 模型已关闭 / 服务商查不到 / 服务商不存在 / 密钥取不到）各写成两行：`bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId: "", error: X.message })` + `return new Failed(X)`；错误要现构造的两处先落 `const failure`，与前奏里的写法一致。闭包定义、它的文档注释与 `keep-tmp-rule` 豁免一并删除，两处提到它的注释改掉。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过；`run-compaction` 7/7、`agent-runner-stream-bus` 6/6、`constructor-form` 4/4。
+
+备注：`finishRunFailure`（主循环内的失败收尾，带流式行冲刷与终态发布）本轮没动——用户只点了 `failBeforeStart`。它有十几处调用且带清理动作，是否同样内联留给用户定。
+
+用户：改成 ensure 的写法（贴了 `found.ensure((row) => row != null, new AppError(...))` 的范例）；中途纠正——范例是分两步写的，不要用括号包 await。
+
+assistant:
+模型与服务商两处「查失败 / 查不到」用 `ensure` 合成一道（未提交）：
+
+```ts
+const modelFound = await this.modelRepository.queryById({ id: savedModelId, enabled: true });
+const savedModelFound = modelFound.ensure((row) => row != null, new AppError("PROVIDER_MODEL_UNAVAILABLE", { … }));
+if (!savedModelFound.ok) { bus.publish(FAILED…); return new Failed(savedModelFound.error); }
+```
+
+第一版人家写成了 `(await …).ensure(…)` 括号包 await 的形态，用户纠正后改成两步：先 `await` 落一个变量，下一行再 `ensure`。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过；`run-compaction` 7/7、`agent-runner-stream-bus` 6/6。
+
+规则（给以后）：这个仓库里 `await` 不用括号包裹再链式调用；要在一个 `await` 的结果上调方法，先落变量，下一步再调。用户贴的范例代码要照着它的**写法形态**来，不只照着它的 API。
+
+用户：ProviderManager 的封装有问题，查 Provider 的时候应该直接回填 API key，不该让调用方自己回填。
+
+assistant:
+核了调用面后这样改（未提交）：
+
+- `queryById` 是通用的「服务商行」查询，调用方有手机端编辑页（4 处）、模型管理器的存在性检查（2 处）、删除前校验——密钥明文不能回填进它，否则会漏到这些地方。所以不加在 `queryById` 上。
+- 新增 `ProviderManager.queryWithApiKey(id)`：一次交回 `{ provider, apiKey }`，密钥取法不变（自己保存的优先，没有再按内置编号取内置默认密钥，都没有报 `PROVIDER_API_KEY_NOT_SET`）。只做第二步的 `queryApiKeyByProvider` 删除。
+- `agent-turn`：服务商 + 密钥两次查询、三个分支收成一次查询、一个分支；顺带去掉了重复的 `.ensure(… PROVIDER_NOT_FOUND)`——`queryById` 自己已经把「查不到」转成这个错。
+- `model-fetch`：同样收成一次查询，`.then` 里不再有 `await`，嵌套三层收平成「失败早返回 + 正常路径」。
+- `queryById` 本体换成 `ensure` 两步写法。
+- 测试：`test/provider/resolve-provider-api-key.test.ts` 是活的（8 条），专门钉密钥解析三条规则；把那 4 条迁到 `queryWithApiKey`（假件里要登记服务商行，因为现在按 id 查），补一条「服务商行不存在 → PROVIDER_NOT_FOUND」，9/9。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过。
+
+查消费方时的收获：这次方法名的全仓搜索连测试目录一起搜了，所以没漏（上一轮漏手机端就是因为只搜了行名、没搜测试）。
+
+用户（三问）：① `toModelThinkingParams` 那段为什么写这么绕，直接传 savedModel 和 provider 不就好了；② `vendorModelId.includes("gemini-3")`——Gemini 4 出来后是不是有问题，要求上网查；③ 这玩意不是 component 吗，怎么放到 model 了。
+
+assistant:
+三件都改了（未提交）。
+
+**② 是真 bug（已查官方文档证实）。** 来源：Gemini 官方文档 https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking 与 Firebase AI Logic 的 thinking 页（2026-12-18 更新）。原文要点：Gemini 3 及以后用 `thinking_level`；`thinking_budget`「is deprecated for Gemini 3 and later models」，在 Gemini Argon and later 上「returns a `400: INVALID_ARGUMENT` error」，并且「Gemini 4.x models do not support thinking budget」。Gemini 4 一代：Hydrogen / Helium / Neon / Argon / Carbon（含 cyber 变体）。所以原判断只认 `gemini-3`，用户选 Gemini 4 且思考档位非 off 时发的是 thinkingBudget，请求直接 400（档位 off 时不带 thinkingConfig，反而不报错，所以一直没暴露）。修法：按模型 id 里的主版本号分代（`/gemini-(\d+)/`，主版本 ≥ 3 走 thinkingLevel，否则走 2.5 的 thinkingBudget；认不出版本号的按旧口径）。档位本身没问题：文档列出的 Gemini 4 与 3.x 模型都支持 low / medium / high（4 代另有 minimal / xhigh，本应用的档位没有）。另：3 代起思考不能真正关闭，off 只是不带配置、用模型默认档。
+
+**① 签名改成 `toModelThinkingParams(model, provider)`**，入参按结构收窄（`vendorModelId` + `settings.thinkingLevel / sampling`；`protocol`），agent-turn 里那五行（取档位、判 off、再调）收成一行——函数自己本来就处理 off。
+
+**③ 挪到 component**：`internal/domain/component/provider/thinking-level-presets.mapper.ts`（component 的命名惯例是「类别.角色.ts」）。model 层只放数据形状，这是带分支的映射逻辑，该在 component。引用它的 3 个活测试（共 16 条）改了 import，并各加一个四参便捷入口 `resolve(...)` 把旧的调用形态装进新签名；补 4 条分代用例，现在 20 条全过。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过；分层 24/1、服务层边界 9/0、constructor-form 4/4；`thinking-level-presets` 10/10、`anthropic-max-tokens-budget` 4/4、`resolve-thinking-wire` 6/6、`resolve-provider-api-key` 9/9。
+
+待用户知悉：`resolve-thinking-wire.ts`、`model-settings-from-json.ts` 等几个带逻辑的文件也还住在 model/provider 下，这次只挪了被点名的这一个。
+
+用户（一轮多点）：① `if (this.persistentPreferences != null)` 很莫名其妙——DI 注入不会为 null，日志写成一行；② `getThinkingContextEnabled` 默认改成开启；③ `toModelThinkingParams` 的入参类型复用现有的，别自己拼；④ 预算档位是不是过时了，上网查最新建议。中途追加：⑤ 顺便查 OpenAI 有没有 bug；⑥ 老模型都停服了，是不是不用适配了；⑦「gemini 2.5 也是」。
+
+assistant:
+全部改了（未提交）。结论先说：**三家协议的思考参数全部从「token 预算」换成了「档位」，原代码在 Gemini 4、新款 Claude、GPT-5.6 / GPT-6 上都会让请求直接 400。**
+
+官方口径（2027-01-02 查证）：
+- **Anthropic**（platform.claude.com 的 extended-thinking/reference、adaptive-thinking、effort、model-deprecations 四页）：「Extended thinking is deprecated」。`thinking:{type:"enabled", budget_tokens}` 只在 Mythos Preview、Opus 4.6 / Sonnet 4.6（标「已弃用」）、Opus 4.5、Haiku 4.5 及更早能用，其余型号对 `"enabled"` 直接 400。新款思考常开，深浅用 `output_config.effort`（low / medium / high / xhigh / max），官方建议**省略 thinking 字段**（发 `disabled` 会 400）。effort 支持：Fable / Mythos 全系、Opus 与 Sonnet 4.6 起、Haiku 5.5 起（Opus 4.5 是唯一「预算 + effort」的型号）。停用表：Opus 4、4.1 与 Sonnet 4、4.5 已停服；Opus 4.5 2027-01-22 停服；Haiku 4.5 暂定退役日 2026-10-15 已过。官方建议：Opus 5.6 / Sonnet 5.6 / Haiku 5.5 编码从 medium 起，Opus 4.7 / 4.8 从 xhigh 起，Fable/Mythos 5.x、Opus 5 从 high 起。
+- **Gemini**（docs.cloud.google.com thinking 页 + Firebase AI Logic）：Gemini 3 及以后用 `thinking_level`；`thinking_budget`「is deprecated for Gemini 3 and later models」，在 Gemini Argon and later 上「returns a `400: INVALID_ARGUMENT`」。Gemini 4 一代：Hydrogen / Helium / Neon / Argon / Carbon。2.5 在 Vertex 上 2026-10-20 退役，Gemini API 上 12 月起 2.5-pro 改路由到 3.8-flash、2.5-flash 2026-12-18 关停。
+- **OpenAI**（Azure 官方文档 learn.microsoft.com/…/how-to/reasoning，2026-12-16 更新；OpenAI 社区帖同口径）：Chat Completions 上「函数工具 + reasoning_effort」受限。gpt-5.6（sol / terra / luna）：只能不传或传 `none`；gpt-6-sol、gpt-6-luna、gpt-6.1-terra：必须传 `none`（不传也失败）；gpt-6-astra、6.1-sol、6.2-astra、6.2-sol、6.3-astra：Chat Completions 上根本不支持函数工具（只能 Responses API）。报错原文：「Function tools with reasoning_effort are not supported for gpt-5.6-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.」
+
+代码改动：
+- `thinking-level-presets.mapper.ts` 重写（约 45 行）：预算分支、`claudeTakesEffort`、三个预算常量全删。Claude 一律 `{ effort: level }`；Gemini 一律 `{ thinkingConfig: { thinkingLevel: level } }`；OpenAI 按上面的规则：GPT-6 的 sol / luna / 6.1-terra 一律发 `none`（off 档也是，否则带工具直接失败），GPT-5.6 不发（模型照常按默认档推理，代价是档位对它无效），其余 `reasoning_effort: level`。入参 `Pick<Model, "vendorModelId" | "settings">` / `Pick<LlmProvider, "protocol">`。
+- `model-thinking-params.ts`：Anthropic 只剩 `{ effort }`；OpenAI 加 `"none"`；Gemini 只剩 `thinkingLevel`。
+- `anthropic-chat-request-body.ts`：去掉 `thinking` 字段，改为 `output_config`；`thinking-body.codec.ts` 的 anthropic 写入改为 `output_config.effort`（与已有 output_config 浅合并）。
+- 删除 `resolve-thinking-wire.ts`（只为预算钳制提供默认 max_tokens）与两份专测预算钳制的测试（`anthropic-max-tokens-budget.test.ts`、`resolve-thinking-wire.test.ts`）。
+- `agent-turn`：思考上下文偏好那段去掉空判断（行类型本来就是非空的 `PersistentPreferences`，空判断是旧「可选注入」的遗物），日志一行 `log.error("thinkingContext pref read failed", {error})`，与流式偏好同款。
+- 偏好默认值：`chat.thinkingContext` 从 false 改 true（`persistent-preferences.repository.ts`）；读失败回退也改 true。没有任何测试或手机端代码钉着旧默认。开 = 全量保留历史 thinking 块（模块注释自称「标准方案，对齐 opencode / deepseek-harness」），代价是每轮多带历史 thinking 的 token。
+
+验证：类型检查零、构建成功、nm-style PASS、branch 32、tmp-rule 33、throw-audit 通过；分层 24/1、服务层边界 9/0、constructor-form 4/4、repo-as-parameter 10/1（基线）；`thinking-level-presets` 7/7（重写）、`anthropic-thinking-body` 5/5（重写，含适配器端到端）、`gemini-thinking-body` 4/4、`openai-thinking-body` 7/7；手机端 437 不变。
+
+留给用户知悉 / 决定：
+1. **GPT-6 astra、6.1-sol、6.2 起在本应用里用不了**：它们在 Chat Completions 上不支持函数工具，要支持得新增 Responses API 适配，不在这次范围。gpt-6-sol / luna / 6.1-terra 能用工具但不推理（档位设置对它们等于无效）。
+2. **新款 Claude 和 Gemini 3+ 的「off」关不掉思考**：off 只是不带配置、用模型默认档。此时 `ThinkingContextFilter` 会把历史 thinking 块全剥掉（规则 1，其注释依据的是「body.thinking 缺失时保留 thinking 块会 400」的旧规则）。在带工具的多轮循环里这样是否安全人家没有查到明确依据，值得单独核一次。
+3. OpenAI 的型号名按 Azure 文档的写法匹配（`gpt-5.6`、`gpt-6-sol|luna`、`gpt-6.1-terra`）；OpenAI 自家接口若用别名可能匹配不上，按原档位发、由服务商报错。
+4. OpenAI 协议还被大量第三方兼容端点共用（DeepSeek、GLM 等），给非推理模型发 `reasoning_effort` 的既有行为没动。
