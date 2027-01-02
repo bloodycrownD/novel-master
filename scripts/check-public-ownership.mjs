@@ -105,7 +105,7 @@ const EXCEPTIONS = [
   {
     face: "model/chat",
     domains: ["domain/component/format", "domain/component/common"],
-    symbols: ["StreamMetricsLine", "StreamMetricsLineInput", "StreamMetricsLineParts", "StreamFinalRate", "StreamTokenAnchor", "TokenRateSampler"],
+    symbols: ["StreamMetricsLine", "StreamMetricsLineInput", "StreamMetricsLineParts", "StreamTokenAnchor", "TokenRateSampler"],
     why: "无状态公式派生与出入参类型随流式渲染消费域 chat（§0.3 数据契约放宽、§3.2 format 行 mdl 段）；TokenRateSampler 是 SlidingTokenRate.createSampler 的实例接口类型（非公式派生），类型随 model/chat 公式段同居、值构造随 factory/format（§4-51）",
   },
   {

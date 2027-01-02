@@ -48,11 +48,6 @@ for (const t of runTables) {
   console.log(`-- ${t}: ${c.join(",")}`);
 }
 
-console.log("\n== kkv run_state 域 ==");
-for (const r of q(`SELECT * FROM kkv_entry WHERE module LIKE '%run%' OR module LIKE '%stream%' LIMIT 5`)) {
-  console.log(r.module, r.key, String(r.value).slice(0, 100));
-}
-
 console.log("\n== 单条最大消息 TOP10（不分 role） ==");
 for (const r of q(`SELECT session_id, seq, ${roleCol ?? "''"} role, LENGTH(COALESCE(content_json,'')) len
   FROM chat_message ORDER BY len DESC LIMIT 10`)) {
