@@ -32,7 +32,8 @@ export class TokenEstimatorStateManager extends BaseManager {
     private get modelRepository() { return this.container.get("modelRepository"); }
 
     /** 每个已观测模型的写回链尾：下一个 observe 排在它后面，进程内按模型串行。 */
-    private readonly writeChains = new Map<string, Promise<void>>();
+    // 进程内去重状态，不是事务状态：本行在事务范围名单里，事务中新建的实例必须看到同一份，所以挂在类上。
+    private static readonly writeChains = new Map<string, Promise<void>>();
 
     /** 解出该模型当前权重；无记录、坏 JSON、读失败都回 gpt 起点权重。 */
     async rates(savedModelId: string): Promise<TokenEstimateRates> {
@@ -50,7 +51,7 @@ export class TokenEstimatorStateManager extends BaseManager {
    */
     async observe(savedModel: Model, content: LlmRequestContent, inputTokens: number): Promise<void> {
         const savedModelId = savedModel.id;
-        const previous = this.writeChains.get(savedModelId) ?? Promise.resolve();
+        const previous = TokenEstimatorStateManager.writeChains.get(savedModelId) ?? Promise.resolve();
         const run = previous.then(async () => {
             try {
                 const fingerprint = `${savedModel.providerId}:${savedModel.vendorModelId}:${FINGERPRINT_SCHEMA_VERSION}`;
@@ -77,7 +78,7 @@ export class TokenEstimatorStateManager extends BaseManager {
                 log.error("token_estimator_observe_failed", { stage: "observe", savedModelId, error: e });
             }
         });
-        this.writeChains.set(savedModelId, run);
+        TokenEstimatorStateManager.writeChains.set(savedModelId, run);
         await run;
     }
 }

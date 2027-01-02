@@ -17,7 +17,8 @@ export class ModelFetchManager extends BaseManager {
     private get llmProtocolManager() { return this.container.get("llmProtocolManager"); }
 
     /** 每个服务商的在途拉取 Promise；请求结果落定后移除。 */
-    private readonly inFlight = new Map<string, Promise<InFlightRequest<FetchedModel[]>>>();
+    // 进程内去重状态，不是事务状态：本行在事务范围名单里，事务中新建的实例必须看到同一份，所以挂在类上。
+    private static readonly inFlight = new Map<string, Promise<InFlightRequest<FetchedModel[]>>>();
 
     /**
      * 同一个服务商正在拉取时又发起一次，返回的是同一个在途请求，不重复发网络请求；
@@ -25,7 +26,7 @@ export class ModelFetchManager extends BaseManager {
      * 拿到返回值时已经拿到真正的在途请求，终止权直接交给调用方。
      */
     fetchByProviderId(providerId: string): Promise<InFlightRequest<FetchedModel[]>> {
-        const existing = this.inFlight.get(providerId);
+        const existing = ModelFetchManager.inFlight.get(providerId);
         if (existing == null) {
             const requestPromise = this.providerManager.queryById(providerId).then(async (got): Promise<InFlightRequest<FetchedModel[]>> => {
                 if (got.ok) {
@@ -54,9 +55,9 @@ export class ModelFetchManager extends BaseManager {
                 }
                 return { result: Promise.resolve(new Failed(got.error)), abort: () => {} };
             });
-            this.inFlight.set(providerId, requestPromise);
+            ModelFetchManager.inFlight.set(providerId, requestPromise);
             void requestPromise.then((request) => request.result).finally(() => {
-                this.inFlight.delete(providerId);
+                ModelFetchManager.inFlight.delete(providerId);
             });
             return requestPromise;
         }

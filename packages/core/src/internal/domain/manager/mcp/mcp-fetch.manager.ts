@@ -22,7 +22,8 @@ export class McpFetchManager extends BaseManager {
     private get mcpProtocolRepository() { return this.container.get("mcpProtocolRepository"); }
 
     /** 每个服务器的在途拉取 Promise；请求结果落定（含落库）后移除。 */
-    private readonly inFlight = new Map<string, Promise<InFlightRequest<readonly McpToolDefinition[]>>>();
+    // 进程内去重状态，不是事务状态：本行在事务范围名单里，事务中新建的实例必须看到同一份，所以挂在类上。
+    private static readonly inFlight = new Map<string, Promise<InFlightRequest<readonly McpToolDefinition[]>>>();
 
     /**
      * 拉取指定服务器的工具清单并落库；同一服务器在途时返回同一个在途请求。
@@ -30,7 +31,7 @@ export class McpFetchManager extends BaseManager {
      */
     // nm-style: keep-public — McpService.refreshTools 经取值属性转调，是服务端口的唯一生产入口。
     fetchToolsByServerId(serverId: string): Promise<InFlightRequest<readonly McpToolDefinition[]>> {
-        const existing = this.inFlight.get(serverId);
+        const existing = McpFetchManager.inFlight.get(serverId);
         // nm-style: keep-branch — 在途命中直接交回同一请求，创建与落库主体保持平铺。
         if (existing != null) {
             return existing;
@@ -77,9 +78,9 @@ export class McpFetchManager extends BaseManager {
                 },
             };
         });
-        this.inFlight.set(serverId, requestPromise);
+        McpFetchManager.inFlight.set(serverId, requestPromise);
         void requestPromise.then((request) => request.result).finally(() => {
-            this.inFlight.delete(serverId);
+            McpFetchManager.inFlight.delete(serverId);
         });
         return requestPromise;
     }

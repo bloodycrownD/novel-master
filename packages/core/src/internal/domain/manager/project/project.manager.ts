@@ -39,7 +39,8 @@ export class ProjectManager extends BaseManager {
     private get vfsTreeManager() { return this.container.get("vfsTreeManager"); }
 
     /** 复制在途的项目 id：同一项目在途时再复制返回 PROJECT_BUSY_COPYING。 */
-    private readonly copyingIds = new Set<string>();
+    // 进程内去重状态，不是事务状态：本行在事务范围名单里，事务中新建的实例必须看到同一份，所以挂在类上。
+    private static readonly copyingIds = new Set<string>();
 
     /** §5.3 编排收口：建项目编排（校验 + 构造行 + 事务 + 错误收口），服务一行转调。 */
     async create(name: string): Promise<Result<Project, AppError>> {
@@ -106,10 +107,10 @@ export class ProjectManager extends BaseManager {
 
     /** §5.3 编排收口：项目复制编排（存在性校验 + 事务复制链 + 在途防重），服务一行转调。 */
     async copy(id: string): Promise<Result<Project, AppError>> {
-        if (this.copyingIds.has(id)) {
+        if (ProjectManager.copyingIds.has(id)) {
             return Result.err(new AppError("PROJECT_BUSY_COPYING", { id }));
         }
-        this.copyingIds.add(id);
+        ProjectManager.copyingIds.add(id);
         try {
             const found = await this.projectRepository.queryById(id, { deleted: false });
             if (!found.ok) {
@@ -157,7 +158,7 @@ export class ProjectManager extends BaseManager {
             }
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `project not found: ${id}`, kind: "project", id }));
         } finally {
-            this.copyingIds.delete(id);
+            ProjectManager.copyingIds.delete(id);
         }
     }
 
