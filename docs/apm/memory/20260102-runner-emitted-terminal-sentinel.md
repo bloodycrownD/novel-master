@@ -661,3 +661,27 @@ assistant:
 - 三个读口（预览、token 占用、会话用量）改成 `this.agentManager.queryDefinitionBySession(...)`，各补一个 `agentManager` 取值属性；`prompt-preview` 文件头的链路说明同步。
 - 教训：这次又用脚本切代码，方法体里内层的 `}` 被当成方法结尾，把 `queryMergedById` 劈成两半，靠类型检查发现后用编辑工具修回。以后搬方法一律用编辑工具，不写脚本。
 - 验证：核心包类型 0、构建成功、手机端类型 0；同一范围 725 条 625 过（与上一轮相同）；`turn-tool-manager` 测试 5/5（两条断言改从 `agentManager` 取）；branch 33 / tmp-rule 30。
+
+## 第 24 轮（2026-01-03）回调改迭代器；build 只交 LlmRequestContent
+
+- 提交：`5e2edb567`（工具解析拆出 `TurnToolManager`、管理器不再依赖服务层、依赖一律写成私有取值属性、子会话创建并入 `EVENT_SESSION_CREATE`）、`2a0c26f26`（描述按会话自查询、`TurnTool` 改为类、MCP 调用返回在途请求、取消走控制流）。
+- 回调改迭代器（负责人定方向：流式别挂回调，用迭代器；返回值可以是在途请求本身）：
+  - 协议端口拆成两个入口：`chat(req)` 交 `InFlightRequest<LlmChatResult>`；`streamChat(req)` 交 `LlmStreamRequest`（在途请求 + `next()`）。请求对象上的 `stream` 开关与 `onStream` 回调都删了；`CHAT:END` 删除，结果只从 `result` 等。
+  - `LlmStreamRequest` 是 `InFlightStream<T, E>`（定义在 `api/common/cancel/in-flight-request.ts`，泛型、不引用 model 层）；放 model 层会被「仓储不当参数传」守卫的规则二抓（纯逻辑层不许有返回 Promise 的函数成员）。
+  - 新增 `StreamQueue`（推、取、关）：请求落定那一刻关，等待里的 `next()` 立刻结束。收尾里的定型块先入队再关队列（`mapped.result.then(outcome => { queue.close(); return outcome; })`）。
+  - 按停落「已取消」不带值；半截结果由运行循环用流式行里攒的块加沿途记的用量拼。Anthropic 按停时输入侧用量以用量增量交出；Gemini 按停时工具调用带签名定型——这两条各有测试钉着（`stream-request.test.ts`）。
+  - 运行循环手写 `next()` 循环，没用 `for await`。
+  - 测试迁移派了子代理：15 个文件迁到新入口全绿；新增按停三态 9 条 + `StreamQueue` 4 条。它抓到的两个回退已修。`llm-result-extra.test.ts` 不在它的清单里，人家自己迁了流式助手。
+- build 只交 `LlmRequestContent`（负责人：`layout` / `renderContext` 是冗余，循环不该再拼一遍）：
+  - `PromptInputManager.build` 内部做完全部后处理（渲染、工具描述求值、按区域导出归一、按协议剥历史思考、孤儿工具结果归一），循环拿到直接发。
+  - `PromptInputBuilder`（纯逻辑层）退成「只备渲染上下文」的 `prepare`：不再收渲染函数和取工具的函数（守卫规则二）；`SessionPromptInput`、`PromptInputBuildParams` 删除。
+  - `render` 读口保留给预览（带步序号语义；预览不再需要工具实体）。`SessionPromptInputBundle` 与评估入参里的 `layout` / `ctx` 删除——压缩评估根本不读它们，旧注释是过时的。
+  - 工具描述的回合快照改由管理器记（`toolDescriptions` 按会话），请求设置每步现查。
+- 守卫顺手修平：`ToolRegistry` 构造函数清空、构造时登记内置工具；`tool.ts` 的异步 `description` 成员登记进 `repo-as-parameter` 守卫的账本（负责人拍板的设计，注明理由）。
+- 验证：核心包类型 0、构建成功、手机端类型 0；`nm-style check --changed` PASS；branch 33 / tmp-rule 30。受影响范围 927 + 417 条，与暂存后的 HEAD 对照：只在改完后失败的 0 条、修好 14 条。架构守卫剩 2 条红是基线（`abort-scope` 测试引已删模块、presentation 的 `attachment-chip` 导出快照）。
+- 方法教训：对照基线用 `git stash` 跑同一范围再 `stash pop`，不再建带目录联接的工作树。
+- 负责人随后指出：必传参数不该叫 `options`。`build` / `render` 改成位置参数 `(session, agentStepIndex, definition, tools)`，三个读口与测试同步；私有的 `prepare` 提为公开的 `render`（删掉单行转手的包装），`build` 从它起步。
+- 顺手清掉 `turn-tool-manager.test.ts` 里一个 HEAD 就有的 NUL 字节（读文件工具因此拒绝读它）。
+- 可见消息条数改成 SQL 计数（负责人：数行数不该拉整批消息回来再 `.length`）：mapper 里把 `queryByParams` 的 WHERE 抽成 `<sql id="queryByParamsWhere">` 片段，新增 `countByParams`（`SELECT COUNT(*)`），`gen:sql-mapper` 重新生成；端口、仓储、管理器、运行时服务各加一个 `countByParams`，运行循环改用它。新增 `test/chat/message-count-by-params.test.ts` 三条（hidden 三档与查询同口径、role / seq 范围、空 ids 与无匹配得 0）。
+- 工具登记表搬进仓储层（负责人：这玩意应该放 repo）：`ToolRegistry`（manager）→ `ToolRepository`（`internal/domain/repository/tool/impl/tool.repository.ts`，进程内），行名 `toolRegistry` → `toolRepository`；方法按仓储命名 `queryByName / queryByNames / insertTool / deleteByName`（`list()` 生产零引用，删）。行登记进 `CORE_STICKY_KEYS`：它自称全局唯一，原来不是常驻行，事务范围容器里会取到一张没有 MCP 工具的新表。
+- 对照基线的教训：涉 dist 血缘的测试（走夹具的），暂存对照时必须在 HEAD 上重新 `npm run build`，否则 dist 是工作区的、比较失真；用单文件做扫描面时目标必须存在， runner 遇到不存在的目标直接不跑、输出为空。
