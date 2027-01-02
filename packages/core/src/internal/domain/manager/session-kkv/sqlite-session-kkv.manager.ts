@@ -6,7 +6,7 @@
  * 目录门禁归位（repo → 管理器）：本类不是仓储（零 SQL，按端口契约转发），按「升成
  * 管理器」落 manager 树；端口类型随服务接口归位 api/model/session-kkv。仓储经内部行
  * `sessionKkvRepository` 仓储行现取（事务外形态 this.sessionKkvRepository）：
- * 仓储无状态，行为与「每次用到时 new SqliteSessionKkvRepository(CoreContainer.get("conn"))」一致；
+ * 仓储无状态，行为与「每次用到时 new SqliteSessionKkvRepository(this.conn)」一致；
  * 仓储条目只在 `get`
  * 处解包为 `string | null`，`delete` 按端口契约丢弃 bool 结果，其余方法原样转发。
  *

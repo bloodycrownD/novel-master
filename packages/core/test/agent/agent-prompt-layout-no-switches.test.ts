@@ -8,6 +8,7 @@ import { agentDefinitionSchema } from "../../src/api/model/agent/agent-definitio
 import { AgentPromptLayoutValidator } from "../../src/api/model/agent/agent-prompt-layout.validator.js";
 import { AgentPromptLayoutNormalize } from "../../src/api/model/agent/normalize-agent-prompt-layout.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
+import { Session } from "../../src/api/model/session/session.js";
 import type { PromptRenderContext } from "../../src/api/model/prompt/prompt-render-context.js";
 
 novelMasterTestFixture();
@@ -73,8 +74,12 @@ describe("提示词布局没有区域开关：有内容就拼", () => {
     });
 
     it("工具名单：不再因为布局摘 skill；要关就在 tools.deny 里写", async () => {
-        const agentManager = freshCore(getNovelMasterTestContext().conn).get("agentManager");
-        const names = async (def: AgentDefinition): Promise<ReadonlySet<string>> => await agentManager.getToolNames(def, { isChild: false }).then((r) => r.toolNames);
+        const names = async (def: AgentDefinition): Promise<ReadonlySet<string>> => {
+            const turnToolManager = freshCore(getNovelMasterTestContext().conn).get("turnToolManager");
+            const session = new Session("project-tool-names", null, null, "agent-tool-names");
+            const resolved = unwrap(await turnToolManager.queryTurnTools(session, def));
+            return new Set(resolved.map((tool) => tool.name));
+        };
         const open = await names(definition({ persist: [], dynamic: [] }));
         assert.equal(open.has("skill"), true);
 
@@ -84,8 +89,12 @@ describe("提示词布局没有区域开关：有内容就拼", () => {
     });
 
     it("工具名单：子运行不留 task，与定义模式无关（all 与缺省模式的定义也能被派生）", async () => {
-        const agentManager = freshCore(getNovelMasterTestContext().conn).get("agentManager");
-        const names = (def: AgentDefinition, isChild: boolean): Promise<ReadonlySet<string>> => agentManager.getToolNames(def, { isChild }).then((r) => r.toolNames);
+        const names = async (def: AgentDefinition, isChild: boolean): Promise<ReadonlySet<string>> => {
+            const turnToolManager = freshCore(getNovelMasterTestContext().conn).get("turnToolManager");
+            const session = new Session("project-tool-names", null, isChild ? "parent-session" : null, "agent-tool-names");
+            const resolved = unwrap(await turnToolManager.queryTurnTools(session, def));
+            return new Set(resolved.map((tool) => tool.name));
+        };
         const base = { persist: [], dynamic: [] };
         assert.equal((await names(definition(base), false)).has("task"), true);
         assert.equal((await names({ ...definition(base), mode: "all" }, true)).has("task"), false);

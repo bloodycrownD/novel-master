@@ -7,7 +7,7 @@
  * estimated 档整体估算）→ 权重随读数带出（两端流式指标条增量估算用）。
  *
  * 读口是在途请求：调用方不要这次读数时 `abort()`，正在跑的拼装在它的检查点停下，结果落「已取消」、
- * 不交读数，旧读数由调用方保留。读会话行、模型解析、占用计算没有检查点：按停落在它们里面的，
+ * 不交读数，旧读数由调用方保留。读会话行、定义与工具解析、模型解析、占用计算没有检查点：按停落在它们里面的，
  * 等那一步跑完再交还中断。
  *
  * @module domain/manager/tokenizer/prompt-usage.manager
@@ -24,6 +24,12 @@ import { CoreContainer } from "@/api/registry/core-container.js";
 export class PromptUsageManager {
     /** 提示词输入（内部行 promptInputManager）：占用读数经它的读口入口 build 取到拼好的输入。 */
     private get promptInput() { return CoreContainer.get("promptInputManager"); }
+
+    /** 回合工具解析（内部行 turnToolManager）：按会话解析定义与这一步的工具实体。 */
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+// nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get agentManager() { return CoreContainer.get("agentManager"); }
+    private get turnToolManager() { return CoreContainer.get("turnToolManager"); }
 
     /** 会话仓储（estimateSession 入口按 sessionId 读一次会话行）。 */
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
@@ -54,8 +60,16 @@ export class PromptUsageManager {
             if (found.value == null) {
                 return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
             }
+            const definition = await this.agentManager.queryDefinitionBySession(found.value);
+            if (!definition.ok) {
+                return Result.err(definition.error);
+            }
+            const turnTools = await this.turnToolManager.queryTurnTools(found.value, definition.value);
+            if (!turnTools.ok) {
+                return Result.err(turnTools.error);
+            }
             // 拼装是这份读数里唯一有检查点的活：握住它，按停时按下它的 abort()，等它落定后本侧已停就不交它的结果。
-            const building = this.promptInput.build(found.value);
+            const building = this.promptInput.build(found.value, undefined, { definition: definition.value, tools: turnTools.value });
             if (stopped) {
                 building.abort();
             } else {

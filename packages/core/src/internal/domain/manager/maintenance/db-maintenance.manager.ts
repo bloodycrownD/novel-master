@@ -26,6 +26,12 @@ export class DbMaintenance implements DbMaintenanceService {
     private get dbMaintenanceRepository() { return CoreContainer.get("dbMaintenanceRepository"); }
     /** 会话 KKV 仓储行：孤儿缓存清理经它取。 */
     private get sessionKkvRepository() { return CoreContainer.get("sessionKkvRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get purgeDeletedSoft() { return CoreContainer.get("purgeDeletedSoft"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get blobGcTask() { return CoreContainer.get("blobGcTask"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get versionCleanup() { return CoreContainer.get("versionCleanup"); }
 
     /** 只读 PRAGMA，随时可调（统计采样与取值逻辑在 SqliteDbMaintenanceRepository.readStorageStats）。 */
     async getStorageStats(): Promise<Result<StorageStats, AppError>> {
@@ -92,7 +98,7 @@ export class DbMaintenance implements DbMaintenanceService {
     async runDatabaseMaintenance(): Promise<Result<DatabaseMaintenanceResult, AppError>> {
         // 2. 清理已软删数据：软删标记过的项目与会话真删（PurgeDeletedSoft.runAll，
         //    返回删掉的项目数——本链不消费返回值，失败项保留软删标记下次再清）。
-        const purgedDeleted = await CoreContainer.get("purgeDeletedSoft").runAll();
+        const purgedDeleted = await this.purgeDeletedSoft.runAll();
         if (!purgedDeleted.ok) {
             return Result.err(purgedDeleted.error);
         }
@@ -117,11 +123,11 @@ export class DbMaintenance implements DbMaintenanceService {
         // 5. 两个维护任务逐个 await（行 blobGc / versionCleanup）：跑完再往
         //    下走，删出来的页才赶得上同一次 VACUUM 归还文件系统。batchBudget
         //    与调度器默认预算同值（只影响分批大小，不影响完成边界）。
-        const blobGc = await CoreContainer.get("blobGcTask").run();
+        const blobGc = await this.blobGcTask.run();
         if (!blobGc.ok) {
             return Result.err(blobGc.error);
         }
-        const versionCleanup = await CoreContainer.get("versionCleanup").run({ batchBudget: 100 });
+        const versionCleanup = await this.versionCleanup.run({ batchBudget: 100 });
         if (!versionCleanup.ok) {
             return Result.err(versionCleanup.error);
         }

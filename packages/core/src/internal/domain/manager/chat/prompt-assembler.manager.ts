@@ -50,6 +50,10 @@ export interface PrepareUserMessagesForPromptRuntime extends AttachmentHydratorR
  * （错误通道迁移四期门：throw x.error 清零）——prepare 不再原样上抛。
  */
 export class PromptAssembler {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get dynamicMacrosExpansion() { return CoreContainer.get("dynamicMacrosExpansion"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get attachmentHydrator() { return CoreContainer.get("attachmentHydrator"); }
 
     /** `referencedSkills` 由本方法填：本轮消息里引用到的技能名，供 skill 工具判断「全文已注入」。 */
     async prepare(messages: readonly NovelMasterChatMessage[], runtime: PrepareUserMessagesForPromptRuntime, referencedSkills: Set<string>): Promise<Result<NovelMasterChatMessage[], AppError>> {
@@ -70,7 +74,7 @@ export class PromptAssembler {
         const extraInfoRaw = runtime.extraInfo;
         const hasExtraInfo = typeof extraInfoRaw === "string" && extraInfoRaw.trim().length > 0;
         const macroContext = {now: runtime.now, workplaceRootPath: runtime.workplaceRootPath, filetree: runtime.filetree};
-        const extraInfoResolved = hasExtraInfo ? await CoreContainer.get("dynamicMacrosExpansion").expand(extraInfoRaw, macroContext) : undefined;
+        const extraInfoResolved = hasExtraInfo ? await this.dynamicMacrosExpansion.expand(extraInfoRaw, macroContext) : undefined;
         if (extraInfoResolved !== undefined && !extraInfoResolved.ok) {
             return Result.err(extraInfoResolved.error);
         }
@@ -84,7 +88,7 @@ export class PromptAssembler {
                 break;
             }
         }
-        const hydrator = CoreContainer.get("attachmentHydrator");
+        const hydrator = this.attachmentHydrator;
         const round: AttachmentHydratorRound = {runtime: resolvedRuntime, seen, budget: attachBudget, referencedSkills, skillSnapshot: null};
 
         const out: NovelMasterChatMessage[] = [];

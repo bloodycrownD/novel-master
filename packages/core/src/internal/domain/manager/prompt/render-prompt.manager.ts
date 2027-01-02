@@ -429,6 +429,8 @@ const pushTurnGroup = (groups: TurnGroup[], kind: TurnGroup["kind"], messageId?:
  * 无内存状态，与原单例语义一致。
  */
 export class PromptBuilder {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get dynamicMacrosExpansion() { return CoreContainer.get("dynamicMacrosExpansion"); }
   /**
    * 计算 `llmInput` 输出 messages 的三区边界（纯计算）。
    *
@@ -479,7 +481,7 @@ export class PromptBuilder {
 
     if (agentStepIndex === 0) {
       for (const block of layout.dynamic) {
-        const expanded = await CoreContainer.get("dynamicMacrosExpansion").expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
+        const expanded = await this.dynamicMacrosExpansion.expand(block.content, { now: ctx.now, workplaceRootPath: ctx.workplaceRootPath, filetree: ctx.filetree });
         if (!expanded.ok) {
           return Result.err(expanded.error);
         }

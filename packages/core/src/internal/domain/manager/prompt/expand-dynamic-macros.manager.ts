@@ -35,6 +35,8 @@ type DynamicMacroError = AppError<"PROMPT_INVALID_MACRO">;
  * （ctx 是每次调用的数据上下文参数），与原单例语义一致。
  */
 export class DynamicMacrosExpansion {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get workplaceManager() { return CoreContainer.get("workplaceManager"); }
     /**
    * 展开 dynamic 文本中的白名单宏；每轮 assembly 实时计算。
    *
@@ -47,7 +49,7 @@ export class DynamicMacrosExpansion {
             if (ctx.filetree != null) {
                 filetree = ctx.filetree;
             } else if (ctx.workplaceRootPath != null) {
-                const rendered = await CoreContainer.get("workplaceManager").renderFileTree(ctx.workplaceRootPath);
+                const rendered = await this.workplaceManager.renderFileTree(ctx.workplaceRootPath);
                 if (!rendered.ok) {
                     // 本层契约：不把 infra 的 AppError 漏出（见 @returns），统一收口为 PROMPT_INVALID_MACRO。
                     return Result.err(new AppError("PROMPT_INVALID_MACRO", { detail: `$filetree render failed: ${rendered.error.message}`, cause: rendered.error }));

@@ -10,7 +10,6 @@ import { Encoding } from "@/api/common/util/encoding.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
-import { ZipBuild } from "@/api/common/zip/zip-build.js";
 import { ZipParse } from "@/api/common/zip/zip-parse.js";
 import { ZIP_MAX_ENTRY_PATH_LEN } from "@/api/common/zip/zip-limits.js";
 import { CHARACTER_CARD_MAX_FILE_COUNT, CHARACTER_CARD_MAX_INPUT_BYTES, CHARACTER_CARD_MAX_SINGLE_FILE_BYTES, CHARACTER_CARD_MAX_TOTAL_CONTENT_BYTES } from "@/api/model/vfs/character-card-limits.js";
@@ -196,33 +195,7 @@ export class DefaultVfsIoService implements VfsIoService {
     }
 
     async exportZip(p: { baseDirectory: string; paths: readonly string[] }): Promise<Result<Uint8Array, AppError>> {
-        return this.transfer("export", p.baseDirectory, () => this.exportZipInner(p));
-    }
-
-    private async exportZipInner(p: { baseDirectory: string; paths: readonly string[] }): Promise<Result<Uint8Array, AppError>> {
-        const exported = await this.vfsExportManager.export(p.paths);
-        if (!exported.ok) {
-            return Result.err(exported.error);
-        }
-        const files = new Map<string, string>();
-        for (const file of exported.value.files) {
-            const relative = Path.relative(p.baseDirectory, file.path);
-            if (!relative.ok) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: file.path, detail: relative.error.message }));
-            }
-            if (relative.value.length === 0) {
-                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: file.path, detail: `export base path is a file, not a directory: ${file.path}` }));
-            }
-            files.set(relative.value, file.content);
-        }
-        const directoryEntryNames = new Set<string>();
-        for (const directoryPath of exported.value.directoryPaths) {
-            const relative = Path.relative(p.baseDirectory, directoryPath);
-            if (relative.ok && relative.value.length > 0) {
-                directoryEntryNames.add(`${relative.value}/`);
-            }
-        }
-        return Result.ok(ZipBuild.build(files, [...directoryEntryNames]));
+        return this.transfer("export", p.baseDirectory, () => this.vfsExportManager.exportZip(p));
     }
 
     exportFiles(p: { paths: readonly string[] }): Promise<Result<VfsExportedFiles, AppError>> {

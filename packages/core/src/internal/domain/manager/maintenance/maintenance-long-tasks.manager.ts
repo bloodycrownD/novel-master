@@ -71,6 +71,12 @@ export class MaintenanceLongTasks {
 
     /** Agent 运行守卫读口：内部行 agentActivityTracker（常驻行，与 agent activity 服务同一实例）。 */
     private get tracker() { return CoreContainer.get("agentActivityTracker"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get databaseBackupExport() { return CoreContainer.get("databaseBackupExport"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get importDatabaseBackup() { return CoreContainer.get("importDatabaseBackup"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get dbMaintenance() { return CoreContainer.get("dbMaintenance"); }
 
     /** 取消在途的备份导出 / 导入（kind `backup`）：对未登记 runId 静默 no-op。 */
     cancelBackup(runId: string): void {
@@ -89,7 +95,7 @@ export class MaintenanceLongTasks {
         if (busy != null) {
             return new Failed(busy);
         }
-        return this.inTaskScope("backup", opts, (checkpoint) => CoreContainer.get("databaseBackupExport").toPath(destPath, deps, checkpoint));
+        return this.inTaskScope("backup", opts, (checkpoint) => this.databaseBackupExport.toPath(destPath, deps, checkpoint));
     }
 
     /** 备份导入整段事务（R10）：Agent 运行中拒绝；取消只落在入口检查点，替换段不可中断。 */
@@ -99,7 +105,7 @@ export class MaintenanceLongTasks {
             return new Failed(busy);
         }
         const {srcPath, deps, validate, runId, cancel} = params;
-        return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => CoreContainer.get("importDatabaseBackup").importToPath({srcPath, deps, validate, checkpoint}));
+        return this.inTaskScope("backup", {runId, cancel}, (checkpoint) => this.importDatabaseBackup.importToPath({srcPath, deps, validate, checkpoint}));
     }
 
     /** 数据清理链（GC → checkpoint → VACUUM）：Agent 运行中拒绝；VACUUM 同步段不可中断，取消只落在入口检查点。 */
@@ -109,7 +115,7 @@ export class MaintenanceLongTasks {
             return new Failed(busy);
         }
         return this.inTaskScope("dbmaint", opts, async () => {
-            const maintained = await CoreContainer.get("dbMaintenance").runDatabaseMaintenance();
+            const maintained = await this.dbMaintenance.runDatabaseMaintenance();
             return maintained.ok ? new Completed(maintained.value) : new Failed(maintained.error);
         });
     }

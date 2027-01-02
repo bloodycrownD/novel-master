@@ -89,6 +89,10 @@ const writeFileCache = async (deps: LoadOrFillFileCacheDeps, key: string, payloa
 };
 
 export const FileCache = {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    get fileCacheRepository() { return CoreContainer.get("fileCacheRepository"); },
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    get vfsVersionManager() { return CoreContainer.get("vfsVersionManager"); },
     /**
    * filename 不读盘；缺失用 `(missing)` 占位。
    *
@@ -106,7 +110,7 @@ export const FileCache = {
     async loadOrFill(deps: LoadOrFillFileCacheDeps): Promise<FileCachePayload> {
         // 对象装配拍板②：file_cache 域的读写都经它的仓储行（fileCacheRepository），deps 里的
         // 服务参数不携带；sessionId / vfs / path / status 仍是数据参数。
-        const fileCache = CoreContainer.get("fileCacheRepository");
+        const fileCache = this.fileCacheRepository;
         const key = FileCacheCodec.fileCacheKey(deps.status, deps.path);
         const rawResult = await fileCache.get(deps.sessionId, key);
         if (rawResult.ok && rawResult.value != null) {
@@ -144,7 +148,7 @@ export const FileCache = {
         // 轻量 meta 探测提到 status 判断之外：filename 档也需要它拿真实 mtimeMs
         // （否则组装时渲染出 1970 假时间戳）。探测失败 / null 一律保守放行原路径。
         let probe: FileMetaProbe = { placeholder: null, mtimeMs: undefined };
-        const stat = await CoreContainer.get("vfsVersionManager").stat(deps.path);
+        const stat = await this.vfsVersionManager.stat(deps.path);
         if (stat.ok && stat.value.size != null) {
             const size = stat.value.size;
             const mtimeMs = stat.value.current.mtimeMs;

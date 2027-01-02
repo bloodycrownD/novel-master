@@ -38,6 +38,8 @@ export type ExportDatabaseBackupDeps = {
  * 每次调用的数据参数，保留。无内存状态，与原单例语义一致。
  */
 export class DatabaseBackupExport {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get backupTableRepository() { return CoreContainer.get("backupTableRepository"); }
     /**
      * 将数据库导出到指定路径（checkpoint → 拷贝 → 清除服务商三表），无文件对话框。
      * 调用方负责 Agent 守卫、目标路径管理与 busy 互斥。
@@ -53,7 +55,7 @@ export class DatabaseBackupExport {
      * 独立 IO 注入点），测试以注入 deps 走整链。
      */
     async toPath(destPath: string, deps: ExportDatabaseBackupDeps, checkpoint?: () => Interrupt | null): Promise<Outcome<void>> {
-        // 活动连接由平台 deps 注入（拍板⑨「管理器不碰连接」：CoreContainer.get("conn")
+        // 活动连接由平台 deps 注入（拍板⑨「管理器不碰连接」：this.conn
         // 不许出现在管理器里；import 链 getLiveConnection 同款注入口径）。
         const conn = await deps.getConnection();
         const checkpointed = await deps.checkpointDatabase(conn);
@@ -67,7 +69,7 @@ export class DatabaseBackupExport {
             return hit;
         }
         await deps.copyFile(dbPath, destPath);
-        const scrubbed = await CoreContainer.get("backupTableRepository").scrubAttached(conn, destPath, EXPORT_ATTACH_ALIAS);
+        const scrubbed = await this.backupTableRepository.scrubAttached(conn, destPath, EXPORT_ATTACH_ALIAS);
         if (!scrubbed.ok) {
             return new Failed(scrubbed.error);
         }

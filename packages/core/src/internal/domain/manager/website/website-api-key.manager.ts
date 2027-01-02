@@ -70,10 +70,7 @@ export class WebsiteApiKeyManager extends BaseManager {
             if (!deleted.ok) {
                 return Result.err(deleted.error);
             }
-            const config: WebsiteConfig = {
-                ...(found.value.config.apiKeyHeader != null ? { apiKeyHeader: found.value.config.apiKeyHeader } : {}),
-                ...(found.value.config.oauth != null ? { oauth: found.value.config.oauth } : {}),
-            };
+            const config: WebsiteConfig = { apiKeyHeader: found.value.config.apiKeyHeader, oauth: found.value.config.oauth };
             const updated = await self.websiteRepository.updateByParams({ id: siteId, config });
             return updated.ok ? Result.ok(undefined) : Result.err(updated.error);
         });

@@ -73,6 +73,8 @@ export class ManualCompactionManager {
 
     /** `getHideStartDepth` 经 compactionConditionEvaluator 行进核心（R21）。 */
     private get conditions(): ManualCompactionDepthReader { return CoreContainer.get("compactionConditionEvaluator"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get compactionOps() { return CoreContainer.get("compactionOps"); }
 
     /** 取消在途的手动压缩（kind `compaction`）：对未登记 sessionId 静默 no-op。 */
     cancelManualCompaction(sessionId: string): void {
@@ -141,7 +143,7 @@ export class ManualCompactionManager {
             }
             // 按停读函数穿透到压缩本体：desktop 现值——runCompaction 内部的入口与
             // 大读之后的 hide 前检查点读本侧的停止状态（desktop compaction.ts:93）。
-            const ops = CoreContainer.get("compactionOps");
+            const ops = this.compactionOps;
             const result = await ops.run({sessionId, hideStartDepth: hiddenDepth.value, trigger: "manual", isStopped: () => stopped});
             // 按停读真时本体返回 cancelled 形态（`ok:false` 分不出取消与真失败）。
             assert(result.cancelled !== true || stopped, "压缩本体报 cancelled 时本侧已按停");

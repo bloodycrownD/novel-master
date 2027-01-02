@@ -6,7 +6,7 @@
  * 再按指纹经正文仓储批量取正文；选中的是文件时直接按条目头上的指纹批量取正文。
  * 不存在的选中路径返回 VFS_NOT_FOUND，
  * 不静默跳过；同一条目被多次选中只出一次。本次导出范围内读不出正文的文件路径全部收集到
- * 错误的 `lostPaths` 里统一返回（整体失败、不产出缺文件的压缩包）。打 zip 与相对路径换算在服务层做。
+ * 错误的 `lostPaths` 里统一返回（整体失败、不产出缺文件的压缩包）。导出成 zip（相对路径换算与打包）也在这里做。
  *
  * @module domain/manager/vfs/vfs-export
  */
@@ -14,6 +14,7 @@
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import { Path } from "@/api/common/util/path.js";
+import { ZipBuild } from "@/api/common/zip/zip-build.js";
 import type { VfsExportedFiles } from "@/api/model/vfs/vfs-io.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 
@@ -146,5 +147,32 @@ export class VfsExportManager extends BaseManager {
             return Result.err(new AppError("VFS_CONTENT_BLOB_MISSING", { detail: `有 ${lostPaths.size} 个文件的内容无法读取，导出已取消`, lostPaths: [...lostPaths] }));
         }
         return Result.ok({ files, directoryPaths });
+    }
+
+    /** 把选中的路径打包成 zip：条目名是相对 baseDirectory 的路径，目录条目以 `/` 结尾；baseDirectory 本身是文件时报 VFS_ZIP_INVALID_PATH。 */
+    async exportZip(p: { baseDirectory: string; paths: readonly string[] }): Promise<Result<Uint8Array, AppError>> {
+        const exported = await this.export(p.paths);
+        if (!exported.ok) {
+            return Result.err(exported.error);
+        }
+        const files = new Map<string, string>();
+        for (const file of exported.value.files) {
+            const relative = Path.relative(p.baseDirectory, file.path);
+            if (!relative.ok) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: file.path, detail: relative.error.message }));
+            }
+            if (relative.value.length === 0) {
+                return Result.err(new AppError("VFS_ZIP_INVALID_PATH", { path: file.path, detail: `export base path is a file, not a directory: ${file.path}` }));
+            }
+            files.set(relative.value, file.content);
+        }
+        const directoryEntryNames = new Set<string>();
+        for (const directoryPath of exported.value.directoryPaths) {
+            const relative = Path.relative(p.baseDirectory, directoryPath);
+            if (relative.ok && relative.value.length > 0) {
+                directoryEntryNames.add(`${relative.value}/`);
+            }
+        }
+        return Result.ok(ZipBuild.build(files, [...directoryEntryNames]));
     }
 }

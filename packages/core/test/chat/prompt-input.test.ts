@@ -5,8 +5,7 @@ import { getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix 
 import { freshCore } from "../helpers/fresh-core.js";
 import { unwrap } from "../helpers/result-unwrap.js";
 import { userMessage } from "../helpers/user-message.js";
-import { SKILL_TOOL_NAME } from "../../src/internal/domain/model/tool/tool.js";
-import { MCP_GROUP_TOOL_NAME } from "../../src/internal/domain/model/tool/tool.js";
+import { MCP_GROUP_TOOL_NAME, SKILL_TOOL_NAME, type TurnTool } from "../../src/internal/domain/model/tool/tool.js";
 import type { PromptInputManager } from "../../src/internal/domain/manager/chat/prompt-input.manager.js";
 import type { Session } from "../../src/api/model/session/session.js";
 import type { AgentDefinition } from "../../src/api/model/agent/agent-definition.js";
@@ -21,11 +20,12 @@ interface Scope {
     readonly session: Session;
     readonly manager: PromptInputManager;
     readonly definition: AgentDefinition;
+    readonly turnTools: readonly TurnTool[];
     /** agent 的工具名单（含 MCP、已摘掉没有站点的 website）。 */
     readonly toolNames: ReadonlySet<string>;
 }
 
-/** 建一个项目 + 会话，按会话解析 agent 定义与工具名单。 */
+/** 建一个项目 + 会话，按会话解析 agent 定义与工具实体。 */
 async function newScope(): Promise<Scope> {
     const ctx = getNovelMasterTestContext();
     const project = unwrap(await ctx.projects.create(`p-${testIsolationSuffix()}`));
@@ -34,21 +34,22 @@ async function newScope(): Promise<Scope> {
     const manager = core.get("promptInputManager");
     const agentManager = core.get("agentManager");
     const definition = unwrap(await agentManager.queryMergedById(project.id, session.agentId!));
-    const { toolNames } = await agentManager.getToolNames(definition, { isChild: false });
-    return { projectId: project.id, sessionId: session.id, session, manager, definition, toolNames };
+    const resolved = unwrap(await core.get("turnToolManager").queryTurnTools(session, definition));
+    const toolNames = new Set(resolved.map((tool) => tool.name));
+    return { projectId: project.id, sessionId: session.id, session, manager, definition, turnTools: resolved, toolNames };
 }
 
-/** 运行器每步的那次调用：只给步序号；不给步序号就是读口。 */
+/** 一步拼装：给步序号是运行侧；不给（undefined）就是读口。 */
 function buildStep(scope: Scope, agentStepIndex?: number) {
-    return completedValue(scope.manager.build(scope.sessionId, agentStepIndex));
+    return completedValue(scope.manager.build(scope.session, agentStepIndex, { definition: scope.definition, tools: scope.turnTools }));
 }
 
-describe("PromptInputManager.build（读口：只给会话 id）", () => {
-    it("按会话解析 agent：渲染上下文里是水合后的可见消息，输入带按「会话 → agent → 工具」解析出的工具定义", TIMEOUT, async () => {
+describe("PromptInputManager.build（读口：不传步序号）", () => {
+    it("渲染上下文里是水合后的可见消息，输入带按「会话 → agent → 工具」解析出的工具定义", TIMEOUT, async () => {
         const scope = await newScope();
         unwrap(await freshCore(getNovelMasterTestContext().conn).get("messageManager").append(scope.sessionId, userMessage("hello engine")));
 
-        const bundle = unwrap(await completedValue(scope.manager.build(scope.sessionId)));
+        const bundle = unwrap(await buildStep(scope));
 
         assert.deepEqual(bundle.layout, scope.definition.prompts);
         assert.equal(bundle.renderContext.messages.length, 1);
@@ -68,32 +69,32 @@ describe("PromptInputManager.build（读口：只给会话 id）", () => {
 
     it("agent 的工具名单里有 skill 才带 skill 工具定义", TIMEOUT, async () => {
         const scope = await newScope();
-        const bundle = unwrap(await completedValue(scope.manager.build(scope.sessionId)));
+        const bundle = unwrap(await buildStep(scope));
 
         assert.equal((bundle.input.tools ?? []).some((tool) => tool.name === SKILL_TOOL_NAME), scope.toolNames.has(SKILL_TOOL_NAME));
     });
 
     it("提示词里没有技能索引段", TIMEOUT, async () => {
         const scope = await newScope();
-        const bundle = unwrap(await completedValue(scope.manager.build(scope.sessionId)));
+        const bundle = unwrap(await buildStep(scope));
         const text = bundle.input.messages.flatMap((message) => message.content).map((block) => (block.type === "text" ? block.text : "")).join("");
 
         assert.equal(bundle.input.messages.some((message) => message.id === "prompt:skills"), false);
         assert.equal(text.includes("<system-load name=\"skills\">"), false);
     });
 
-    it("会话不存在或是没配 agent：错误 CHAT_NOT_FOUND", TIMEOUT, async () => {
+    it("读口链：按会话解析定义、解析工具，再不传步序号拼装", TIMEOUT, async () => {
         const scope = await newScope();
+        assert.equal(scope.turnTools.length > 0, true);
 
-        const missing = await completedValue(scope.manager.build(`missing-${testIsolationSuffix()}`));
+        const bundle = unwrap(await buildStep(scope));
 
-        assert.equal(missing.ok, false);
-        assert.equal(missing.error.key, "CHAT_NOT_FOUND");
+        assert.deepEqual(bundle.tools, scope.turnTools);
     });
 });
 
-describe("PromptInputManager.build（运行侧：每步只给步序号）", () => {
-    it("运行侧与读口走同一条路：可见消息自己读，工具定义按会话解析、与读口一致", TIMEOUT, async () => {
+describe("PromptInputManager.build（运行侧：每步给步序号）", () => {
+    it("运行侧与读口走同一条路：可见消息自己读，输入里的工具定义一致", TIMEOUT, async () => {
         const scope = await newScope();
         unwrap(await freshCore(getNovelMasterTestContext().conn).get("messageManager").append(scope.sessionId, userMessage("hi run")));
 
@@ -105,11 +106,13 @@ describe("PromptInputManager.build（运行侧：每步只给步序号）", () =
         assert.deepEqual(built.input.messages.map((message) => message.id), built.renderContext.messages.map((message) => message.id));
     });
 
-    it("同一回合后续步复用第 0 步的时间与工具实体；下一次运行的第 0 步换新", TIMEOUT, async () => {
+    it("同一回合后续步复用第 0 步的时间；下一次运行的第 0 步重解析工具并换新时间", TIMEOUT, async () => {
         const scope = await newScope();
         const first = unwrap(await buildStep(scope, 0));
         const second = unwrap(await buildStep(scope, 1));
-        const nextRun = unwrap(await buildStep(scope, 0));
+        const turnToolManager = freshCore(getNovelMasterTestContext().conn).get("turnToolManager");
+        const reResolved = unwrap(await turnToolManager.queryTurnTools(scope.session, scope.definition));
+        const nextRun = unwrap(await completedValue(scope.manager.build(scope.session, 0, { definition: scope.definition, tools: reResolved })));
 
         assert.equal(second.renderContext.now, first.renderContext.now);
         assert.equal(second.tools, first.tools);
@@ -140,7 +143,7 @@ describe("PromptInputManager.build（运行侧：每步只给步序号）", () =
 
     it("交出在途请求：发起后立刻 abort()，结果落「已取消」且不被改写", TIMEOUT, async () => {
         const scope = await newScope();
-        const request = scope.manager.build(scope.sessionId, 0);
+        const request = scope.manager.build(scope.session, 0, { definition: scope.definition, tools: scope.turnTools });
         request.abort();
 
         const outcome = await request.result;
@@ -150,7 +153,7 @@ describe("PromptInputManager.build（运行侧：每步只给步序号）", () =
 
     it("拼装完成后再 abort() 没有效果", TIMEOUT, async () => {
         const scope = await newScope();
-        const request = scope.manager.build(scope.sessionId);
+        const request = scope.manager.build(scope.session, undefined, { definition: scope.definition, tools: scope.turnTools });
         const outcome = await request.result;
         request.abort();
 

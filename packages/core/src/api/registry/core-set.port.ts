@@ -128,6 +128,7 @@ import type { McpProtocolRepository } from "@/internal/domain/repository/mcp/imp
 import type { McpClient } from "@/internal/infra/mcp/impl/mcp-client.js";
 import type { McpService } from "@/api/service/mcp/port/mcp.port.js";
 import type { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import type { TurnToolManager } from "@/internal/domain/manager/tool/core/turn-tool.manager.js";
 import type { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import type { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import type { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
@@ -139,7 +140,6 @@ import type { FsTool } from "@/internal/domain/manager/tool/vfs/fs-tool.manager.
 import type { GlobTool } from "@/internal/domain/manager/tool/vfs/glob-tool.manager.js";
 import type { GrepTool } from "@/internal/domain/manager/tool/vfs/grep-tool.manager.js";
 import type { SubagentTool } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
-import type { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagent-session.manager.js";
 import type { SkillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
 import type { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import type { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
@@ -411,6 +411,8 @@ export interface CoreContainerRows {
     // 各类构造函数清空，依赖在类内经取值属性取，调用时数据由调用方逐方法上传 ——
     /** 工具登记表管理器（tool-registry.manager 的 ToolRegistry；全局唯一那张表——名字 → 工具实体——住它的取值属性，注册 / 注销 / 按名查 / 列出是对表的方法）。 */
     readonly toolRegistry: ToolRegistry;
+    /** 回合工具管理器（turn-tool.manager 的 TurnToolManager；给会话与定义查出这一步能用的工具实体）。 */
+    readonly turnToolManager: TurnToolManager;
     /** 并行工具执行器（tool-runner.manager 的 ToolRunner；按名字在本轮工具实体数组里取实体执行）。 */
     readonly toolRunner: ToolRunner;
     /** MCP 工具适配器（tool/mcp/mcp-tool-adapter.manager 的 McpToolAdapter）：启用的 MCP 条目 → 工具实体并登记。 */
@@ -429,7 +431,6 @@ export interface CoreContainerRows {
     readonly curlTool: CurlTool;
     readonly websiteTool: WebsiteTool;
     /** 子会话创建（task 工具派生子代理时建行并发事件）。 */
-    readonly subagentSession: SubagentSession;
     /** fs 命令管理器（tool/fs-command/fs-command.manager 的 FsCommandManager；fs 工具命令执行与突变分类）。 */
     readonly fsCommandManager: FsCommandManager;
     /** 用户消息附件 hydrate 管理器（chat/attachment-hydrator.manager；一轮 prepare 独占的 runtime / seen / workplaceSeen / budget / skillSnapshot 收进 hydrateMessage 的 round 参数）。 */

@@ -76,6 +76,7 @@ import { WebsiteRequestManager } from "@/internal/domain/manager/website/website
 import { DuckduckgoManager } from "@/internal/domain/manager/website/duckduckgo.manager.js";
 import { DefaultWebsiteService } from "@/api/service/website/impl/website.service.js";
 import { ToolRegistry } from "@/internal/domain/manager/tool/core/tool-registry.manager.js";
+import { TurnToolManager } from "@/internal/domain/manager/tool/core/turn-tool.manager.js";
 import { McpToolAdapter } from "@/internal/domain/manager/tool/mcp/mcp-tool-adapter.manager.js";
 import { OverflowSink } from "@/internal/domain/manager/tool/core/overflow-sink.manager.js";
 import { ToolRunner } from "@/internal/domain/manager/tool/core/tool-runner.manager.js";
@@ -87,7 +88,6 @@ import { FsTool } from "@/internal/domain/manager/tool/vfs/fs-tool.manager.js";
 import { GlobTool } from "@/internal/domain/manager/tool/vfs/glob-tool.manager.js";
 import { GrepTool } from "@/internal/domain/manager/tool/vfs/grep-tool.manager.js";
 import { SubagentTool } from "@/internal/domain/manager/tool/subagent/subagent-tool.manager.js";
-import { SubagentSession } from "@/internal/domain/manager/tool/subagent/subagent-session.manager.js";
 import { SkillTool } from "@/internal/domain/manager/tool/skill/skill-tool.manager.js";
 import { CurlTool } from "@/internal/domain/manager/tool/curl/curl-tool.manager.js";
 import { WebsiteTool } from "@/internal/domain/manager/tool/website/website-tool.manager.js";
@@ -557,7 +557,8 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     // 函数清空：依赖改各类内取值属性；调用那一刻才知道的值（会话对象、工具注册表、事务
     // 通道、允许路径清单等）由调用方逐方法上传（见各类头注释与 restore-path 等行注）。
     // 内置工具不会被注销，也不会被每回合补注册：注册表自己在第一次读表时把下面十个工具行登记进来。
-    toolRegistry: () => new ToolRegistry(),
+    toolRegistry: () => new ToolRegistry(ToolRegistry.builtins()),
+    turnToolManager: () => new TurnToolManager(),
     toolRunner: () => new ToolRunner(),
     // 内置工具清单管理器与 MCP 工具适配器：前者把下面五个工具实体行加 `mcp` 占位登记进表，后者把启用的 MCP 条目变成工具登记进表。
     mcpToolAdapter: () => new McpToolAdapter(),
@@ -573,7 +574,6 @@ export const coreRows: { readonly [K in keyof CoreRows | keyof CoreContainerRows
     skillTool: () => new SkillTool(),
     curlTool: () => new CurlTool(),
     websiteTool: () => new WebsiteTool(),
-    subagentSession: () => new SubagentSession(),
     fsCommandManager: () => new FsCommandManager(),
     attachmentHydrator: () => new AttachmentHydrator(),
     compactionOps: () => new CompactionOps(),

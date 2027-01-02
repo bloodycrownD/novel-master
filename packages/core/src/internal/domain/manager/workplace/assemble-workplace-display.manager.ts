@@ -107,6 +107,8 @@ export interface AssembleWorkplaceDisplayOptions {
 
 /** 常驻工作区前缀组装集合（拼装展示文本 + S0/全量 path 集合 + 指纹）。 */
 export const WorkplaceDisplayAssembler = {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    get fileCacheRepository() { return CoreContainer.get("fileCacheRepository"); },
     /**
      * 拼装常驻工作区前缀文本（替代进程内 capture），并收集前缀 path 集合 S0。
      *
@@ -154,7 +156,7 @@ export const WorkplaceDisplayAssembler = {
 
         // 对象装配拍板②：file_cache 域的读经它的仓储行（fileCacheRepository）取值属性取
         // 当代实例；workplace / vfs 是调用方按根/按轮现造的实例，仍是数据参数。
-        const fileCache = CoreContainer.get("fileCacheRepository");
+        const fileCache = this.fileCacheRepository;
         // 批量预取 file_cache：两条 IN 查询（entries + blobs）替代每文件两跳串行 SQL。
         const cacheKeys = entries.map((entry) => FileCacheCodec.fileCacheKey(entry.status, entry.path));
         const prefetchedResult = await fileCache.getByKeys(kkvSessionId, cacheKeys);

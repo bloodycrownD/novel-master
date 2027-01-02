@@ -21,7 +21,6 @@ import {TextBlock} from "@/api/model/message/content-block.js";
 // 属性行间取），测试直调改道本行；deps 桩（boomKkv / throwingMessages）经
 // registerInternalRow / CoreServices.register 盖行，finally 恢复。
 import {  freshCore, getInternalRow, registerInternalRow  } from "../helpers/fresh-core.js";
-import type { MessageRuntimeService } from "../../src/api/service/message/port/message-runtime.port.js";
 import { LogFactory } from "@novel-master/core/common";
 import type { LogRecord } from "@novel-master/core/common";
 import {  getNovelMasterTestContext, novelMasterTestFixture, testIsolationSuffix  } from "../helpers/novel-master-fixture.js";
@@ -32,7 +31,7 @@ novelMasterTestFixture();
 const FILE_CACHE = "file_cache";
 
 /** 构造一个 updateHiddenRange 一定抛异常的 messages，用于 T-CC4（其余方法转发真实实现）。 */
-function throwingMessages(base: MessageRuntimeService): MessageRuntimeService {
+function throwingMessages<T extends object>(base: T): T {
     return new Proxy(base, {
         get(target, prop, receiver) {
             if (prop === "updateHiddenRange") {
@@ -43,7 +42,7 @@ function throwingMessages(base: MessageRuntimeService): MessageRuntimeService {
             const value = Reflect.get(target, prop, receiver);
             return typeof value === "function" ? value.bind(target) : value;
         },
-    }) as MessageRuntimeService;
+    }) as T;
 }
 
 async function appendMany(
@@ -313,7 +312,8 @@ describe("runCompaction", () => {
         // 否则手动压缩会把「hide 没生效」也刷成 workplace 刷新。
         unwrap(await ctx.sessionKkv.set(sessionId, FILE_CACHE, "fc-key", "fc-val"));
 
-        registerInternalRow("messageRuntimeService", throwingMessages(getInternalRow("messageRuntimeService")));
+        const realMessages = getInternalRow("messageManager");
+        registerInternalRow("messageManager", throwingMessages(realMessages));
         let result;
         try {
             result = await getInternalRow("compactionRunService").runCompaction({
@@ -321,7 +321,7 @@ describe("runCompaction", () => {
                 trigger: "manual",
             });
         } finally {
-            registerInternalRow("messageRuntimeService", getNovelMasterTestContext().messages as MessageRuntimeService);
+            registerInternalRow("messageManager", realMessages);
         }
 
         assert.equal(result.ok, false);

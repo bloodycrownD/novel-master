@@ -1,16 +1,14 @@
 /**
- * 提示词输入：一步请求发给模型的全部输入（system + messages + tools）和本轮可执行的工具实体从这里出，只有一个入口 {@link PromptInputManager.build}。
- * 会话行、agent、可见消息、工作区归属、工具名单、技能、工具实体全部按「会话 → agent → 工具」自己解析；
- * 一轮运行每步多给本步的步序号和定义快照（主会话再给 task 的运行期数据）。读口（预览 / 占用读数）连步序号都不给。
- * 本类按会话把取值函数造出来——常驻工作区前缀、水合消息、文件树、时间、工具实体——拼装交给 PromptInputBuilder。
+ * 提示词输入：一步请求发给模型的全部输入（system + messages + tools）从这里出，只有一个入口 {@link PromptInputManager.build}。
+ * 会话行、可见消息、工作区归属自己按会话解析；定义、工具实体与技能引用集合由调用方备好经参数传入（工具经 TurnToolManager.resolve 解析）。
+ * 一轮运行每步多给本步的步序号；读口（预览 / 占用读数）连步序号都不给。
+ * 本类按会话把取值函数造出来——常驻工作区前缀、水合消息、文件树、时间——拼装交给 PromptInputBuilder。
  *
  * @module domain/manager/chat/prompt-input
  */
 
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
 import { VfsRoots } from "@/api/model/vfs/vfs-roots.js";
-import { SKILL_TOOL_NAME } from "@/internal/domain/model/tool/tool.js";
-import type { Skill } from "@/api/model/skills/skill.js";
 import type { NovelMasterChatMessage } from "@/api/model/message/message.js";
 import { WorkplaceDisplayAssembler, type AssembleWorkplaceDisplayResult } from "@/internal/domain/manager/workplace/assemble-workplace-display.manager.js";
 import { PromptInputBuilder } from "@/internal/domain/component/prompt/prompt-input.builder.js";
@@ -21,15 +19,13 @@ import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
 import type { SessionPromptInputBundle } from "@/api/model/chat/session-prompt-input-bundle.js";
 import type { PromptInputSource } from "@/internal/domain/component/prompt/prompt-input.builder.js";
-import type { TaskRunContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { TurnTool } from "@/internal/domain/model/tool/tool.js";
 import type {Session} from "@/api/model/session/session.js";
+import type { LlmToolDefinition } from "@/api/model/llm/index.js";
 import type {AgentDefinition} from "@/api/model/agent/agent-definition.js";
 
-/** 回合快照，按会话 id 记（同一会话同时最多一个 run）：取值函数包里整回合不变的那几个；下次运行的第 0 步覆盖。 */
-type TurnSnapshot = Pick<PromptInputSource, "getTools" | "getNow" | "getFiletree"> & {
-    /** 整回合共用的技能引用集合（skill 进名单时才有）；每步按可见附件重填。 */
-    readonly skillsReferencedNames: Set<string> | undefined;
-};
+/** 回合快照，按会话 id 记（同一会话同时最多一个 run）：取值函数包里整回合不变的那几样（时间、文件树、工具声明）；下次运行的第 0 步覆盖。 */
+type TurnSnapshot = Pick<PromptInputSource, "getNow" | "getFiletree" | "getTools">;
 
 // nm-style: keep-tmp-rule — 本管理器不开事务，不进事务范围名单；行已登记在 core-rows。
 export class PromptInputManager extends BaseManager {
@@ -37,8 +33,6 @@ export class PromptInputManager extends BaseManager {
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get messageRepository() { return this.container.get("messageRepository"); }
-    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get agentManager() { return this.container.get("agentManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get skillManager() { return this.container.get("skillManager"); }
@@ -55,15 +49,25 @@ export class PromptInputManager extends BaseManager {
 
     private readonly turns = new Map<string, TurnSnapshot>();
 
+    /** 运行侧每步回填的技能引用集合，按会话对象记；skill 工具运行时按会话来取（读口拼装不碰它）。 */
+    private readonly referencedSkillsBySession = new WeakMap<Session, Set<string>>();
+
+    // nm-style: keep-public — 提示词侧的技能引用集合只有 skill 工具管理器消费（跨管理器的公开查询），不内联。
+    /** 这个会话最近一步提示词里已 `$` 引用过的技能名；skill 工具 load 命中它们时返回短提示，免得同一技能全文注入两遍。 */
+    queryReferencedSkillNames(session: Session): ReadonlySet<string> {
+        return this.referencedSkillsBySession.get(session) ?? new Set();
+    }
+
     /**
      * 一步请求的模型输入。同步交出在途请求：已知失败是 `Result.err`；调用方 `abort()` 把本侧置为已停、
      * 按下正握着的内层请求，正在跑的取值函数在各自的检查点停下、本侧结果随之落中断分支。
      *
-     * @param agentStepIndex 本步在回合里的序号（决定 once 类动态块是否渲染）。运行侧每步给，读口不给。
-     *   给了即运行侧：工具定义、技能、时间与 `$filetree` 按会话记成回合快照——第 0 步换新的一份（一次运行 = 用户发了一次），
+     * @param agentStepIndex 本步在回合里的序号（决定 once 类动态块是否渲染）。运行侧每步给，读口不给（undefined）。
+     *   给了即运行侧：时间、`$filetree` 与技能引用集合按会话记成回合快照——第 0 步换新的一份（一次运行 = 用户发了一次），
      *   后续步复用（每步请求是上一步的纯追加，provider 前缀缓存才命中）。不给即读口：每次现取，不碰运行中的快照。
+     * @param options 定义与工具实体由调用方备好，每步传同一份。
      */
-    build(session: Session, agentStepIndex?: number, options?: { readonly taskContext?: TaskRunContext; readonly definition?: AgentDefinition }): InFlightRequest<Result<SessionPromptInputBundle, AppError>> {
+    build(session: Session, agentStepIndex: number | undefined, options: { readonly definition: AgentDefinition; readonly tools: readonly TurnTool[] }): InFlightRequest<Result<SessionPromptInputBundle, AppError>> {
         let stopped = false;
         let inner: InFlightRequest<unknown> | null = null;
         // 先交句柄再起工：调用方拿到句柄前按下，结果落中断、不读任何东西。
@@ -73,20 +77,7 @@ export class PromptInputManager extends BaseManager {
                 return new Cancelled("user-stop");
             }
             const { id: sessionId, projectId } = session;
-            // 运行侧每步都给前奏解析好的定义快照；读侧不给，按会话上的 agentId 解析一次，没配智能体按未配置报错。
-            let definition = options?.definition;
-            if (definition == null) {
-                let resolved: Result<AgentDefinition, AppError>;
-                if (session.agentId == null) {
-                    resolved = Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not configured: ${session.id}`, kind: "session", id: session.id }));
-                } else {
-                    resolved = await this.agentManager.queryMergedById(projectId, session.agentId);
-                }
-                if (!resolved.ok) {
-                    return Result.err(resolved.error);
-                }
-                definition = resolved.value;
-            }
+            const { definition, tools } = options;
             const { prompts: layout } = definition;
             // 只有两层：主会话的工作区是自己；子会话归父会话的工作区。子智能体手里没有 task，不会再往下派生。
             const { parentSessionId } = session;
@@ -101,27 +92,10 @@ export class PromptInputManager extends BaseManager {
             const visible = visibleRead.value;
             let turn = agentStepIndex != null && agentStepIndex !== 0 ? this.turns.get(sessionId) : undefined;
             if (turn == null) {
-                // 与运行前奏（执行侧）同一份装备：这里只多取工具定义。
-                const agents = await this.agentManager.queryMergedByProjectId(projectId);
-                if (!agents.ok) {
-                    return Result.err(agents.error);
-                }
-                const { toolNames, siteSnapshot } = await this.agentManager.getToolNames(definition, { isChild: parentSessionId != null });
-                let effectiveSkills: readonly Skill[] | undefined;
-                if (toolNames.has(SKILL_TOOL_NAME)) {
-                    const effective = await this.skillManager.queryValidSkillByProjectId(projectId);
-                    if (!effective.ok) {
-                        return Result.err(effective.error);
-                    }
-                    effectiveSkills = effective.value;
-                }
-                const { tools, skillsReferencedNames } = await this.agentManager.getTurnTools(definition, { toolNames, session, rootSessionId, siteSnapshot, effectiveSkills, agents: agents.value.filter((agent) => agent.valid && agent.definition != null).map((agent) => agent.definition!), taskContext: options?.taskContext });
                 let now: Date | undefined;
                 let filetree: InFlightRequest<Result<string, AppError>> | undefined;
+                let described: Promise<readonly LlmToolDefinition[]> | undefined;
                 turn = {
-                    // nm-style: keep-public — 取值函数包 PromptInputSource 的成员：名字由接口规定，调用点在 PromptInputBuilder。
-                    getTools: () => tools,
-                    skillsReferencedNames,
                     getNow: () => {
                         if (now == null) {
                             now = new Date();
@@ -134,6 +108,13 @@ export class PromptInputManager extends BaseManager {
                             filetree = InFlightRequest.wrap(this.workplaceManager.renderFileTree(workplaceRootPath));
                         }
                         return filetree;
+                    },
+                    // 描述按会话现查（技能、站点、可派生的 agent），整回合求一次。
+                    getTools: () => {
+                        if (described == null) {
+                            described = Promise.all(tools.map(async (tool) => ({ name: tool.name, description: await tool.description(session), inputSchema: { ...tool.inputSchema } })));
+                        }
+                        return described;
                     },
                 };
                 if (agentStepIndex != null) {
@@ -172,6 +153,7 @@ export class PromptInputManager extends BaseManager {
                 layout,
                 source: {
                     ...snapshot,
+                    getTools: snapshot.getTools,
                     getWorkplace,
                     getMessages: () => {
                         let messagesStopped = false;
@@ -281,14 +263,15 @@ export class PromptInputManager extends BaseManager {
             if (!built.ok) {
                 return Result.err(built.error);
             }
-            if (snapshot.skillsReferencedNames != null) {
-                const names = snapshot.skillsReferencedNames;
-                names.clear();
+            if (agentStepIndex !== undefined) {
+                const referenced = this.referencedSkillsBySession.get(session) ?? new Set<string>();
+                referenced.clear();
                 for (const name of referencedSkills) {
-                    names.add(name);
+                    referenced.add(name);
                 }
+                this.referencedSkillsBySession.set(session, referenced);
             }
-            return Result.ok({ layout, renderContext: built.value.renderContext, input: built.value.input, tools: snapshot.getTools() });
+            return Result.ok({ layout, renderContext: built.value.renderContext, input: built.value.input, tools });
         });
         return {
             result: computed.then((value): Outcome<Result<SessionPromptInputBundle, AppError>> => "kind" in value ? value : new Completed(value)),

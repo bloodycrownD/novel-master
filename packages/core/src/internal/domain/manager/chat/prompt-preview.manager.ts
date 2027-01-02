@@ -2,7 +2,8 @@
  * 真实提示词预览编排管理器（R6 · desktop prompt-preview.service 与 mobile
  * prompt-preview.service 的合并单源）：agent prompts + structured turns。
  *
- * 链路（§二 R6）：PromptInputManager.build（与 run-agent-turn 同源，工具名单、技能与实体内收）→
+ * 链路（§二 R6）：AgentManager.queryDefinitionBySession → TurnToolManager.queryTurnTools →
+ * PromptInputManager.build（只拼提示词，与 run-agent-turn 同源）→
  * 会话当前模型（ModelManager.queryBySession）→ previewThinkingContext → ThinkingContextFilter.applyForLlm →
  * PromptBuilder.previewTurns。
  *
@@ -75,10 +76,22 @@ export class PromptPreviewManager {
     /** 提示词输入（内部行 promptInputManager）：预览经它的读口入口 build 取到拼好的输入。 */
     private get promptInput() { return CoreContainer.get("promptInputManager"); }
 
+    /** 回合工具解析（内部行 turnToolManager）：按会话解析定义与这一步的工具实体。 */
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+// nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get agentManager() { return CoreContainer.get("agentManager"); }
+    private get turnToolManager() { return CoreContainer.get("turnToolManager"); }
+
 
     /** 会话仓储（预览入口按 sessionId 读一次会话行）。 */
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionRepository() { return CoreContainer.get("sessionRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get modelManager() { return CoreContainer.get("modelManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get previewThinkingContext() { return CoreContainer.get("previewThinkingContext"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get promptBuilder() { return CoreContainer.get("promptBuilder"); }
 
     /** 按 sessionId 读会话行一次，再交 {@link buildRealTurns} 组装（api 服务入口）。 */
     // nm-style: keep-public — R6 预览入口（api 服务 previewRealTurns 消费的跨层唯一入口）。
@@ -96,9 +109,17 @@ export class PromptPreviewManager {
     /** 真实提示词预览：按轮聚合的 structured turns；失败沿 Result 通道。 */
     // nm-style: keep-public — R6 预览九步链本体：唯一消费是 api 服务 previewRealTurns 成员（跨层唯一入口，服务只补装配不变量闸），检测器生产口径不含 packages/core/src/api 层引用，管理器承载 deps 组装不变量、物理上无法内联进 api 层。
     async buildRealTurns(session: Session): Promise<Result<readonly PromptPreviewTurn[], AppError>> {
-        // ① 会话提示词输入组装（预览没有中止点，产物一定非空）。
+        // ① 会话提示词输入组装（预览没有中止点，产物一定非空）：先按会话解析定义，再解析这一步的工具实体，最后拼装。
         // 预览从不按停，build 只会交回完成分支；交回了别的分支说明拼装侧违约。
-        const outcome = await this.promptInput.build(session).result;
+        const definition = await this.agentManager.queryDefinitionBySession(session);
+        if (!definition.ok) {
+            return Result.err(definition.error);
+        }
+        const turnTools = await this.turnToolManager.queryTurnTools(session, definition.value);
+        if (!turnTools.ok) {
+            return Result.err(turnTools.error);
+        }
+        const outcome = await this.promptInput.build(session, undefined, { definition: definition.value, tools: turnTools.value }).result;
         // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
         if (outcome.kind !== "completed") {
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));
@@ -109,12 +130,12 @@ export class PromptPreviewManager {
         }
         const { layout, renderContext } = built.value;
         // ④ 会话现在该用的模型（思考档位读数）；没有模型时按默认思考上下文继续。
-        const model = await CoreContainer.get("modelManager").queryBySession(session);
+        const model = await this.modelManager.queryBySession(session);
         if (!model.ok && !AppErrorOps.is(model.error, "AGENT_MODEL_NOT_SET")) {
             return Result.err(model.error);
         }
         // ⑤ 思考上下文偏好：预览与 wire 同口径（档位前置门 + 容量 1 保留单点在 core 纯函数）。
-        const thinkingResult = await CoreContainer.get("previewThinkingContext").resolve(model.ok ? model.value.id : undefined);
+        const thinkingResult = await this.previewThinkingContext.resolve(model.ok ? model.value.id : undefined);
         if (!thinkingResult.ok) {
             return Result.err(thinkingResult.error);
         }
@@ -129,7 +150,7 @@ export class PromptPreviewManager {
         });
         const previewCtx: PromptRenderContext = { ...renderContext, messages: filteredMessages };
         // ⑦ structured turns。
-        const turns = await CoreContainer.get("promptBuilder").previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
+        const turns = await this.promptBuilder.previewTurns(layout, previewCtx, { includeThinkingBlocks: thinking.enabled });
         if (!turns.ok) {
             return Result.err(turns.error);
         }

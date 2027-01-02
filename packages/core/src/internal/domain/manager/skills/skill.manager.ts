@@ -14,6 +14,7 @@ import { SKILL_ENTRY_FILE } from "@/api/model/skills/skill-constants.js";
 import { SkillName } from "@/api/model/skills/skill-name.js";
 import { Skill, type SkillInsertParams, type SkillLocation, type SkillLocationFilter } from "@/api/model/skills/skill.js";
 import { SkillText } from "@/api/model/skills/skill-text.js";
+import { EVENT_VFS_EXPORT_FINISHED, EVENT_VFS_EXPORT_STARTED } from "@/api/model/events/event-types.js";
 import { EffectiveSkillsCalculator } from "@/internal/domain/component/effective-skills/effective-skills.calculator.js";
 import { SkillLocationValidator } from "@/internal/domain/component/skills/skill-location.validator.js";
 import { SkillPathsResolver } from "@/internal/domain/component/skills/skill-paths.resolver.js";
@@ -27,6 +28,10 @@ export class SkillManager extends BaseManager {
     private get vfsImportManager() { return this.container.get("vfsImportManager"); }
     private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
     private get skillRepository() { return this.container.get("skillRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get eventBus() { return this.container.get("eventBus"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get vfsExportManager() { return this.container.get("vfsExportManager"); }
 
     /** 按位置查技能实体；location 不带 name 时列出整个域。 */
     async queryByLocation(location: SkillLocationFilter): Promise<Result<Skill[], AppError>> {
@@ -161,13 +166,18 @@ export class SkillManager extends BaseManager {
         return removed.ok ? Result.ok(undefined) : Result.err(removed.error);
     }
 
-    /** 把技能目录打成 ZIP（zip 根即技能目录）：算出目录路径后转交文件树导出，开始 / 结束事件由它发。 */
+    /** 把技能目录打成 ZIP（zip 根即技能目录）：算出目录路径后交给文件树导出；导出的开始 / 结束事件在这里发，全局进度提示靠它。 */
     async exportZip(location: SkillLocation): Promise<Result<Uint8Array, AppError>> {
         const root = SkillLocationValidator.rootOfDomain(location.domain, location.projectId);
         if (!root.ok) {
             return Result.err(root.error);
         }
         const dir = `${root.value}/${location.name}`;
-        return this.container.get("vfsIoService").exportZip({ baseDirectory: dir, paths: [dir] });
+        this.eventBus.publish(EVENT_VFS_EXPORT_STARTED, { path: dir });
+        try {
+            return await this.vfsExportManager.exportZip({ baseDirectory: dir, paths: [dir] });
+        } finally {
+            this.eventBus.publish(EVENT_VFS_EXPORT_FINISHED, { path: dir });
+        }
     }
 }

@@ -23,6 +23,10 @@ export type VfsTreeCopyParams = {
 };
 
 export class VfsTreeManager extends BaseManager {
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get vfsEntryRepository() { return this.container.get("vfsEntryRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get vfsVersionManager() { return this.container.get("vfsVersionManager"); }
     protected readonly row = "vfsTreeManager";
 
     /**
@@ -42,7 +46,7 @@ export class VfsTreeManager extends BaseManager {
         }
         const from = resolvedFrom.value;
         const to = resolvedTo.value;
-        const entryRepo = this.container.get("vfsEntryRepository");
+        const entryRepo = this.vfsEntryRepository;
 
         const entries = await entryRepo.queryByPrefix(from);
         if (!entries.ok) {
@@ -115,7 +119,7 @@ export class VfsTreeManager extends BaseManager {
             }
             // 拷贝出来的是一个完整状态，当场给新文件各记一版（来源记 user），
             // 后面给复制出来的消息播种检查点时才有版本号可指。
-            const recorded = await this.container.get("vfsVersionManager").record(newFiles.map((file) => file.path), "user", "valid");
+            const recorded = await this.vfsVersionManager.record(newFiles.map((file) => file.path), "user", "valid");
             if (!recorded.ok) {
                 return Result.err(recorded.error);
             }

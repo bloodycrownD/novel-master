@@ -191,6 +191,8 @@ export class AgentTurnManager extends BaseManager {
     /** token 估算累加器写口（管理器行，登记由读取链落）：每轮成功返回后观测一次。 */
     private get tokenEstimatorStateManager(): TokenEstimatorStateManager { return CoreContainer.get("tokenEstimatorStateManager"); }
     private get promptInput() { return CoreContainer.get("promptInputManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get turnToolManager() { return CoreContainer.get("turnToolManager"); }
     /** 用量账本写口（管理器行）；模型消息落库后记一行账本。 */
     private get usageRecords(): UsageRecordManager { return CoreContainer.get("usageRecordManager"); }
     /** 压缩条件评估器（管理器行）：每步评估一次要不要压缩，并给出隐藏起始深度。 */
@@ -412,6 +414,13 @@ export class AgentTurnManager extends BaseManager {
             bus.publish(EVENT_AGENT_RUN_STARTED, { sessionId, projectId, runId });
 
             try {
+                // 一次运行解析一次工具实体（定义由前奏解析）：各步共用同一份数组；失败发 FAILED 后交回，不判停。
+                const turnToolsQueried = await this.turnToolManager.queryTurnTools(session, definition);
+                if (!turnToolsQueried.ok) {
+                    bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: turnToolsQueried.error.message });
+                    return new Failed(turnToolsQueried.error);
+                }
+                const turnTools = turnToolsQueried.value;
                 for (let step = 0; step < maxSteps; step++) {
                     if (signal.aborted) {
                         bus.publish(EVENT_AGENT_RUN_FINISHED, { sessionId, projectId, runId, stop: "cancelled", vfsMutated: vfsMutatedInRun });
@@ -433,14 +442,13 @@ export class AgentTurnManager extends BaseManager {
                         return new Completed({ stop: "cancelled", last });
                     }
 
-                    // 提示词输入（system + messages + tools）与能直接执行的工具实体，与预览 / token 读口同一个入口：
-                    // 会话行、agent、可见消息、工作区归属、工具名单与实体都由 promptInput 按会话解析（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
-                    // 时间与工具实体按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
+                    // 提示词输入（system + messages + tools）：定义与工具实体随每步传入（工具在循环外解析一次），会话行、可见消息、工作区归属按会话解析
+                    //（子 agent 顺着父会话链归到父工作区；file_cache 按 session 自身，子会话缓存隔离）。
+                    // 时间按会话记成回合快照（第 0 步换新），让每步请求成为前一步的纯追加。
                     // 本轮运行终止时连带掐断这一步拼装，取值函数在文件边界自己停下——非完成分支在此按取消就地收口，
                     // 不能依赖下方 catch 的停止状态兜底判定。
-                    // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。task 的运行期数据整份带上：
-                    // 子会话的工具名单本来就没有 task（getToolNames 按 isChild 摘掉），用不到它。
-                    const building = this.promptInput.build(session, step, { definition, taskContext: { savedModelId } });
+                    // fingerprint 随 renderContext 进压缩评估：token-ratio 触发器靠它命中估算记忆。
+                    const building = this.promptInput.build(session, step, { definition, tools: turnTools });
                     // 按停连带掐断这一步拼装：把它的 abort 挂到停止信号上，落定后解绑。
                     signal.addEventListener("abort", building.abort, { once: true });
                     building.result.then(() => signal.removeEventListener("abort", building.abort));
@@ -453,7 +461,7 @@ export class AgentTurnManager extends BaseManager {
                         bus.publish(EVENT_AGENT_RUN_FAILED, { sessionId, projectId, runId, error: built.value.error.message });
                         return new Failed(built.value.error);
                     }
-                    const { layout, renderContext: promptRenderCtx, input: promptInput, tools: turnTools } = built.value.value;
+                    const { layout, renderContext: promptRenderCtx, input: promptInput } = built.value.value;
 
                     const compactionEvaluation: CompactionEvaluationContext = {
                         sessionId,
@@ -705,8 +713,8 @@ export class AgentTurnManager extends BaseManager {
                         const assistantUsage = aborted ? undefined : { ...result.usage, firstTokenMs, durationMs };
                         const completeChanges: MessageStreamChanges = {
                             content: assistantContent,
-                            ...(assistantUsage !== undefined ? { usage: assistantUsage } : {}),
-                            ...(result.extra !== undefined ? { extra: result.extra } : {}),
+                            usage: assistantUsage,
+                            extra: result.extra,
                         };
                         const completed = await this.agentStreamRowManager.complete(streamContext, streamRow, completeChanges);
                         if (!completed.ok) {

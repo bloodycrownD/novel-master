@@ -37,6 +37,9 @@ export class SessionUsageManager extends BaseManager {
     private get usageRecordRepository() { return this.container.get("usageRecordRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get promptInput() { return this.container.get("promptInputManager"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get turnToolManager() { return this.container.get("turnToolManager"); }
+    private get agentManager() { return this.container.get("agentManager"); }
     private get tokenEstimatorStateManager() { return this.container.get("tokenEstimatorStateManager"); }
 
     /**
@@ -53,8 +56,17 @@ export class SessionUsageManager extends BaseManager {
         if (session == null) {
             return Result.err(new AppError("CHAT_NOT_FOUND", { detail: `session not found: ${sessionId}`, kind: "session", id: sessionId }));
         }
+        // 先按会话解析定义，再解析这一步的工具实体，然后才拼提示词输入。
+        const definition = await this.agentManager.queryDefinitionBySession(session);
+        if (!definition.ok) {
+            return Result.err(definition.error);
+        }
+        const turnTools = await this.turnToolManager.queryTurnTools(session, definition.value);
+        if (!turnTools.ok) {
+            return Result.err(turnTools.error);
+        }
         // 这份读数从不按停 build，它只会交回完成分支；交回了别的分支说明拼装侧违约。
-        const outcome = await this.promptInput.build(session).result;
+        const outcome = await this.promptInput.build(session, undefined, { definition: definition.value, tools: turnTools.value }).result;
         // nm-style: keep-branch — 违约分支只能早退，改成肯定条件会把后面整段缩进一层。
         if (outcome.kind !== "completed") {
             return Result.err(new AppError("INFRA_UNEXPECTED_ERROR", {detail: "prompt input build settled without completing"}));

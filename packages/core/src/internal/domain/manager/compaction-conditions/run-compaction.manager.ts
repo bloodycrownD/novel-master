@@ -5,7 +5,7 @@
  * 不经事件编排器。api 门面
  * `service/compaction-conditions/impl/run-compaction.service` 的 Compaction
  * namespace 与 CompactionRunService 端口签名不变；清 file_cache 走它的仓储行
- *（fileCacheRepository），messages 读删走内部行 messageRuntimeService，都在
+ *（fileCacheRepository），messages 读删走 messageManager，都在
  * {@link CompactionOps} 类内经取值属性取。
  *
  * 行为口径：
@@ -92,14 +92,14 @@ function cancelledResult(isStopped?: () => boolean): RunCompactionResult | null 
 /**
  * 压缩执行 ops（原 createCompactionOps 闭包工厂补成类，对象装配红线「不许工厂函数
  * 造对象」）：file_cache 仓储与 messages 经取值属性取（内部行 fileCacheRepository、
- * 行 messageRuntimeService——行实例一代一套）；持有者 AgentTurnManager
+ * 行 messageManager——行实例一代一套）；持有者 AgentTurnManager
  * 与手动压缩编排各自现造本类（无状态，行为不变）。
  */
 export class CompactionOps {
     private get fileCacheRepository() { return CoreContainer.get("fileCacheRepository"); }
 
-    /** 压缩消费的消息读删窄切片：messages 行的运行时段读口（MessageRuntimeService 结构满足本切片）。 */
-    private get messages(): RunCompactionMessages { return CoreContainer.get("messageRuntimeService"); }
+    /** 压缩消费的消息读删窄切片（MessageManager 结构满足本切片；管理器只依赖管理器与仓储）。 */
+    private get messages(): RunCompactionMessages { return CoreContainer.get("messageManager"); }
 
     private get messageRepository() { return CoreContainer.get("messageRepository"); }
 

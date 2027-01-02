@@ -1,4 +1,5 @@
 import { Cancelled, Completed } from "@/api/common/errors/outcome.js";
+import { EVENT_SESSION_CREATE } from "@/api/model/events/event-types.js";
 import type { AbortHandle, InFlightRequest } from "@/api/common/cancel/in-flight-request.js";
 import type { AgentRunResult } from "@/api/model/agent/agent-run-result.js";
 /**
@@ -14,10 +15,9 @@ import { AttachmentScanner } from "@/internal/domain/component/chat/attachment/a
 import { VfsPathScopePolicy } from "@/internal/domain/component/vfs/vfs-path-scope.policy.js";
 import { AppError } from "@/api/common/errors/app-error.js";
 import { Result } from "@/api/common/errors/result.js";
-import type { Tool, ToolDefinition, ToolDescriptionInput } from "@/internal/domain/model/tool/tool.js";
-import { ToolWiring } from "../../../component/tool/tool-wiring-guard.js";
+import type { Tool, ToolDefinition } from "@/internal/domain/model/tool/tool.js";
 import { BaseManager } from "@/internal/domain/manager/common/base.manager.js";
-import type { TaskToolContext } from "@/internal/domain/model/tool/tool-context.js";
+import type { ToolRunScope } from "@/internal/domain/model/tool/tool-context.js";
 import { UserInput } from "@/api/model/agent/user-input.js";
 
 /** 续用已有子会话的消息数上限；超过就引导去掉 sessionId 新开。 */
@@ -53,28 +53,33 @@ export const SUBAGENT_STOP_REASON_USER = "用户停止";
 /** 续用失败统一引导：去掉 sessionId 新开。 */
 const RESUME_GUIDE = "去掉 sessionId 重新调用即可新开一个子会话。";
 
-export class SubagentTool extends BaseManager implements Tool<TaskToolInput, TaskToolOutput, TaskToolContext> {
+export class SubagentTool extends BaseManager implements Tool<TaskToolInput, TaskToolOutput, ToolRunScope> {
     protected readonly row = "subagentTool";
 
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get agentManager() { return this.container.get("agentManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get sessionRuntimeService() { return this.container.get("sessionRuntimeService"); }
+    private get sessionManager() { return this.container.get("sessionManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get messageRuntimeService() { return this.container.get("messageRuntimeService"); }
+    private get messageManager() { return this.container.get("messageManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
-    private get subagentSession() { return this.container.get("subagentSession"); }
+    private get eventBus() { return this.container.get("eventBus"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionRunRepository() { return this.container.get("sessionRunRepository"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get agentTurnManager() { return this.container.get("agentTurnManager"); }
     // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
     private get sessionRepository() { return this.container.get("sessionRepository"); }
+    // nm-style: keep-public — 依赖写成私有取值属性（nm-tmp-rule 3.11）；单点使用也照写，负责人拍板保留。
+    private get modelManager() { return this.container.get("modelManager"); }
 
     readonly definition: ToolDefinition = {
         name: "task",
-        description: (input: ToolDescriptionInput) => {
-            const callable = input.callableAgents ?? [];
+        description: async (session) => {
+            const agents = await this.agentManager.queryMergedByProjectId(session.projectId);
+            // 读失败按没有可派生的 agent 写描述（这一步工具名单已经定了，不因为描述读失败让整次拼装失败）。
+            const found = agents.ok ? agents.value.filter((agent) => agent.valid && agent.definition != null) : [];
+            const callable = found.filter((agent) => agent.definition!.mode !== "primary" && agent.id !== session.agentId).map((agent) => agent.definition!);
             let callableList = "（暂无）";
             if (callable.length > 0) {
                 callableList = callable.map((a) => {
@@ -126,7 +131,7 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
     };
 
     /** 交回在途请求：唯一停得了的一步是子运行，`abort()` 按下它；本侧被停过就不交结果——停不了的收尾步骤跑完后在结果里落 Cancelled。 */
-    run(input: TaskToolInput, ctx: TaskToolContext): InFlightRequest<Result<TaskToolOutput, AppError>> {
+    run(input: TaskToolInput, ctx: ToolRunScope): InFlightRequest<Result<TaskToolOutput, AppError>> {
         let stopped = false;
         let child: AbortHandle | null = null;
         const hold = (request: InFlightRequest<AgentRunResult>): InFlightRequest<AgentRunResult> => { if (stopped) request.abort(); child = request; return request; };
@@ -137,12 +142,7 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
     }
 
     // nm-style: keep-public — 工具的执行体：run 只负责把它包成在途请求，两者是同一个工具的两半，不是可内联的转手。
-    private async executeTask(input: TaskToolInput, ctx: TaskToolContext, hold: (request: InFlightRequest<AgentRunResult>) => InFlightRequest<AgentRunResult>): Promise<Result<TaskToolOutput, AppError>> {
-        const subagentResult = ToolWiring.requireContext(ctx.subagent, "task", "task 工具未装配 subagent 上下文（当前 agent 不允许派生子代理）");
-        if (!subagentResult.ok) {
-            return Result.err(subagentResult.error);
-        }
-        const subagent = subagentResult.value;
+    private async executeTask(input: TaskToolInput, ctx: ToolRunScope, hold: (request: InFlightRequest<AgentRunResult>) => InFlightRequest<AgentRunResult>): Promise<Result<TaskToolOutput, AppError>> {
         const entriesResult = await this.agentManager.queryMergedByProjectId(ctx.session.projectId);
         if (!entriesResult.ok) {
             return Result.err(entriesResult.error);
@@ -186,20 +186,20 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
         const requestedSessionId = input.sessionId?.trim() ?? "";
         let childSessionId: string;
         if (requestedSessionId.length > 0) {
-            const sessionResult = await this.sessionRuntimeService.queryById(requestedSessionId);
+            const sessionResult = await this.sessionManager.queryById(requestedSessionId);
             if (!sessionResult.ok) {
                 return Result.err(sessionResult.error);
             }
             if (sessionResult.value == null) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `找不到子会话 "${requestedSessionId}"（可能已被删除）。${RESUME_GUIDE}` }));
             }
-            if (sessionResult.value.parentSessionId !== subagent.parentSessionId) {
+            if (sessionResult.value.parentSessionId !== ctx.session.id) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 不是当前会话派生的子会话，不能跨会话续用。${RESUME_GUIDE}` }));
             }
             if (this.sessionRunRepository.queryRunById(requestedSessionId) != null) {
                 return Result.err(new AppError("TOOL_FAILED", { toolName: "task", detail: `子会话 "${requestedSessionId}" 正在运行中，不能同时续用。${RESUME_GUIDE}` }));
             }
-            const existingRead = await this.messageRuntimeService.queryByParams({ sessionId: requestedSessionId });
+            const existingRead = await this.messageManager.queryByParams({ sessionId: requestedSessionId });
             if (!existingRead.ok) {
                 return Result.err(existingRead.error);
             }
@@ -209,15 +209,26 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
             }
             childSessionId = requestedSessionId;
         } else {
-            const created = await this.subagentSession.createChildSession(subagent.parentSessionId, ctx.session.projectId, title);
+            const created = await this.sessionManager.createSubSession(ctx.session.id, ctx.session.projectId, title);
             if (!created.ok) {
                 return Result.err(created.error);
             }
-            childSessionId = created.value;
+            childSessionId = created.value.id;
+            // 会话创建事件和手动建会话是同一条：会话列表靠它刷新；带父会话 id 与标题，父会话的对话流靠它们挂子任务卡。
+            this.eventBus.publish(EVENT_SESSION_CREATE, { sessionId: childSessionId, projectId: ctx.session.projectId, parentSessionId: ctx.session.id, title });
         }
 
-        // 子代理的模型：pin 优先，没有回落到父运行的已保存模型，再没有就报错（不走工作区回落）；错误 key 走 descriptor 通道。
-        const childModelId = def.model ?? subagent.savedModelId;
+        // 子代理的模型：选中定义 pin 优先，否则用父会话生效的模型（与运行前奏同一个口：定义 pin 优先、会话记录兜底）；都没有报 AGENT_MODEL_NOT_SET。
+        const sessionModel = await this.modelManager.queryBySession(ctx.session);
+        if (!sessionModel.ok) {
+            return Result.err(sessionModel.error);
+        }
+        const savedModelId = sessionModel.value.id;
+        // nm-style: keep-branch — 空串是运行前奏同款的前置校验，挡在子会话创建与模型绑定主体之前。
+        if (savedModelId === "") {
+            return Result.err(new AppError("AGENT_MODEL_NOT_SET"));
+        }
+        const childModelId = def.model ?? savedModelId;
         if (childModelId == null || childModelId === "") {
             return Result.err(new AppError("AGENT_MODEL_NOT_SET", {descriptor: {key: "error.agent.subagent_model_missing"}}));
         }
@@ -238,7 +249,7 @@ export class SubagentTool extends BaseManager implements Tool<TaskToolInput, Tas
         const result: AgentRunResult = childOutcome.kind === "completed" ? childOutcome.value : {stop: "cancelled"};
 
         // 子会话不压缩，按尾读 assistant 取末条文本（limit 8 给连续无正文 step 留余量）。
-        const childMessagesRead = await this.messageRuntimeService.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
+        const childMessagesRead = await this.messageManager.queryByParams({ sessionId: childSessionId, role: "assistant", limit: 8, descending: true });
         if (!childMessagesRead.ok) {
             return Result.err(childMessagesRead.error);
         }
