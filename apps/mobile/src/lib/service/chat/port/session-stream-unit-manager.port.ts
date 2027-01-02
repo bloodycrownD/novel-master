@@ -50,19 +50,27 @@ export type SessionStreamToolView = {
     readonly status: string;
 };
 
+/**
+ * 流式内容块投影：按总线事件的 `blockIndex` 归位后，按索引升序排列的块列表元素
+ * （缺席索引不留占位）。text/thinking 记累积正文/思考，tool_use 记工具调用块。
+ */
+export type SessionStreamBlock =
+    | { readonly type: 'text'; readonly text: string }
+    | { readonly type: 'thinking'; readonly text: string }
+    | ({ readonly type: 'tool_use' } & SessionStreamToolView);
+
 /** 流式行状态：一条 assistant 行从出现到 DB 接管只翻转一次（I5/I6）。 */
 export type SessionStreamMessageStatus = 'streaming' | 'finished';
 
 /**
  * 流式行投影（`snapshot().streamRows` 的元素，宿主 `buildStreamingRows`
- * 的结构化映射源；与桥类型 `TranscriptStreamingMessage` 结构同形）。
+ * 的结构化映射源）：`blocks` 与数据库里的一步内容同构（按块有序）。
  */
 export type SessionStreamMessageProjection = {
     readonly streamId: string;
     readonly status: SessionStreamMessageStatus;
-    readonly text: string;
-    readonly thinking: string;
-    readonly tools: readonly SessionStreamToolView[];
+    /** 按 blockIndex 升序排列的已累积块；缺席索引不留占位。 */
+    readonly blocks: readonly SessionStreamBlock[];
     /** DB message id：流式中为 null，接管后补齐（行身份 id 始终是 streamId）。 */
     readonly messageId: string | null;
 };
@@ -70,7 +78,7 @@ export type SessionStreamMessageProjection = {
 /**
  * 流式载荷（onStreamPayload 的线上形状；适配器映射到宿主的
  * `pushStream({streamId, segments, tools})`）：
- * - stream-batch：apply 缓冲下发的合并段 + 当前 tools 快照（tools-only 时
+ * - stream-batch：增量段 + 当前 tools 快照（按块索引排序；tools-only 时
  *   `segments: []`）；`streamId` 由推送时从当前 step 记录取，不跨 step。
  */
 export type SessionStreamUnitStreamPayload = {
@@ -148,9 +156,8 @@ export interface SessionStreamUnitView {
     readonly startedAtMs: number;
     /** 终态冻结的历时（毫秒）=「上次生成」；活跃态为 null（消费方按 startedAtMs 实时算）。 */
     readonly elapsedMs: number | null;
-    /** 本 step 的 in-flight partial（step 边界清零）。 */
-    readonly partialText: string;
-    readonly partialThinking: string;
+    /** 本 step 的 in-flight 块列表（按 blockIndex 升序；step 边界清零）。 */
+    readonly partialBlocks: readonly SessionStreamBlock[];
     /**
    * 流式行投影（旧→新；当前 streaming 记录恒在最后，见 §2.1.2 的投影规则）：
    * - `finished && messageId == null` 且非空的冻结记录在前，最多最近 32 条

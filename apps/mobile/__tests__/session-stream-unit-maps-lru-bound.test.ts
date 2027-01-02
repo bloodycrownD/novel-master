@@ -43,8 +43,7 @@ function settledRow(sessionId: string) {
         thinkingChars: 0,
         completionTokens: 20,
         tokenSource: 'provider',
-        partialText: '',
-        partialThinking: '',
+        partialBlocks: [],
     };
 }
 

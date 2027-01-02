@@ -679,8 +679,7 @@ describe('SessionStreamUnitManager', () => {
                     completionTokens: 0,
                     tokenSource: 'heuristic',
                 },
-                partialText: '',
-                partialThinking: '',
+                partialBlocks: [],
                 pendingChildren: [],
             }),
         );

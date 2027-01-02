@@ -82,7 +82,7 @@ type ChatTabContextValue = {
     /**
    * 当前会话的单元投影（运行态唯一事实源）：无单元为 null。
    * 消费方自行派生（运行中 = status 为 starting|running；流式 partial =
-   * partialText/partialThinking；任务卡 pending 映射经 manager.pendingChildrenByTitle 读取）。
+   * partialBlocks；任务卡 pending 映射经 manager.pendingChildrenByTitle 读取）。
    */
     readonly unitView: SessionStreamUnitView | null;
     /**
@@ -492,6 +492,7 @@ export function ChatTabProvider({children}: {children: ReactNode}) {
             closeMermaidViewer,
         }),
         [
+            manager,
             projectId,
             sessionId,
             scope,

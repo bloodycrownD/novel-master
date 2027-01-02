@@ -136,6 +136,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: '正文',
         });
         // 冲刷 ingress(32ms) + apply(64ms)：合并段以 stream-batch 推给流式目标句柄。
@@ -150,6 +151,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: '续写',
         });
         jest.advanceTimersByTime(96);
@@ -203,11 +205,13 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: '主会话正文',
         });
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's2',
             runId: 'child-run-1',
+            blockIndex: 0,
             text: '子会话正文',
         });
         jest.advanceTimersByTime(96);
@@ -283,7 +287,7 @@ describe('T-U9: 双屏 webview 句柄分发 + 停止入口（Step 6）', () => {
 /**
  * Step 8 / T-SP19：中断 partial 的单元侧投影与 rollback 清理。
  *
- * interrupted 水合单元把 `partialText/partialThinking` 投影成唯一一条
+ * interrupted 水合单元把有序块 `partialBlocks` 投影成唯一一条
  * `status='finished'` 的流式行（spec §2.1.2 规则 3）；rollback/fork 走
  * `requestStreamReset` → `clearStreamProjection` 后该行必须消失，并由下一拍
  * force-snapshot 让宿主按「已清空」的投影重发快照（partial 不复活）。
@@ -316,8 +320,10 @@ describe('T-SP19: 中断 partial 投影与 requestStreamReset', () => {
                     completionTokens: 1,
                     tokenSource: 'heuristic',
                 },
-                partialText: '半截正文',
-                partialThinking: '半截思考',
+                partialBlocks: [
+                    {type: 'thinking', text: '半截思考'},
+                    {type: 'text', text: '半截正文'},
+                ],
                 pendingChildren: [],
             }),
         ).toBe(true);
@@ -327,9 +333,10 @@ describe('T-SP19: 中断 partial 投影与 requestStreamReset', () => {
             {
                 streamId: interruptedId,
                 status: 'finished',
-                text: '半截正文',
-                thinking: '半截思考',
-                tools: [],
+                blocks: [
+                    {type: 'thinking', text: '半截思考'},
+                    {type: 'text', text: '半截正文'},
+                ],
                 messageId: null,
             },
         ]);

@@ -1,4 +1,3 @@
-import type { StreamApplyBuffer as StreamApplyBufferContract } from '@/lib/model/chat/stream-apply-buffer';
 import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/chat/chat-session-view-cache';
 /**
  * 会话流式单元：per-session run 的独立载体（React 树外）。
@@ -13,7 +12,7 @@ import type { SessionViewCache as SessionViewCacheContract } from '@/lib/model/c
  * - 事件管线：delta/step 由 manager 按 sessionId 路由进管线方法，
  *   runId 所有权 + 活跃态双守卫（陈旧事件不进缓冲、不计指标）；
  * - 流式缓冲：32ms ingress 合并 + 64ms apply（蓝本 useSessionBatch），
- *   单元自持定时器、销毁即清理，不依赖 React；
+ *   单元自持定时器、销毁即清理，不依赖 React；增量带 blockIndex 保序入块表；
  * - 流式 step 记录（chat-streaming-projection Step 2）：每个 assistant step
  *   一条 StreamStepRecord（streamId 进程内唯一），`streamRows` 投影出
  *   「finished-未接管 + 当前 streaming」的流式行；DB 落库行经
@@ -52,11 +51,12 @@ import type {IncrementalTokenCounter as IncrementalTokenCounterContract} from '@
 import type {StreamWireChunk, StreamWireKind} from '../../../logic/chat/stream-wire-queue';
 import {StreamWireQueue} from '../../../logic/chat/stream-wire-queue';
 import {StreamApplyBuffer} from '../../../logic/chat/stream-apply-buffer';
+import type {StreamApplyBuffer as StreamApplyBufferContract} from '@/lib/model/chat/stream-apply-buffer';
 import {SessionViewCache} from '../../../logic/chat/chat-session-view-cache';
 import {MessagePaging} from '../../../logic/chat/message-paging';
 import type {SessionStreamRunSettledStatus} from '../../../model/chat/stream-run-settled-status';
 import type { TokenCountSource } from '../../../model/chat/stream-token-source';
-import type { SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitView, SessionStreamWebviewHandle } from "../port/session-stream-unit-manager.port";
+import type { SessionStreamBlock, SessionStreamMessageProjection, SessionStreamMessageStatus, SessionStreamToolView, SessionStreamUnitControlMessage, SessionStreamUnitMetrics, SessionStreamUnitStatus, SessionStreamUnitStreamPayload, SessionStreamUnitView, SessionStreamWebviewHandle } from "../port/session-stream-unit-manager.port";
 
 /** 单元侧日志 scope（detail 只放 id/status/err，正文永不进日志）。 */
 const log = LogFactory.create('chat.stream-unit');
@@ -82,12 +82,30 @@ function createStartEstimator(): IncrementalTokenCounterContract {
 type StreamStepRecord = {
     streamId: string;
     status: SessionStreamMessageStatus;
-    /** 冻结后不再变化的完整正文/思考（resetPartial 不影响已冻结值）。 */
-    text: string;
-    thinking: string;
-    tools: readonly SessionStreamToolView[];
+    /** 冻结后不再变化的有序内容块（resetPartial 不影响已冻结值）。 */
+    blocks: readonly SessionStreamBlock[];
     messageId: string | null;
 };
+
+/** 正在累积的 text/thinking 块：按段追加，物化时 join 一次。 */
+type PartialTextBlock = {
+    readonly type: 'text' | 'thinking';
+    readonly segments: string[];
+    text: string;
+    dirty: boolean;
+};
+
+/** 正在累积的 tool_use 块：事件到达即定型。 */
+type PartialToolUseBlock = {
+    readonly type: 'tool_use';
+    readonly view: Extract<SessionStreamBlock, {readonly type: 'tool_use'}>;
+};
+
+/** 当前 step 的累积块（按 blockIndex 归位）。 */
+type PartialBlock = PartialTextBlock | PartialToolUseBlock;
+
+/** 空块列表的稳定引用（未累积/复位后共享）。 */
+const EMPTY_STREAM_BLOCKS: readonly SessionStreamBlock[] = [];
 
 /** tool-use 事件入参（manager 路由后交给 ingestToolUse 的最小形状）。 */
 type StreamToolUseEvent = {
@@ -95,6 +113,11 @@ type StreamToolUseEvent = {
     readonly name: string;
     readonly input: Record<string, unknown>;
 };
+
+/** blockIndex 是否为合法块位置（非负整数）。 */
+function isValidBlockIndex(blockIndex: number): boolean {
+    return Number.isInteger(blockIndex) && blockIndex >= 0;
+}
 
 /**
  * 消息仓库窄口（单元消息管线回源 DB 用）。
@@ -206,18 +229,15 @@ export class SessionStreamUnit {
     private startedAtMsValue = 0;
     private elapsedMsValue: number | null = null;
     /**
-   * 本 step 的 in-flight partial 累积分段（数组追加，不做 per-delta 字符串
-   * `+=`——64ms 节拍下的全量重建会随流长超线性）。物化点收敛到读取处
-   * （snapshot / 句柄注入），配 dirty 标志缓存：同一节拍内的多次读取
-   * （manager 的 appendWritethroughSnapshot 逐 delta 事件调 snapshot）只
-   * join 一次，物化频率受 apply 节拍约束而非 delta 事件频率。
+   * 本 step 的 in-flight 内容块：按 `blockIndex` 归位的累积表（text/thinking
+   * 按段追加，不做 per-delta 字符串 `+=`——按拍全量重建会随流长超线性）。
+   * 物化点收敛到读取处（snapshot / 句柄注入），配 dirty 标志缓存：同一拍内
+   * 多次读取只 join 一次，物化频率受 apply 节拍约束。输出按索引升序、
+   * 缺席索引不留占位。
    */
-    private partialTextSegments: string[] = [];
-    private partialThinkingSegments: string[] = [];
-    private partialTextCache = '';
-    private partialThinkingCache = '';
-    private partialTextDirty = false;
-    private partialThinkingDirty = false;
+    private readonly partialBlocksByIndex = new Map<number, PartialBlock>();
+    private partialBlocksView: readonly SessionStreamBlock[] = EMPTY_STREAM_BLOCKS;
+    private partialBlocksDirty = false;
     /**
    * 流式 step 记录（chat-streaming-projection §2.1.2）：
    * - `currentStream`：当前 assistant step 的 streaming 记录（begin 即建，
@@ -248,7 +268,7 @@ export class SessionStreamUnit {
     private pendingChildIdsByTitle = new Map<string, string>();
     private pendingChildrenValue: readonly string[] = [];
 
-    /** ingress 合并队列（32ms 窗口内相邻同 kind 合并，禁止 kind 重排）。 */
+    /** ingress 合并队列（32ms 窗口内相邻同 kind 同块索引合并，禁止重排）。 */
     private ingressQueue: StreamWireChunk[] = [];
     private ingressTimer: ReturnType<typeof setTimeout> | null = null;
     /** 64ms apply 缓冲（蓝本 useSessionBatch 的纯数据部分，单元自持）。 */
@@ -491,7 +511,7 @@ export class SessionStreamUnit {
     snapshot(): SessionStreamUnitView {
         const streamRows = this.buildStreamRowsProjection();
         const previous = this.streamRowsValue;
-        // 流式行投影等值判定（字段级；tools 数组按引用——写入点 copy-on-write）。
+        // 流式行投影等值判定（字段级；blocks 数组按引用——物化缓存 copy-on-write）。
         let same = previous === streamRows;
         if (!same && previous.length === streamRows.length) {
             same = true;
@@ -501,9 +521,7 @@ export class SessionStreamUnit {
                 if (
                     left.streamId !== right.streamId ||
                     left.status !== right.status ||
-                    left.text !== right.text ||
-                    left.thinking !== right.thinking ||
-                    left.tools !== right.tools ||
+                    left.blocks !== right.blocks ||
                     left.messageId !== right.messageId
                 ) {
                     same = false;
@@ -523,15 +541,14 @@ export class SessionStreamUnit {
             metrics: {...this.metricsAcc},
             startedAtMs: this.startedAtMsValue,
             elapsedMs: this.elapsedMsValue,
-            partialText: this.materializePartialText(),
-            partialThinking: this.materializePartialThinking(),
+            partialBlocks: this.materializePartialBlocks(),
             streamRows: this.streamRowsValue,
             streamRowIds: this.streamRowIdsValue,
             pendingChildren: [...this.pendingChildrenValue],
             // 引用稳定（修隐藏 webview 被记脏）：messages 数组与 title 映射在内容
             // 未变时必须保持同一引用——ChatTranscriptWebView 的 memo 与
             // pendingSubagentSessions effect 都按引用比较，每次快照造新引用会让
-            // 任意会话的 64ms 节拍通知打穿 memo、向隐藏 webview 发全量快照。
+            // 任意会话的流式通知打穿 memo、向隐藏 webview 发全量快照。
             // 两字段的写入点均为「内容变化才换新引用」（copy-on-write），见
             // applyMessages / registerPendingChild / clearPendingChildren。
             pendingChildrenByTitle: this.pendingChildIdsByTitle,
@@ -552,8 +569,8 @@ export class SessionStreamUnit {
    * nm-style: keep-public — manager 的 TEXT_DELTA 事件路由入口，写单元私有
    * 指标/partial 缓冲；测试按事件口径直接驱动。
    */
-    ingestTextDelta(runId: string, text: string): boolean {
-        return this.ingestDelta(runId, 'text', text);
+    ingestTextDelta(runId: string, blockIndex: number, text: string): boolean {
+        return this.ingestDelta(runId, blockIndex, 'text', text);
     }
 
     /**
@@ -561,8 +578,8 @@ export class SessionStreamUnit {
    *
    * nm-style: keep-public — manager 的 THINKING_DELTA 事件路由入口。
    */
-    ingestThinkingDelta(runId: string, text: string): boolean {
-        return this.ingestDelta(runId, 'thinking', text);
+    ingestThinkingDelta(runId: string, blockIndex: number, text: string): boolean {
+        return this.ingestDelta(runId, blockIndex, 'thinking', text);
     }
 
     /**
@@ -643,35 +660,52 @@ export class SessionStreamUnit {
 
     /**
    * tool-use 事件（manager 按 sessionId 路由，EVENT_AGENT_STREAM_TOOL_USE）：
-   * 追加当前 step 记录的 tools（按 toolUseId 去重）并**立即**向可见句柄推
-   * tools-only 的 stream-batch——工具状态不是持久字段，不能等 64ms apply
-   * 节拍（applyStreamSegments 在 segments 为空时早退，不能依赖它）。
+   * 把工具调用块按 blockIndex 落进当前 step 的有序块表（按 toolUseId 去重）
+   * 并**立即**向可见句柄推 tools-only 的 stream-batch——工具状态不是持久
+   * 字段，不能等后续 delta。
    * 守卫同 delta：running 态 + runId 所有权。返回是否生效。
    *
    * nm-style: keep-public — manager 的 tool-use 事件唯一入口；写入 unit 私有
    * currentStream 投影并同步推送 tools-only batch，不能拆到调用侧。
    */
-    ingestToolUse(runId: string, tool: StreamToolUseEvent): boolean {
+    ingestToolUse(runId: string, blockIndex: number, tool: StreamToolUseEvent): boolean {
         const current = this.currentStream;
+        // nm-style: keep-branch — 守卫是十条取反条件，翻成肯定条件要把后面整段缩进一层、条件本身更难读。
         if (
             this.destroyed ||
             this.status !== 'running' ||
             this.runIdValue !== runId ||
             current == null ||
-            current.tools.some(entry => entry.toolUseId === tool.id)
+            !isValidBlockIndex(blockIndex) ||
+            this.partialBlocksByIndex.has(blockIndex) ||
+            [...this.partialBlocksByIndex.values()].some(
+                block => block.type === 'tool_use' && block.view.toolUseId === tool.id,
+            )
         ) {
             return false;
         }
-        const tools: readonly SessionStreamToolView[] = [
-            ...current.tools,
-            {
+        this.partialBlocksByIndex.set(blockIndex, {
+            type: 'tool_use',
+            view: {
+                type: 'tool_use',
                 toolUseId: tool.id,
                 name: tool.name,
                 input: tool.input,
                 status: 'pending',
             },
-        ];
-        this.currentStream = {...current, tools};
+        });
+        this.partialBlocksDirty = true;
+        const tools: SessionStreamToolView[] = [];
+        for (const block of this.materializePartialBlocks()) {
+            if (block.type === 'tool_use') {
+                tools.push({
+                    toolUseId: block.toolUseId,
+                    name: block.name,
+                    input: block.input,
+                    status: block.status,
+                });
+            }
+        }
         this.pushStreamPayload({
             type: 'stream-batch',
             streamId: current.streamId,
@@ -1147,38 +1181,42 @@ export class SessionStreamUnit {
         this.streamRowIdsValue = trimStreamRowIds(next);
     }
 
-    /** delta 统一入口：守卫 → 指标归账 → 入队 → 调度 32ms 合并。返回是否生效。 */
+    /** delta 统一入口：守卫 → 指标归账 → 按块索引入队 → 调度 32ms 合并。返回是否生效。 */
     // prettier-ignore
-    private ingestDelta(runId: string, kind: StreamWireKind, text: string): boolean {
-        if (this.destroyed || text.length === 0) {
+    private ingestDelta(runId: string, blockIndex: number, kind: StreamWireKind, text: string): boolean {
+        if (this.destroyed || text.length === 0 || !isValidBlockIndex(blockIndex)) {
             return false;
         }
         if (this.status !== 'running' || this.runIdValue !== runId) {
             return false;
         }
-        if (kind === 'text') {
-            this.metricsAcc.textChars += text.length;
-            this.textTokenEstimator.push(text);
-        } else {
-            this.metricsAcc.thinkingChars += text.length;
-            this.thinkingTokenEstimator.push(text);
+        const block = this.partialBlocksByIndex.get(blockIndex);
+        if (block == null || block.type === kind) {
+            if (kind === 'text') {
+                this.metricsAcc.textChars += text.length;
+                this.textTokenEstimator.push(text);
+            } else {
+                this.metricsAcc.thinkingChars += text.length;
+                this.thinkingTokenEstimator.push(text);
+            }
+            // token 估算（stream-metrics-native ①②）：每个 delta 归账后重算
+            // `基线 + 增量估算`。增量来自正文/思考两条尾窗计数器（九桶权重估算）。
+            // usage 真值成为基线后增量继续叠加——数字持续增长，不再停在上一条
+            // usage 的累计值上（多步 run 冻结缺陷的修复点）。
+            const increment = this.estimateIncrementTokens();
+            const tokens = StreamTokenAnchor.composeTokens(this.baseTokens, increment);
+            this.metricsAcc.completionTokens = tokens;
+            this.sampleRate();
+            StreamWireQueue.append(this.ingressQueue, {kind, delta: text, blockIndex});
+            if (this.ingressTimer == null) {
+                this.ingressTimer = setTimeout(() => {
+                    this.ingressTimer = null;
+                    this.flushIngressToApplyBuffer();
+                }, SESSION_STREAM_INGRESS_COALESCE_MS);
+            }
+            return true;
         }
-        // token 估算（stream-metrics-native ①②）：每个 delta 归账后重算
-        // `基线 + 增量估算`。增量来自正文/思考两条尾窗计数器（九桶权重估算）。
-        // usage 真值成为基线后增量继续叠加——数字持续增长，不再停在上一条
-        // usage 的累计值上（多步 run 冻结缺陷的修复点）。
-        const increment = this.estimateIncrementTokens();
-        const tokens = StreamTokenAnchor.composeTokens(this.baseTokens, increment);
-        this.metricsAcc.completionTokens = tokens;
-        this.sampleRate();
-        StreamWireQueue.append(this.ingressQueue, {kind, delta: text});
-        if (this.ingressTimer == null) {
-            this.ingressTimer = setTimeout(() => {
-                this.ingressTimer = null;
-                this.flushIngressToApplyBuffer();
-            }, SESSION_STREAM_INGRESS_COALESCE_MS);
-        }
-        return true;
+        return false;
     }
 
     /** ingress 队列合并后压进 apply 缓冲（空队列 no-op）。 */
@@ -1206,16 +1244,16 @@ export class SessionStreamUnit {
     }
 
     /**
-   * apply 叶子：合并段累积进单元 partial + 推给最后 attach 的可见句柄 +
-   * 触发投影变更通知（64ms 节拍，对齐蓝本 streamingText 的 setState 节奏）。
+   * apply 叶子：把到达的增量按 blockIndex 累积进当前 step 的块表 + 推给
+   * 最后 attach 的可见句柄 + 触发投影变更通知（64ms 节拍，对齐蓝本渲染节奏）。
    *
-   * 无句柄时推送自然落空，但 partial 照常累积——切走后事件仍消费（T-U2），
+   * 无句柄时推送自然落空，但块照常累积——切走后事件仍消费（T-U2），
    * 重进由宿主快照投影补齐（不再注入）。`streamId` 取当前 step 记录：边界
    * 前 flush 保证不跨 step（P0-5）；无当前记录（clearStreamProjection 后的
    * 迟到缓冲）直接丢弃，不得复活已清空的投影。
    *
-   * nm-style: keep-local — 共享 partialText/ThinkingSegments 与 currentStream
-   * 的 apply 累积阶段，partial 置脏与推送必须同拍。
+   * nm-style: keep-local — 共享 partialBlocksByIndex 与 currentStream
+   * 的 apply 累积阶段，块表置脏与推送必须同拍。
    */
     private applyStreamSegments(segments: readonly StreamWireChunk[]): void {
         if (segments.length === 0) {
@@ -1225,53 +1263,68 @@ export class SessionStreamUnit {
         if (current == null) {
             return;
         }
+        const wireSegments: StreamWireChunk[] = [];
         for (const seg of segments) {
-            if (seg.kind === 'text') {
-                this.partialTextSegments.push(seg.delta);
-                this.partialTextDirty = true;
-            } else {
-                this.partialThinkingSegments.push(seg.delta);
-                this.partialThinkingDirty = true;
+            const blockIndex = seg.blockIndex ?? 0;
+            let block = this.partialBlocksByIndex.get(blockIndex);
+            if (block == null) {
+                block = {type: seg.kind, segments: [], text: '', dirty: false};
+                this.partialBlocksByIndex.set(blockIndex, block);
             }
+            if (block.type === 'tool_use' || block.type !== seg.kind) {
+                continue;
+            }
+            block.segments.push(seg.delta);
+            block.dirty = true;
+            this.partialBlocksDirty = true;
+            wireSegments.push({kind: seg.kind, delta: seg.delta});
+        }
+        if (wireSegments.length === 0) {
+            return;
         }
         this.pushStreamPayload({
             type: 'stream-batch',
             streamId: current.streamId,
-            segments,
+            segments: wireSegments,
         });
         this.onProjectionChanged?.();
     }
 
     /**
-   * 物化本 step 的正文 partial（读取处 join 一次；未置脏直接回缓存）。
-   * 读频受 apply 节拍约束：置脏发生在 applyStreamSegments（64ms），之后
-   * 同一节拍内的任意多次读取（快照/注入/写通载荷）共享同一次 join。
+   * 物化本 step 的有序块列表（读取处按索引排序一次；未置脏直接回缓存）。
+   * text/thinking 块读取处 join 一次，空正文/思考块不进入投影；缺席索引不留
+   * 占位。物化结果按引用稳定（内容变化才换新数组）。
    */
-    private materializePartialText(): string {
-        if (this.partialTextDirty) {
-            this.partialTextCache = this.partialTextSegments.join('');
-            this.partialTextDirty = false;
+    private materializePartialBlocks(): readonly SessionStreamBlock[] {
+        if (this.partialBlocksDirty) {
+            const blocks: SessionStreamBlock[] = [];
+            const entries = [...this.partialBlocksByIndex.entries()].sort(
+                (left, right) => left[0] - right[0],
+            );
+            for (const [, block] of entries) {
+                if (block.type === 'tool_use') {
+                    blocks.push(block.view);
+                    continue;
+                }
+                if (block.dirty) {
+                    block.text = block.segments.join('');
+                    block.dirty = false;
+                }
+                if (block.text.length > 0) {
+                    blocks.push({type: block.type, text: block.text});
+                }
+            }
+            this.partialBlocksView = blocks;
+            this.partialBlocksDirty = false;
         }
-        return this.partialTextCache;
+        return this.partialBlocksView;
     }
 
-    /** 物化本 step 的思考 partial（语义同 {@link materializePartialText}）。 */
-    private materializePartialThinking(): string {
-        if (this.partialThinkingDirty) {
-            this.partialThinkingCache = this.partialThinkingSegments.join('');
-            this.partialThinkingDirty = false;
-        }
-        return this.partialThinkingCache;
-    }
-
-    /** 清零两段 partial（step 边界）：分段与缓存一起复位。 */
+    /** 清零 partial 块表（step 边界）：累积表、缓存与脏标记一起复位。 */
     private resetPartial(): void {
-        this.partialTextSegments = [];
-        this.partialThinkingSegments = [];
-        this.partialTextCache = '';
-        this.partialThinkingCache = '';
-        this.partialTextDirty = false;
-        this.partialThinkingDirty = false;
+        this.partialBlocksByIndex.clear();
+        this.partialBlocksView = EMPTY_STREAM_BLOCKS;
+        this.partialBlocksDirty = false;
     }
 
     /**
@@ -1284,17 +1337,14 @@ export class SessionStreamUnit {
         this.currentStream = {
             streamId: `st:${this.sessionId}:${this.streamEpoch}:${ordinal}`,
             status: 'streaming',
-            text: '',
-            thinking: '',
-            tools: [],
+            blocks: EMPTY_STREAM_BLOCKS,
             messageId: null,
         };
     }
 
     /**
-   * 冻结当前 streaming 记录：把物化后的完整正文/思考抄进记录（之后只读
-   * 冻结值，resetPartial 不会清空）。空记录（text/thinking/tools 全空）
-   * 直接丢弃。
+   * 冻结当前 streaming 记录：把物化后的有序块列表抄进记录（之后只读
+   * 冻结值，resetPartial 不会清空）。空记录（没有任何块）直接丢弃。
    *
    * `messageId`：STEP_COMMITTED 带来的本 step 落库行 id（P1-2 根修）。有
    * id 即**直接接管**——写 messageId + streamRowIds，记录不进 finishedStreams
@@ -1308,20 +1358,14 @@ export class SessionStreamUnit {
         if (record == null) {
             return;
         }
-        const text = this.materializePartialText();
-        const thinking = this.materializePartialThinking();
-        if (
-            text.length === 0 &&
-            thinking.length === 0 &&
-            record.tools.length === 0
-        ) {
+        const blocks = this.materializePartialBlocks();
+        if (blocks.length === 0) {
             return;
         }
         const frozen: StreamStepRecord = {
-            ...record,
+            streamId: record.streamId,
             status: 'finished',
-            text,
-            thinking,
+            blocks,
             messageId: messageId ?? record.messageId,
         };
         if (frozen.messageId != null) {
@@ -1344,7 +1388,7 @@ export class SessionStreamUnit {
    * 每次调用新数组；引用稳定由 snapshot() 的等值比较兜住（T-SP32）。
    *
    * nm-style: keep-local — 共享 finishedStreams/currentStream 与 partial
-   * 物化缓存的投影阶段，规则集中在一处才能保证行序。
+   * 块表物化缓存的投影阶段，规则集中在一处才能保证行序。
    */
     private buildStreamRowsProjection(): SessionStreamMessageProjection[] {
         const rows: SessionStreamMessageProjection[] = [];
@@ -1356,9 +1400,10 @@ export class SessionStreamUnit {
         }
         const current = this.currentStream;
         if (current != null) {
-            const text = this.materializePartialText();
-            const thinking = this.materializePartialThinking();
-            rows.push(projectStreamRecord({...current, text, thinking}));
+            rows.push(projectStreamRecord({
+                ...current,
+                blocks: this.materializePartialBlocks(),
+            }));
         }
         return rows;
     }
@@ -1368,26 +1413,20 @@ export class SessionStreamUnit {
 // / 裁决 7：域出口不转出实现值，纯判定归纯函数区）——调用方
 // `StreamUnitStatus.isSettled(...)`（@/lib/logic/chat/stream-unit-status）。
 
-/** 记录 text/thinking/tools 是否全空（空记录不进入流式行投影）。 */
+/** 记录是否没有任何内容块（空记录不进入流式行投影）。 */
 function isStreamRecordEmpty(record: StreamStepRecord): boolean {
-    return (
-        record.text.length === 0 &&
-        record.thinking.length === 0 &&
-        record.tools.length === 0
-    );
+    return record.blocks.length === 0;
 }
 
 /** 流式行投影的短别名（让 helper 签名保持一行）。 */
 type StreamRow = SessionStreamMessageProjection;
 
-/** 记录 → 投影（当前 streaming 记录由调用方传入物化后的 text/thinking）。 */
+/** 记录 → 投影（当前 streaming 记录由调用方传入物化后的有序块列表）。 */
 function projectStreamRecord(record: StreamStepRecord): StreamRow {
     return {
         streamId: record.streamId,
         status: record.status,
-        text: record.text,
-        thinking: record.thinking,
-        tools: record.tools,
+        blocks: record.blocks,
         messageId: record.messageId,
     };
 }

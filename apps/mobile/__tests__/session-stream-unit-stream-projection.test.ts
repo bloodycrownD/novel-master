@@ -145,8 +145,9 @@ function publishText(
     sessionId: string,
     runId: string,
     text: string,
+    blockIndex = 0,
 ): void {
-    eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {sessionId, runId, text});
+    eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {sessionId, runId, blockIndex, text});
 }
 
 function publishStep(
@@ -182,10 +183,12 @@ function publishToolUse(
     runId: string,
     id: string,
     name = 'read',
+    blockIndex = 1,
 ): void {
     eventBus.publish(EVENT_AGENT_STREAM_TOOL_USE, {
         sessionId,
         runId,
+        blockIndex,
         id,
         name,
         input: {path: 'a.md'},
@@ -241,7 +244,7 @@ describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
         const firstId = unit.snapshot().streamRows[0]?.streamId;
         const recorder = recordingHandle('w');
         unit.attachWebview(recorder.handle);
-        unit.ingestTextDelta('r1', 'step1-body');
+        unit.ingestTextDelta('r1', 0, 'step1-body');
 
         expect(unit.handleStepCommitted('r1', 'assistant')).toBe(true);
         const rows = unit.snapshot().streamRows;
@@ -249,10 +252,10 @@ describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
         expect(rows[0]).toMatchObject({
             streamId: firstId,
             status: 'finished',
-            text: 'step1-body',
+            blocks: [{type: 'text', text: 'step1-body'}],
             messageId: null,
         });
-        expect(rows[1]).toMatchObject({status: 'streaming', text: ''});
+        expect(rows[1]).toMatchObject({status: 'streaming', blocks: []});
         expect(rows[1]?.streamId).not.toBe(firstId);
         // 步边界不再广播清尾（reset-stream 只留给消息操作）
         expect(recorder.controls).toEqual([]);
@@ -263,13 +266,13 @@ describe('SessionStreamUnit 流式 step 记录（T-SP15）', () => {
         const unit = new SessionStreamUnit({sessionId: 'a', projectId: 'p'});
         unit.begin();
         unit.markRunning('r1');
-        unit.ingestTextDelta('r1', 'tool step');
+        unit.ingestTextDelta('r1', 0, 'tool step');
 
         expect(unit.handleStepCommitted('r1', 'tool_results')).toBe(true);
         const rows = unit.snapshot().streamRows;
         expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({status: 'streaming', text: ''});
-        expect(unit.snapshot().partialText).toBe('');
+        expect(rows[0]).toMatchObject({status: 'streaming', blocks: []});
+        expect(unit.snapshot().partialBlocks).toEqual([]);
         unit.destroy();
     });
 
@@ -332,23 +335,31 @@ describe('tool-use 订阅与 tools-only stream-batch（T-SP16）', () => {
                 ],
             },
         ]);
-        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.tools).toHaveLength(1);
+        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.blocks).toEqual([
+            {
+                type: 'tool_use',
+                toolUseId: 'tool-1',
+                name: 'read',
+                input: {path: 'a.md'},
+                status: 'pending',
+            },
+        ]);
 
         // 重复 toolUseId：不重复追加、不再推
         publishToolUse(h.eventBus, 's', 'r1', 'tool-1');
         expect(recorder.payloads).toHaveLength(1);
-        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.tools).toHaveLength(1);
+        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.blocks).toHaveLength(1);
     });
 
     it('非 running（starting）与错 runId 的 tool-use 忽略', () => {
         h.manager.startRun('s', 'p', new UserInput('hi'));
         // starting：runId 未回填
         publishToolUse(h.eventBus, 's', 'r1', 'tool-early');
-        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.tools).toEqual([]);
+        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.blocks).toEqual([]);
 
         publishStarted(h.eventBus, 's', 'r1');
         publishToolUse(h.eventBus, 's', 'r-other', 'tool-stale');
-        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.tools).toEqual([]);
+        expect(h.manager.snapshot('s')?.streamRows.at(-1)?.blocks).toEqual([]);
     });
 });
 
@@ -450,7 +461,7 @@ describe('DB 接管映射（T-SP17）', () => {
         unit.begin();
         unit.markRunning('r1');
         const streamId = unit.snapshot().streamRows[0]?.streamId;
-        unit.ingestTextDelta('r1', 'answer');
+        unit.ingestTextDelta('r1', 0, 'answer');
         jest.advanceTimersByTime(
             SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
         );
@@ -492,7 +503,7 @@ describe('DB 接管映射（T-SP17）', () => {
             });
             unit.begin();
             unit.markRunning('r1');
-            unit.ingestTextDelta('r1', 'answer');
+            unit.ingestTextDelta('r1', 0, 'answer');
             jest.advanceTimersByTime(
                 SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
             );
@@ -507,7 +518,11 @@ describe('DB 接管映射（T-SP17）', () => {
                     .streamRows.some(
                         row =>
                             row.status === 'finished' &&
-                            row.text === 'answer' &&
+                            row.blocks.some(
+                                block =>
+                                    block.type === 'text' &&
+                                    block.text === 'answer',
+                            ) &&
                             row.messageId == null,
                     ),
             ).toBe(true);
@@ -591,21 +606,28 @@ describe('snapshot 引用稳定（T-SP32）', () => {
         unit.ingestUsage('r1', 42);
         expect(unit.snapshot().streamRows).toBe(first.streamRows);
 
-        unit.ingestTextDelta('r1', 'abc');
+        unit.ingestTextDelta('r1', 0, 'abc');
         jest.advanceTimersByTime(
             SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
         );
         const afterText = unit.snapshot();
         expect(afterText.streamRows).not.toBe(first.streamRows);
-        expect(afterText.streamRows.at(-1)?.text).toBe('abc');
+        expect(afterText.streamRows.at(-1)?.blocks).toEqual([
+            {type: 'text', text: 'abc'},
+        ]);
 
-        // tools 变化换新引用（且带 streamId 的 tools-only batch 推送）
+        // tool_use 块落位换新引用（且带 streamId 的 tools-only batch 推送）
         const recorder = recordingHandle('w');
         unit.attachWebview(recorder.handle);
-        unit.ingestToolUse('r1', {id: 't1', name: 'read', input: {}});
+        unit.ingestToolUse('r1', 1, {id: 't1', name: 'read', input: {}});
         const afterTools = unit.snapshot();
         expect(afterTools.streamRows).not.toBe(afterText.streamRows);
-        expect(afterTools.streamRows.at(-1)?.tools).toHaveLength(1);
+        expect(afterTools.streamRows.at(-1)?.blocks).toHaveLength(2);
+        expect(afterTools.streamRows.at(-1)?.blocks[1]).toMatchObject({
+            type: 'tool_use',
+            toolUseId: 't1',
+            status: 'pending',
+        });
         unit.destroy();
     });
 });
@@ -625,8 +647,7 @@ describe('interrupted 投影与 clearStreamProjection', () => {
                     completionTokens: 1,
                     tokenSource: 'heuristic',
                 },
-                partialText: '半截',
-                partialThinking: '',
+                partialBlocks: [{type: 'text', text: '半截'}],
                 pendingChildren: [],
             }),
         ).toBe(true);
@@ -636,9 +657,7 @@ describe('interrupted 投影与 clearStreamProjection', () => {
         expect(rows[0]).toEqual({
             streamId: `st:s:interrupted:${CLOCK_START_MS + 5_000}`,
             status: 'finished',
-            text: '半截',
-            thinking: '',
-            tools: [],
+            blocks: [{type: 'text', text: '半截'}],
             messageId: null,
         });
 
@@ -647,7 +666,7 @@ describe('interrupted 投影与 clearStreamProjection', () => {
         const removed = unit.clearStreamProjection();
         expect(removed).toEqual([rows[0]?.streamId]);
         expect(unit.snapshot().streamRows).toEqual([]);
-        expect(unit.snapshot().partialText).toBe('');
+        expect(unit.snapshot().partialBlocks).toEqual([]);
         expect(unit.getStreamRowIds().get('db-1')).toBe('st:handover');
         unit.destroy();
     });
@@ -658,7 +677,7 @@ describe('interrupted 投影与 clearStreamProjection', () => {
             const unit = new SessionStreamUnit({sessionId: 's', projectId: 'p'});
             unit.begin();
             unit.markRunning('r1');
-            unit.ingestTextDelta('r1', 'adopted-body');
+            unit.ingestTextDelta('r1', 0, 'adopted-body');
             jest.advanceTimersByTime(
                 SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
             );
@@ -667,7 +686,7 @@ describe('interrupted 投影与 clearStreamProjection', () => {
             expect(adoptedId).toBeDefined();
 
             // 再冻结一条未接管的 finished（旧事件形态/失败路径）
-            unit.ingestTextDelta('r1', 'pending-body');
+            unit.ingestTextDelta('r1', 0, 'pending-body');
             jest.advanceTimersByTime(
                 SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
             );
@@ -698,7 +717,7 @@ describe('P2-11: 已接管记录不驻留 finishedStreams', () => {
             unit.begin();
             unit.markRunning('r1');
             for (let i = 0; i < 40; i += 1) {
-                unit.ingestTextDelta('r1', `step-${i}`);
+                unit.ingestTextDelta('r1', 0, `step-${i}`);
                 jest.advanceTimersByTime(
                     SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
                 );
@@ -850,5 +869,132 @@ describe('streamRowIds 生命周期（P1-3 / P2-18f）', () => {
         expect(h.manager.snapshot('s')?.streamRowIds.get(assistant.id)).toBe(
             streamId,
         );
+    });
+});
+
+describe('有序块投影（按 blockIndex 归位）', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    function runningUnit(): SessionStreamUnit {
+        const unit = new SessionStreamUnit({sessionId: 's', projectId: 'p'});
+        expect(unit.begin()).toBe(true);
+        expect(unit.markRunning('r1')).toBe(true);
+        return unit;
+    }
+
+    function flush(): void {
+        jest.advanceTimersByTime(
+            SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
+        );
+    }
+
+    it('同索引追加、不同块保序：思考 0 → 正文 1 → 工具调用 2', () => {
+        const unit = runningUnit();
+        unit.ingestThinkingDelta('r1', 0, '先想');
+        unit.ingestThinkingDelta('r1', 0, '再想');
+        unit.ingestTextDelta('r1', 1, '正文');
+        unit.ingestToolUse('r1', 2, {id: 't1', name: 'read', input: {path: 'a.md'}});
+        flush();
+
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'thinking', text: '先想再想'},
+            {type: 'text', text: '正文'},
+            {
+                type: 'tool_use',
+                toolUseId: 't1',
+                name: 'read',
+                input: {path: 'a.md'},
+                status: 'pending',
+            },
+        ]);
+        expect(unit.snapshot().streamRows.at(-1)?.blocks).toEqual(
+            unit.snapshot().partialBlocks,
+        );
+        unit.destroy();
+    });
+
+    it('同一块索引的增量按到达顺序追加（跨多个 apply 节拍也不丢边界）', () => {
+        const unit = runningUnit();
+        unit.ingestTextDelta('r1', 0, 'A');
+        unit.ingestTextDelta('r1', 0, 'B');
+        flush();
+        unit.ingestTextDelta('r1', 0, 'C');
+        flush();
+
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: 'ABC'},
+        ]);
+        unit.destroy();
+    });
+
+    it('相邻同类型的不同内容块不合并', () => {
+        const unit = runningUnit();
+        unit.ingestTextDelta('r1', 1, '第一块');
+        flush();
+        unit.ingestTextDelta('r1', 3, '第二块');
+        flush();
+
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: '第一块'},
+            {type: 'text', text: '第二块'},
+        ]);
+        unit.destroy();
+    });
+
+    it('缺席索引不留占位：索引 0 与 5 只产出两个块', () => {
+        const unit = runningUnit();
+        unit.ingestThinkingDelta('r1', 0, '想');
+        unit.ingestTextDelta('r1', 5, '答');
+        flush();
+
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'thinking', text: '想'},
+            {type: 'text', text: '答'},
+        ]);
+        unit.destroy();
+    });
+
+    it('工具调用块按索引落位，不依赖到达先后', () => {
+        const unit = runningUnit();
+        unit.ingestTextDelta('r1', 0, '前文');
+        flush();
+        unit.ingestThinkingDelta('r1', 2, '后想');
+        flush();
+        unit.ingestToolUse('r1', 1, {id: 't1', name: 'grep', input: {q: 'x'}});
+
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: '前文'},
+            {
+                type: 'tool_use',
+                toolUseId: 't1',
+                name: 'grep',
+                input: {q: 'x'},
+                status: 'pending',
+            },
+            {type: 'thinking', text: '后想'},
+        ]);
+        unit.destroy();
+    });
+
+    it('非法 blockIndex 与同索引换类型被拒绝', () => {
+        const unit = runningUnit();
+        expect(unit.ingestTextDelta('r1', -1, 'bad')).toBe(false);
+        expect(unit.ingestThinkingDelta('r1', 1.5, 'bad')).toBe(false);
+        expect(unit.ingestToolUse('r1', -2, {id: 't1', name: 'read', input: {}})).toBe(false);
+
+        expect(unit.ingestTextDelta('r1', 0, 'text')).toBe(true);
+        flush();
+        expect(unit.ingestThinkingDelta('r1', 0, 'thinking')).toBe(false);
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: 'text'},
+        ]);
+        expect(unit.snapshot().metrics.thinkingChars).toBe(0);
+        unit.destroy();
     });
 });

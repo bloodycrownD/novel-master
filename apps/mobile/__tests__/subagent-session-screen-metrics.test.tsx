@@ -245,6 +245,7 @@ function driveConsumptiveRun(eventBus: SimpleEventBus, deltaCount = 6): void {
         eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: CHILD_SESSION_ID,
             runId: 'rc',
+            blockIndex: 0,
             text: 'x'.repeat(50),
         });
         jest.advanceTimersByTime(250);
@@ -349,8 +350,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
                 completionTokens: 30,
                 tokenSource: 'usage',
             },
-            partialText: '中断正文',
-            partialThinking: '',
+            partialBlocks: [{type: 'text', text: '中断正文'}],
             pendingChildren: [],
         });
 
@@ -377,8 +377,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
                 completionTokens: 0,
                 tokenSource: 'heuristic',
             },
-            partialText: '',
-            partialThinking: '',
+            partialBlocks: [],
             pendingChildren: [],
         });
 
@@ -403,8 +402,7 @@ describe('SubagentSessionScreen 指标条渲染（G-2）', () => {
                 completionTokens: 30,
                 tokenSource: 'usage',
             },
-            partialText: '中断正文',
-            partialThinking: '',
+            partialBlocks: [{type: 'text', text: '中断正文'}],
             pendingChildren: [],
         });
         // 错误通道迁移二期后走 Result（sheet 侧 `!ok` 即 throw）。详情 DTO 已无
@@ -667,8 +665,7 @@ function makeUnitView(
         },
         startedAtMs: 0,
         elapsedMs: null,
-        partialText: '',
-        partialThinking: '',
+        partialBlocks: [],
         streamRows: [],
         streamRowIds: new Map<string, string>(),
         pendingChildren: [],
@@ -725,9 +722,10 @@ describe('SubagentSessionScreen 消费侧投影接线（P1-3/P2-5/P2-18c）', ()
             {
                 streamId: 'st-1',
                 status: 'streaming',
-                text: '流式正文',
-                thinking: '流式思考',
-                tools: [],
+                blocks: [
+                    {type: 'thinking', text: '流式思考'},
+                    {type: 'text', text: '流式正文'},
+                ],
                 messageId: null,
             },
         ];

@@ -197,6 +197,7 @@ function driveRun(
         eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: 'x'.repeat(50),
         });
         jest.advanceTimersByTime(250);
@@ -295,6 +296,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
             h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
                 sessionId: 's1',
                 runId: 'r1',
+                blockIndex: 0,
                 text: 'x'.repeat(50),
             });
         }
@@ -318,6 +320,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: 'x'.repeat(50),
         });
         const nextTokens = h.manager.snapshot('s1')!.metrics.completionTokens;
@@ -444,6 +447,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
             h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
                 sessionId: childId,
                 runId: 'rc',
+                blockIndex: 0,
                 text: 'x'.repeat(50),
             });
             jest.advanceTimersByTime(250);
@@ -603,6 +607,7 @@ describe('冻结末值速率（stream-metrics-tokens-final-rate）', () => {
             h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
                 sessionId: childId,
                 runId: 'rc',
+                blockIndex: 0,
                 text: 'x'.repeat(50),
             });
             jest.advanceTimersByTime(250);

@@ -68,12 +68,20 @@ type StreamApplyBufferPushAllParams = {
     readonly chunks: readonly StreamWireChunk[];
 };
 
+/** 入队拷贝：保留可选 blockIndex（去掉则不同内容块在 apply 时撞成同一块）。 */
+function toQueuedChunk(chunk: StreamWireChunk): StreamWireChunk {
+    if (chunk.blockIndex == null) {
+        return {kind: chunk.kind, delta: chunk.delta};
+    }
+    return {kind: chunk.kind, delta: chunk.delta, blockIndex: chunk.blockIndex};
+}
+
 function push(p: StreamApplyBufferPushParams): void {
     const {slot, onFlush, flushIntervalMs, maxCharsPerBuffer, chunk} = p;
     if (chunk.delta.length === 0) {
         return;
     }
-    slot.queue.push({kind: chunk.kind, delta: chunk.delta});
+    slot.queue.push(toQueuedChunk(chunk));
     maybeForceFlushOnOverflow(slot, onFlush, maxCharsPerBuffer);
     if (slot.queue.length > 0) {
         schedule(slot, onFlush, flushIntervalMs);
@@ -86,7 +94,7 @@ function pushAll(p: StreamApplyBufferPushAllParams): void {
         if (chunk.delta.length === 0) {
             continue;
         }
-        slot.queue.push({kind: chunk.kind, delta: chunk.delta});
+        slot.queue.push(toQueuedChunk(chunk));
     }
     if (slot.queue.length === 0) {
         return;

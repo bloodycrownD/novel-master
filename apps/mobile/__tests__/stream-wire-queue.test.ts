@@ -26,6 +26,18 @@ describe('stream-wire-queue', () => {
         ]);
     });
 
+    it('相邻同 kind 不同块索引不合并；同索引合并保留 blockIndex', () => {
+        const queue: StreamWireChunk[] = [];
+        StreamWireQueue.append(queue, {kind: 'text', delta: 'a', blockIndex: 1});
+        StreamWireQueue.append(queue, {kind: 'text', delta: 'b', blockIndex: 1});
+        StreamWireQueue.append(queue, {kind: 'text', delta: 'c', blockIndex: 3});
+        expect(queue).toEqual([
+            {kind: 'text', delta: 'ab', blockIndex: 1},
+            {kind: 'text', delta: 'c', blockIndex: 3},
+        ]);
+        expect(StreamWireQueue.coalesce(queue)).toEqual(queue);
+    });
+
     it('coalesceWireQueue 不跨 kind 重排', () => {
         const input: StreamWireChunk[] = [
             {kind: 'thinking', delta: 'a'},

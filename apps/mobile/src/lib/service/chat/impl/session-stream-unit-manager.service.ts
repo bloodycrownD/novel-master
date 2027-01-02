@@ -285,7 +285,7 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
    */
     private readonly onToolUse = (payload: AgentStreamToolUsePayload): void => {
         const tool = {id: payload.id, name: payload.name, input: payload.input};
-        this.units.get(payload.sessionId)?.ingestToolUse(payload.runId, tool);
+        this.units.get(payload.sessionId)?.ingestToolUse(payload.runId, payload.blockIndex, tool);
     };
 
     /**
@@ -370,18 +370,18 @@ export class SessionStreamUnitManager implements SessionStreamUnitManagerPort {
             bus.subscribe(EVENT_AGENT_STREAM_TEXT_DELTA, (payload: AgentStreamTextDeltaPayload) => {
                 const unit = this.units.get(payload.sessionId);
                 if (unit != null) {
-                    unit.ingestTextDelta(payload.runId, payload.text);
+                    unit.ingestTextDelta(payload.runId, payload.blockIndex, payload.text);
                 }
             }),
             bus.subscribe(EVENT_AGENT_STREAM_THINKING_DELTA, (payload: AgentStreamThinkingDeltaPayload) => {
                 const unit = this.units.get(payload.sessionId);
                 if (unit != null) {
-                    unit.ingestThinkingDelta(payload.runId, payload.text);
+                    unit.ingestThinkingDelta(payload.runId, payload.blockIndex, payload.text);
                 }
             }),
-            // tool-use（chat-streaming-projection Step 2）：进当前 step 记录的
-            // tools 并立即推 tools-only 的 stream-batch。tool 状态不是持久字段，
-            // 不写通（只由单元内的 onProjectionChanged 通知）。
+            // tool-use（chat-streaming-projection Step 2）：按 blockIndex 落进当前
+            // step 的有序块表并立即推 tools-only 的 stream-batch。tool 状态不是
+            // 持久字段，不写通（只由单元内的 onProjectionChanged 通知）。
             bus.subscribe(EVENT_AGENT_STREAM_TOOL_USE, this.onToolUse),
             // STEP_COMMITTED：step 边界冲刷 + partial 清零 + 注入标记复位。
             // 单元内含 runId 所有权守卫，生效才触发投影通知；落盘状态由核心回合

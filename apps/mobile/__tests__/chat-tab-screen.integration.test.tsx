@@ -861,24 +861,27 @@ describe('ChatTabScreen integration', () => {
                 bus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
                     sessionId: 's1',
                     runId: 'r1',
+                    blockIndex: 0,
                     text,
                 });
             }
         });
         // 单元 ingress 32ms 合并窗口：delta 不会同步进 apply 缓冲，投影不动。
-        expect(mockHarnessManager!.snapshot('s1')?.partialText).toBe('');
+        expect(mockHarnessManager!.snapshot('s1')?.partialBlocks).toEqual([]);
 
         await act(async () => {
             jest.advanceTimersByTime(32);
         });
         // 合并后一块 text chunk 进 apply 缓冲（64ms 节拍未到），投影仍不动。
-        expect(mockHarnessManager!.snapshot('s1')?.partialText).toBe('');
+        expect(mockHarnessManager!.snapshot('s1')?.partialBlocks).toEqual([]);
 
         await act(async () => {
             jest.advanceTimersByTime(64);
         });
         // apply 节拍到：partial 进投影（统一宿主的流式面从这条投影读）。
-        expect(mockHarnessManager!.snapshot('s1')?.partialText).toBe('ABC');
+        expect(mockHarnessManager!.snapshot('s1')?.partialBlocks).toEqual([
+            {type: 'text', text: 'ABC'},
+        ]);
     });
 
     it('T-SP26 / T-R3 顺序：重进注入的 streamDelta 晚于 sessionSnapshot（先 snapshot 后 inject）', async () => {
@@ -894,15 +897,16 @@ describe('ChatTabScreen integration', () => {
         mockRuntime.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: '重进恢复的 partial 正文',
         });
         // 等 apply 节拍（32ms ingress + 64ms apply）把 partial 落进单元投影。
         await act(async () => {
             jest.advanceTimersByTime(96);
         });
-        expect(mockHarnessManager!.snapshot('s1')?.partialText).toBe(
-            '重进恢复的 partial 正文',
-        );
+        expect(mockHarnessManager!.snapshot('s1')?.partialBlocks).toEqual([
+            {type: 'text', text: '重进恢复的 partial 正文'},
+        ]);
 
         let tree: TestRenderer.ReactTestRenderer;
         await act(async () => {

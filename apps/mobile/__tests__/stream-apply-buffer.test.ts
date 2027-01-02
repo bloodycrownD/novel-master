@@ -20,6 +20,23 @@ describe('stream-apply-buffer', () => {
         jest.useRealTimers();
     });
 
+    it('flush 保留 blockIndex（同 kind 不同块索引不丢失归属）', () => {
+        jest.useFakeTimers();
+        const flushed: number[] = [];
+        const buffer = StreamApplyBuffer.create(
+            segments => {
+                flushed.push(...segments.map(s => s.blockIndex ?? -1));
+            },
+            {flushIntervalMs: 64},
+        );
+        buffer.push({kind: 'text', delta: 'A', blockIndex: 1});
+        buffer.push({kind: 'text', delta: 'B', blockIndex: 3});
+        jest.advanceTimersByTime(64);
+        expect(flushed).toEqual([1, 3]);
+        buffer.dispose();
+        jest.useRealTimers();
+    });
+
     it('溢出强制 flush 且不丢弃 thinking', () => {
         jest.useFakeTimers();
         const flushed: string[][] = [];

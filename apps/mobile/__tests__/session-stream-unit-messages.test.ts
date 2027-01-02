@@ -208,10 +208,12 @@ function publishTextDelta(
     sessionId: string,
     runId: string,
     text: string,
+    blockIndex = 0,
 ): void {
     eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
         sessionId,
         runId,
+        blockIndex,
         text,
     });
 }
@@ -437,7 +439,7 @@ describe('step 级 reload：STEP_COMMITTED 后落库行进消息面与缓存', (
         await flushAsync();
 
         const snap = h.manager.snapshot('sess-a');
-        expect(snap?.partialText).toBe(''); // 冲刷后 partial 清零（管线语义）
+        expect(snap?.partialBlocks).toEqual([]); // 冲刷后 partial 清零（管线语义）
         expect(snap?.messages).toHaveLength(2);
         expect(snap?.messages[1].role).toBe('assistant');
         expect(SessionViewCache.get(SessionViewCache.key('p1', 'sess-a'))?.messages)
@@ -466,7 +468,9 @@ describe('T-U6: subagent 长任务期间消息可见（force 快照驱动）', (
         advanceStreamTimers();
         const snap = h.manager.snapshot('sess-a');
         expect(snap?.messages).toHaveLength(1);
-        expect(snap?.partialText).toBe('子代理跑着呢');
+        expect(snap?.partialBlocks).toEqual([
+            {type: 'text', text: '子代理跑着呢'},
+        ]);
         expect(snap?.status).toBe('running');
 
         // 子会话 run 终态：链接保留（并行 task 批整批 fork-join，tool_results
@@ -531,7 +535,9 @@ describe('回归: 消息面引用稳定（无关会话事件不打穿 webview me
         publishTextDelta(h.eventBus, 'sess-a', 'ra', 'A 会话正文');
         advanceStreamTimers();
         expect(h.manager.readMessagesSnapshot('sess-a')?.messages).toBe(refBefore);
-        expect(h.manager.snapshot('sess-a')?.partialText).toBe('A 会话正文');
+        expect(h.manager.snapshot('sess-a')?.partialBlocks).toEqual([
+            {type: 'text', text: 'A 会话正文'},
+        ]);
 
         // A 的消息面真实变化（step 落库新行 + force reload）：内容变了必须换新
         // 引用——否则 webview 漏渲染新行
@@ -900,7 +906,9 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
         h.manager.attachWebview('kid', handle);
         publishTextDelta(h.eventBus, 'kid', 'r1', '第一轮半截');
         advanceStreamTimers();
-        expect(h.manager.snapshot('kid')?.partialText).toBe('第一轮半截');
+        expect(h.manager.snapshot('kid')?.partialBlocks).toEqual([
+            {type: 'text', text: '第一轮半截'},
+        ]);
         publishFinished(h.eventBus, 'kid', 'r1');
         advanceStreamTimers();
         expect(h.manager.snapshot('kid')?.status).toBe('finished');
@@ -912,8 +920,7 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
         const snap = h.manager.snapshot('kid');
         expect(snap?.status).toBe('running');
         // 旧单元的流式残留不带进新单元
-        expect(snap?.partialText).toBe('');
-        expect(snap?.partialThinking).toBe('');
+        expect(snap?.partialBlocks).toEqual([]);
         expect(snap?.metrics.textChars).toBe(0);
         // 新单元 messages 起点为空，必须立刻回源填历史（否则二轮开场空白）
         expect(snap?.messages.map(m => m.seq)).toEqual([1]);
@@ -928,7 +935,9 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
         publishTextDelta(h.eventBus, 'kid', 'r2', '第二轮');
         advanceStreamTimers();
         expect(recorder.payloads.length).toBeGreaterThan(before);
-        expect(h.manager.snapshot('kid')?.partialText).toBe('第二轮');
+        expect(h.manager.snapshot('kid')?.partialBlocks).toEqual([
+            {type: 'text', text: '第二轮'},
+        ]);
 
         // —— 替换后新单元的副作用面（spec F-B3 三件）——
 
@@ -948,13 +957,13 @@ describe('F-B3 复用子会话：宽限期内二次 RUN_STARTED 替换吸收（H
         expect(h.manager.snapshot('kid')?.streamRows.at(-1)).toMatchObject({
             streamId: secondRunStreamId,
             status: 'streaming',
-            text: '第二轮',
+            blocks: [{type: 'text', text: '第二轮'}],
         });
 
         // ② 二轮 STEP 按新 runId 收口：partial 清零，metrics 保留（属于二轮自己）
         publishStepCommitted(h.eventBus, 'kid', 'r2');
         const afterStep = h.manager.snapshot('kid');
-        expect(afterStep?.partialText).toBe('');
+        expect(afterStep?.partialBlocks).toEqual([]);
         expect(afterStep?.metrics.textChars).toBeGreaterThan(0);
 
         // ③ 二轮 FINISHED 能被 finishRun 收口（runId 没回填就会永远 running），

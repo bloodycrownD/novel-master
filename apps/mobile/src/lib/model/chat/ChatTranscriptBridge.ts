@@ -71,8 +71,9 @@ export type TranscriptStreamCheckpoint = {
 };
 
 /**
- * 宿主 → Web 的流式行投影（spec §2.1.2；与 unit 的
- * `SessionStreamMessageProjection` 结构同形、分属两层）。
+ * 宿主 → Web 的流式行投影（spec §2.1.2）：由 unit 的有序块投影聚合而来
+ * （`TranscriptStreamProjection.buildStreamingRows`）；Web 侧仍按三分区渲染，
+ * unit 的完整块序保留在 `SessionStreamMessageProjection.blocks`。
  */
 export type TranscriptStreamingMessage = {
     readonly streamId: string;

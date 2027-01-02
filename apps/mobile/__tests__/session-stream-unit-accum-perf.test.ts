@@ -85,7 +85,7 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
             const start = performance.now();
             for (let w = 0; w < WINDOWS_PER_BUCKET; w++) {
                 for (let s = 0; s < SEGMENTS_PER_WINDOW; s++) {
-                    expect(unit.ingestTextDelta(RUN_ID, segments[segIndex])).toBe(true);
+                    expect(unit.ingestTextDelta(RUN_ID, 0, segments[segIndex])).toBe(true);
                     segIndex++;
                     // 模拟 manager 的 appendWritethroughSnapshot：逐 delta 事件读快照。
                     // dirty 缓存下同节拍多次读取共享一次 join——这是护栏要守住的路径。
@@ -119,8 +119,7 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
         // step 边界清零回归：冲刷后 partial 归空，新 step 从零累积。
         expect(unit.handleStepCommitted(RUN_ID, 'assistant')).toBe(true);
         const cleared = unit.snapshot();
-        expect(cleared.partialText).toBe('');
-        expect(cleared.partialThinking).toBe('');
+        expect(cleared.partialBlocks).toEqual([]);
         unit.destroy();
     });
 
@@ -137,13 +136,13 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
         let segIndex = 0;
         for (let w = 0; w < TOTAL_WINDOWS; w++) {
             for (let s = 0; s < SEGMENTS_PER_WINDOW; s++) {
-                unit.ingestTextDelta(RUN_ID, segments[segIndex]);
+                unit.ingestTextDelta(RUN_ID, 0, segments[segIndex]);
                 expectedText += segments[segIndex];
                 segIndex++;
                 if (segIndex % 3 === 0) {
                     const thinkSeg =
                         `t${segIndex}-` + 'y'.repeat(SEGMENT_CHARS - `t${segIndex}-`.length);
-                    unit.ingestThinkingDelta(RUN_ID, thinkSeg);
+                    unit.ingestThinkingDelta(RUN_ID, 1, thinkSeg);
                     expectedThinking += thinkSeg;
                 }
             }
@@ -153,9 +152,10 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
         }
 
         const snap = unit.snapshot();
-        expect(snap.partialText.length).toBe(TOTAL_CHARS);
-        expect(snap.partialText).toBe(expectedText);
-        expect(snap.partialThinking).toBe(expectedThinking);
+        expect(snap.partialBlocks).toEqual([
+            {type: 'text', text: expectedText},
+            {type: 'thinking', text: expectedThinking},
+        ]);
         unit.destroy();
 
         // 水合回填路径：回填字符串直接充当物化缓存，快照原样返回。
@@ -178,12 +178,13 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
                     completionTokens: hydratedTokens,
                     tokenSource: 'usage',
                 },
-                partialText: expectedText,
-                partialThinking: '',
+                partialBlocks: [{type: 'text', text: expectedText}],
                 pendingChildren: [],
             }),
         ).toBe(true);
-        expect(hydrated.snapshot().partialText).toBe(expectedText);
+        expect(hydrated.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: expectedText},
+        ]);
         expect(hydrated.snapshot().metrics.completionTokens).toBe(hydratedTokens);
         expect(hydrated.snapshot().metrics.tokenSource).toBe('usage');
         hydrated.destroy();
@@ -193,11 +194,13 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
         const unit = createRunningUnit();
         // 预置 2.5 万字符（首桶量级），物化一次。
         const chunk = 'x'.repeat(25_000);
-        unit.ingestTextDelta(RUN_ID, chunk);
+        unit.ingestTextDelta(RUN_ID, 0, chunk);
         jest.advanceTimersByTime(
             SESSION_STREAM_INGRESS_COALESCE_MS + SESSION_STREAM_APPLY_INTERVAL_MS,
         );
-        expect(unit.snapshot().partialText).toBe(chunk);
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: chunk},
+        ]);
 
         // 同节拍内（未再置脏）连续读快照：边际成本应为常量（缓存直读）。
         const reads = 5_000;
@@ -210,7 +213,9 @@ describe('SessionStreamUnit partial 数组化性能护栏（T-N5）', () => {
         // 一次 25k 字符 join；若每次读取都重新 join（缓存失效），5000×25k =
         // 1.25 亿字符的 join 远超预算。
         expect(elapsed).toBeLessThan(500);
-        expect(unit.snapshot().partialText).toBe(chunk);
+        expect(unit.snapshot().partialBlocks).toEqual([
+            {type: 'text', text: chunk},
+        ]);
         unit.destroy();
     });
 });

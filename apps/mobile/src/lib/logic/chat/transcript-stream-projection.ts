@@ -20,6 +20,9 @@ import {StreamTailHtml} from './prepare-stream-tail-html';
 /** 无流式行时的稳定空数组（避免消费者拿到新引用）。 */
 export const EMPTY_STREAMING_ROWS: readonly TranscriptStreamingMessage[] = [];
 
+/** unit 侧无流式行时的稳定空投影（仅内部取输入用）。 */
+const EMPTY_PROJECTION_ROWS: ProjectionInput = [];
+
 /** 无 DB 接管映射时的稳定空 Map（回滚开关关掉投影时也用它）。 */
 export const EMPTY_STREAM_ROW_IDS: ReadonlyMap<string, string> = new Map();
 
@@ -69,9 +72,13 @@ export const TranscriptStreamProjection = {
     /**
    * `unitView.streamRows` → 宿主 `streamingRows`（spec §2.1.2 投影规则由 unit 负责，
    * 本函数只做结构化映射 + 引用稳定）。`null` / 无投影返回稳定空数组。
+   *
+   * 网页端当前仍按 text / thinking / tools 三分区渲染：这里按块序聚合，
+   * 正文块与思考块各自拼接、工具卡按块序排列；unit 侧保留完整块序，待网页
+   * 渲染支持多块后再直接消费 blocks。
    */
     buildStreamingRows: (unitView: UnitView): StreamingRows => {
-        const input = unitView?.streamRows ?? EMPTY_STREAMING_ROWS;
+        const input: ProjectionInput = unitView?.streamRows ?? EMPTY_PROJECTION_ROWS;
         const cached = streamingRowsCache.get(input);
         if (cached != null) {
             return cached;
@@ -85,24 +92,36 @@ export const TranscriptStreamProjection = {
                 return (
                     row.streamId === next.streamId &&
                     row.status === next.status &&
-                    row.text === next.text &&
-                    row.thinking === next.thinking &&
-                    row.messageId === next.messageId &&
-                    row.tools === next.tools
+                    row.blocks === next.blocks &&
+                    row.messageId === next.messageId
                 );
             })
         ) {
             streamingRowsCache.set(input, lastProjectionMemo.output);
             return lastProjectionMemo.output;
         }
-        const output = input.map(message => ({
-            streamId: message.streamId,
-            status: message.status,
-            text: message.text,
-            thinking: message.thinking,
-            tools: message.tools.map(toBridgeTool),
-            messageId: message.messageId,
-        }));
+        const output = input.map(message => {
+            let text = '';
+            let thinking = '';
+            const tools: TranscriptToolView[] = [];
+            for (const block of message.blocks) {
+                if (block.type === 'text') {
+                    text += block.text;
+                } else if (block.type === 'thinking') {
+                    thinking += block.text;
+                } else {
+                    tools.push(toBridgeTool(block));
+                }
+            }
+            return {
+                streamId: message.streamId,
+                status: message.status,
+                text,
+                thinking,
+                tools,
+                messageId: message.messageId,
+            };
+        });
         streamingRowsCache.set(input, output);
         lastProjectionMemo.input = input;
         lastProjectionMemo.output = output;

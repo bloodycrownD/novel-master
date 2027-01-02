@@ -80,9 +80,7 @@ jest.mock('../src/ui/dialog/AppModal', () => {
     };
 });
 
-// eslint-disable-next-line import/first
 import {ChatStreamMetricsBarLive} from '../src/components/chat/ChatStreamMetricsBarLive';
-// eslint-disable-next-line import/first
 import {ChatStreamMetricsBar} from '../src/components/chat/ChatStreamMetricsBar';
 import {UserInput} from '@novel-master/core/model/agent';
 
@@ -183,8 +181,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
                 completionTokens: 88,
                 tokenSource: 'usage',
             },
-            partialText: '中断正文',
-            partialThinking: '',
+            partialBlocks: [{type: 'text', text: '中断正文'}],
             pendingChildren: [],
         });
         expect(mockManager.getSettledProjection('s1')).toBe(null);
@@ -212,8 +209,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
                 completionTokens: 0,
                 tokenSource: 'heuristic',
             },
-            partialText: '',
-            partialThinking: '',
+            partialBlocks: [],
             pendingChildren: [],
         });
 
@@ -232,6 +228,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: 'abcde',
         });
         act(() => {
@@ -270,6 +267,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
             h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
                 sessionId: 's1',
                 runId: 'r1',
+                blockIndex: 0,
                 text: 'x'.repeat(50),
             });
             act(() => {
@@ -303,6 +301,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
         h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
             sessionId: 's1',
             runId: 'r1',
+            blockIndex: 0,
             text: 'abcde',
         });
         act(() => {
@@ -350,6 +349,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
             h.eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
                 sessionId: 's1',
                 runId: 'r1',
+                blockIndex: 0,
                 text: 'abc',
             });
             act(() => {
@@ -409,8 +409,7 @@ describe('ChatStreamMetricsBarLive 双源（快照优先 / settled 投影兜底�
                 completionTokens: 8,
                 tokenSource: 'usage',
             },
-            partialText: 'x',
-            partialThinking: '',
+            partialBlocks: [{type: 'text', text: 'x'}],
             pendingChildren: [],
         });
         // 错误通道迁移二期后走 Result（sheet 侧 `!ok` 即 throw）。详情 DTO 已无

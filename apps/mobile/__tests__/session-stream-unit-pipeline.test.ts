@@ -161,10 +161,12 @@ function publishTextDelta(
     sessionId: string,
     runId: string,
     text: string,
+    blockIndex = 0,
 ): void {
     eventBus.publish(EVENT_AGENT_STREAM_TEXT_DELTA, {
         sessionId,
         runId,
+        blockIndex,
         text,
     });
 }
@@ -174,10 +176,12 @@ function publishThinkingDelta(
     sessionId: string,
     runId: string,
     text: string,
+    blockIndex = 1,
 ): void {
     eventBus.publish(EVENT_AGENT_STREAM_THINKING_DELTA, {
         sessionId,
         runId,
+        blockIndex,
         text,
     });
 }
@@ -264,8 +268,10 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         jest.advanceTimersByTime(SESSION_STREAM_APPLY_INTERVAL_MS);
 
         const snap = h.manager.snapshot('a');
-        expect(snap?.partialText).toBe('Hello world');
-        expect(snap?.partialThinking).toBe('hmm');
+        expect(snap?.partialBlocks).toEqual([
+            {type: 'text', text: 'Hello world'},
+            {type: 'thinking', text: 'hmm'},
+        ]);
         // 起点权重折算：Hello world + hmm 的九桶估算之和（latin：10 + 3 个非空白字符）
         expect(snap?.metrics).toEqual({
             textChars: 11,
@@ -278,8 +284,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         // step 边界：partial 清零（core registry 重置对齐），指标是 run 级累计不清
         publishStepCommitted(h.eventBus, 'a', 'r1');
         const afterStep = h.manager.snapshot('a');
-        expect(afterStep?.partialText).toBe('');
-        expect(afterStep?.partialThinking).toBe('');
+        expect(afterStep?.partialBlocks).toEqual([]);
         expect(afterStep?.metrics).toEqual({
             textChars: 11,
             thinkingChars: 3,
@@ -290,7 +295,9 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         // 新 step 的 delta 重新累积
         publishTextDelta(h.eventBus, 'a', 'r1', 'next');
         advanceStreamTimers();
-        expect(h.manager.snapshot('a')?.partialText).toBe('next');
+        expect(h.manager.snapshot('a')?.partialBlocks).toEqual([
+            {type: 'text', text: 'next'},
+        ]);
 
         // 收尾照常：后台会话不蒸发
         publishFinished(h.eventBus, 'a', 'r1');
@@ -307,10 +314,12 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         publishTextDelta(h.eventBus, 'a', 'r1', 'abc');
         // 尚未推进任何定时器：指标已可见，partial 还在缓冲里
         expect(h.manager.snapshot('a')?.metrics.textChars).toBe(3);
-        expect(h.manager.snapshot('a')?.partialText).toBe('');
+        expect(h.manager.snapshot('a')?.partialBlocks).toEqual([]);
 
         advanceStreamTimers();
-        expect(h.manager.snapshot('a')?.partialText).toBe('abc');
+        expect(h.manager.snapshot('a')?.partialBlocks).toEqual([
+            {type: 'text', text: 'abc'},
+        ]);
     });
 
     it('T-U2: 收尾（settle）前同步冲刷缓冲——未到达 apply 节拍的 delta 不丢', () => {
@@ -324,7 +333,9 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
 
         const settled = h.manager.snapshot('a');
         expect(settled?.status).toBe('finished');
-        expect(settled?.partialText).toBe('tail chunk');
+        expect(settled?.partialBlocks).toEqual([
+            {type: 'text', text: 'tail chunk'},
+        ]);
         expect(settled?.metrics.textChars).toBe(10);
     });
 
@@ -335,7 +346,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         publishTextDelta(h.eventBus, 'a', 'r-stale', 'zzz');
         advanceStreamTimers();
         const snap = h.manager.snapshot('a');
-        expect(snap?.partialText).toBe('');
+        expect(snap?.partialBlocks).toEqual([]);
         expect(snap?.metrics.textChars).toBe(0);
     });
 
@@ -347,7 +358,7 @@ describe('SessionStreamUnit 事件管线（T-U2：切走后事件仍消费）', 
         // 受理空窗内到达的 delta（理论乱序，防御）：无 runId 所有权，忽略
         publishTextDelta(h.eventBus, 'a', 'r1', 'early');
         advanceStreamTimers();
-        expect(h.manager.snapshot('a')?.partialText).toBe('');
+        expect(h.manager.snapshot('a')?.partialBlocks).toEqual([]);
         expect(h.manager.snapshot('a')?.metrics.textChars).toBe(0);
 
         publishStarted(h.eventBus, 'a', 'r1');
@@ -408,9 +419,10 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
             {
                 streamId,
                 status: 'streaming',
-                text: '正文 partial',
-                thinking: '思考 partial',
-                tools: [],
+                blocks: [
+                    {type: 'text', text: '正文 partial'},
+                    {type: 'thinking', text: '思考 partial'},
+                ],
                 messageId: null,
             },
         ]);
@@ -462,10 +474,10 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
         expect(rows[0]).toMatchObject({
             streamId: step1Id,
             status: 'finished',
-            text: 'step1-body',
+            blocks: [{type: 'text', text: 'step1-body'}],
             messageId: null,
         });
-        expect(rows[1]).toMatchObject({status: 'streaming', text: ''});
+        expect(rows[1]).toMatchObject({status: 'streaming', blocks: []});
         expect(rows[1]?.streamId).not.toBe(step1Id);
         // 步边界不再广播清尾（reset-stream 只留给消息操作）
         expect(controls).toEqual([]);
@@ -473,7 +485,10 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
         publishTextDelta(h.eventBus, 'a', 'r1', 'step2-body');
         advanceStreamTimers();
         const after = h.manager.snapshot('a')?.streamRows ?? [];
-        expect(after.map(row => row.text)).toEqual(['step1-body', 'step2-body']);
+        expect(after.map(row => row.blocks)).toEqual([
+            [{type: 'text', text: 'step1-body'}],
+            [{type: 'text', text: 'step2-body'}],
+        ]);
     });
 
     it('tool_results STEP_COMMITTED 不轮转 stream（不凭空多一条 assistant 行）', () => {
@@ -489,9 +504,9 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
         expect(rows[0]).toMatchObject({
             streamId,
             status: 'streaming',
-            text: '',
+            blocks: [],
         });
-        expect(h.manager.snapshot('a')?.partialText).toBe('');
+        expect(h.manager.snapshot('a')?.partialBlocks).toEqual([]);
     });
 
     it('同一会话反复重进（detach → attach）都零注入：快照 streamRows 始终完整', () => {
@@ -511,7 +526,11 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
         expect(second.payloads).toEqual([]);
 
         const row = h.manager.snapshot('a')?.streamRows.at(-1);
-        expect(row).toMatchObject({streamId, text: 'abc', status: 'streaming'});
+        expect(row).toMatchObject({
+            streamId,
+            blocks: [{type: 'text', text: 'abc'}],
+            status: 'streaming',
+        });
     });
 
     it('partial 为空时 attach 无载荷；后续 delta 直接以带 streamId 的 batch 到达', () => {
@@ -547,7 +566,7 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
         expect(h.manager.snapshot('a')?.streamRows).toEqual([
             expect.objectContaining({
                 status: 'finished',
-                text: 'done-body',
+                blocks: [{type: 'text', text: 'done-body'}],
                 messageId: null,
             }),
         ]);
@@ -569,8 +588,12 @@ describe('重进由快照投影接管（Step 2：注入链已删，T-SP26）', (
         publishTextDelta(h.eventBus, 'a', 'r1', 'y');
         advanceStreamTimers();
         expect(hiddenPayloads).toEqual([]);
-        expect(h.manager.snapshot('a')?.partialText).toBe('xy');
-        expect(h.manager.snapshot('a')?.streamRows.at(-1)?.text).toBe('xy');
+        expect(h.manager.snapshot('a')?.partialBlocks).toEqual([
+            {type: 'text', text: 'xy'},
+        ]);
+        expect(h.manager.snapshot('a')?.streamRows.at(-1)?.blocks).toEqual([
+            {type: 'text', text: 'xy'},
+        ]);
     });
 });
 
@@ -611,10 +634,9 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
         });
         expect(starting?.startedAtMs).toBeGreaterThan(0);
         expect(starting?.elapsedMs).toBe(null);
-        expect(starting?.partialText).toBe('');
-        expect(starting?.partialThinking).toBe('');
+        expect(starting?.partialBlocks).toEqual([]);
         expect(starting?.streamRows).toEqual([
-            expect.objectContaining({status: 'streaming', text: '', thinking: ''}),
+            expect.objectContaining({status: 'streaming', blocks: []}),
         ]);
         expect(starting?.pendingChildren).toEqual([]);
     });
@@ -671,7 +693,9 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
             completionTokens: startTokens('abc'),
             tokenSource: 'heuristic',
         });
-        expect(settled?.partialText).toBe('abc'); // settle 冲刷落地
+        expect(settled?.partialBlocks).toEqual([
+            {type: 'text', text: 'abc'},
+        ]); // settle 冲刷落地
 
         // 收尾后同 runId 的迟到 delta：状态守卫拒绝，指标不再增长
         publishTextDelta(h.eventBus, 'a', 'r1', 'late');
@@ -710,8 +734,11 @@ describe('指标语义（T-U4 五条 + T-M 平移）', () => {
             completionTokens: startTokens('bb'),
             tokenSource: 'heuristic',
         });
-        expect(snapA?.partialText).toBe('aaa');
-        expect(snapB?.partialText).toBe('bb');
+        expect(snapA?.partialBlocks).toEqual([
+            {type: 'text', text: 'aaa'},
+            {type: 'thinking', text: 'cc'},
+        ]);
+        expect(snapB?.partialBlocks).toEqual([{type: 'text', text: 'bb'}]);
 
         // 陈旧 finish（runId 不符）不动在途 run 的指标
         publishFinished(h.eventBus, 'sA', 'r-other');
@@ -915,14 +942,20 @@ describe('T-U13: 跨项目并行等价', () => {
         h.manager.attachWebview('sb', wb.handle);
         expect(wa.payloads).toEqual([]);
         expect(wb.payloads).toEqual([]);
-        expect(snapA?.streamRows.at(-1)?.text).toBe('alpha');
-        expect(snapA?.streamRows.at(-1)?.thinking).toBe('aa');
-        expect(snapB?.streamRows.at(-1)?.text).toBe('beta');
+        expect(snapA?.streamRows.at(-1)?.blocks).toEqual([
+            {type: 'text', text: 'alpha'},
+            {type: 'thinking', text: 'aa'},
+        ]);
+        expect(snapB?.streamRows.at(-1)?.blocks).toEqual([
+            {type: 'text', text: 'beta'},
+        ]);
 
         // sa 的 step 边界只影响 sa
         publishStepCommitted(h.eventBus, 'sa', 'r1');
-        expect(h.manager.snapshot('sa')?.partialText).toBe('');
-        expect(h.manager.snapshot('sb')?.partialText).toBe('beta');
+        expect(h.manager.snapshot('sa')?.partialBlocks).toEqual([]);
+        expect(h.manager.snapshot('sb')?.partialBlocks).toEqual([
+            {type: 'text', text: 'beta'},
+        ]);
 
         // sa 收尾不影响 sb；sa 的子链接清空、sb 的保留
         publishFinished(h.eventBus, 'sa', 'r1');
@@ -935,7 +968,9 @@ describe('T-U13: 跨项目并行等价', () => {
         // sb 后续 delta 照常进自己单元
         publishTextDelta(h.eventBus, 'sb', 'r2', '!');
         advanceStreamTimers();
-        expect(h.manager.snapshot('sb')?.partialText).toBe('beta!');
+        expect(h.manager.snapshot('sb')?.partialBlocks).toEqual([
+            {type: 'text', text: 'beta!'},
+        ]);
 
         publishFinished(h.eventBus, 'sb', 'r2');
         expect(h.manager.snapshot('sb')?.status).toBe('finished');
@@ -1408,8 +1443,7 @@ describe('token 化指标（T-M5/T-M7）', () => {
                     completionTokens: 4_321,
                     tokenSource: 'usage',
                 },
-                partialText: 'twelve chars.',
-                partialThinking: '',
+                partialBlocks: [{type: 'text', text: 'twelve chars.'}],
                 pendingChildren: [],
             }),
         ).toBe(true);
